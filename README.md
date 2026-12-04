@@ -105,3 +105,7 @@ config/
   state/originals/    backups of every cover it changed
   logs/shelfkeeper.log
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
