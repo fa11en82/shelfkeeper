@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>shelfkeeper</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='6' width='6' height='20' rx='1' fill='%23c2410c'/%3E%3Crect x='12' y='4' width='6' height='22' rx='1' fill='%230f766e'/%3E%3Crect x='20' y='8' width='7' height='18' rx='1' transform='rotate(-10 23 17)' fill='%23a16207'/%3E%3C/svg%3E">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
 :root {
   --bg: #f6f5f2; --panel: #ffffff; --ink: #1c1b19; --muted: #6b6860; --line: #e4e1da;
@@ -24,6 +24,7 @@ body { margin: 0; background: var(--bg); color: var(--ink);
   font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 header { display: flex; align-items: center; gap: 16px; padding: 14px 24px;
   border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+header .logo { display: block; margin-right: -6px; }
 header h1 { font-size: 18px; margin: 0; letter-spacing: -0.01em; }
 header h1 span { color: var(--muted); font-weight: 400; font-size: 13px; margin-left: 6px; }
 nav { display: flex; gap: 4px; margin-left: auto; }
@@ -88,6 +89,7 @@ td.path { font: 12.5px/1.45 var(--mono); }
 </head>
 <body>
 <header>
+  <img src="logo.svg" alt="" width="40" height="40" class="logo">
   <h1>shelfkeeper<span id="ver"></span></h1>
   <span id="statePill" class="pill">loading</span>
   <nav>

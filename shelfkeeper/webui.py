@@ -49,6 +49,10 @@ def create_app(runner, config_path):
     def index():
         return send_file(os.path.join(HERE, "web", "index.html"))
 
+    @app.get("/<any('logo.svg', 'icon.svg'):name>")
+    def image(name):
+        return send_file(os.path.join(HERE, "web", name), mimetype="image/svg+xml")
+
     # ------------------------------------------------------------ status --
     @app.get("/api/status")
     def status():
