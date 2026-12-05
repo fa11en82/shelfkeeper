@@ -1,4 +1,4 @@
-<p align="center"><img src="shelfkeeper/web/logo.svg" alt="shelfkeeper logo: books on a shelf by a window, one wearing headphones" width="180"></p>
+<p align="center"><img src="shelfkeeper/web/logo.svg" alt="shelfkeeper logo: books on a shelf by a window, one wearing headphones" width="320"></p>
 
 # shelfkeeper
 
