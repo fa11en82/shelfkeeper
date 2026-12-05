@@ -121,7 +121,7 @@ td.path { font: 12.5px/1.45 var(--mono); }
         <div class="actions">
           <button class="btn primary" id="runBtn">Run</button>
         </div>
-        <p class="hint">A dry run only writes to the log. Steps run in order: metadata, folders, collections, covers.</p>
+        <p class="hint">A dry run only writes to the log. Steps run in order: intake, metadata, folders, collections, covers. Intake also checks for finished downloads on its own every few minutes.</p>
       </div>
 
       <div class="card">
@@ -168,8 +168,14 @@ td.path { font: 12.5px/1.45 var(--mono); }
       <div class="tile"><div class="n" id="tMatched">–</div><div class="l">books matched</div></div>
       <div class="tile"><div class="n" id="tUnmatched">–</div><div class="l">books with no match</div></div>
       <div class="tile"><div class="n" id="tMoves">–</div><div class="l">folders moved</div></div>
+      <div class="tile"><div class="n" id="tIntake">–</div><div class="l">downloads imported</div></div>
     </div>
     <div class="grid">
+      <div class="card" style="grid-column: 1 / -1">
+        <h2>Downloads (intake)</h2>
+        <div class="scroll"><table><thead><tr><th>When</th><th>Download</th><th>Result</th><th>Put in</th></tr></thead>
+          <tbody id="intakeBody"></tbody></table></div>
+      </div>
       <div class="card" style="grid-column: 1 / -1">
         <h2>Folder moves</h2>
         <div class="scroll"><table><thead><tr><th>When</th><th>From</th><th>To</th></tr></thead>
@@ -327,6 +333,13 @@ async function loadHistory() {
   $("tMatched").textContent = d.matched;
   $("tUnmatched").textContent = d.unmatched.length;
   $("tMoves").textContent = d.moves_total;
+  $("tIntake").textContent = d.intake.filter((r) => r.status === "imported" || r.status === "unorganized").length;
+  const res = (r) => ({ imported: "imported (author from " + esc(r.author_source || "?") + ")" + (r.new_author ? ", new author folder" : ""),
+    unorganized: "author not found: sort it by hand", conflict: "skipped: " + esc(r.detail || ""),
+    waiting: "waiting: " + esc(r.detail || ""), error: "error: " + esc(r.detail || "") })[r.status] || esc(r.status);
+  $("intakeBody").innerHTML = d.intake.length ? d.intake.map((r) =>
+    `<tr><td>${when(r.at)}</td><td class="path">${esc(r.name)}</td><td>${res(r)}</td><td class="path">${esc(r.dest || "")}</td></tr>`).join("")
+    : `<tr><td colspan="4" class="empty">No downloads yet</td></tr>`;
   const empty = (n, t) => `<tr><td colspan="${n}" class="empty">${t}</td></tr>`;
   $("movesBody").innerHTML = d.moves.length ? d.moves.map((m) =>
     `<tr><td>${when(m.at)}</td><td class="path">${esc(m.from)}</td><td class="path">${esc(m.to)}</td></tr>`).join("")

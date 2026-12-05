@@ -16,6 +16,35 @@ settings:
 libraries:
   Audiobooks:                       # must match the library name in ABS exactly
 
+    # --------------------------------------------------------------- intake
+    # Copies finished downloads from one qBittorrent category into this library,
+    # into the right author folder (or a new one named the way your library already
+    # names them). Needs the download folder and the library mounted into this
+    # container (see docker-compose.yml). Uncomment to use it.
+    # intake:
+    #   qbittorrent:
+    #     url: ${QBIT_URL}                  # e.g. http://qbittorrent:8080
+    #     api_key: ${QBIT_API_KEY}          # qBittorrent 5.2+: Tools > Options > WebUI > API key
+    #     # username: ${QBIT_USER}         # older qBittorrent: log in instead
+    #     # password: ${QBIT_PASSWORD}
+    #   category: audiobooks              # the qBittorrent category to watch
+    #   path_map:                         # qBittorrent's path : the same folder in this container
+    #     /downloads/audiobooks: /downloads/audiobooks
+    #   # library_path: /audiobooks       # default: the library's first folder in ABS
+    #   interval_minutes: 10              # how often to check (scheduled runs check too)
+    #   settle_minutes: 5                 # files must be unchanged this long (sync tools still writing)
+    #   mode: copy                        # copy (keeps seeding) or move
+    #   unknown_author_folder: _unorganized   # where books go when no author is found
+    #   multi_author: auto                # auto | combined ("A, B") | first (first author's folder)
+    #   initials: auto                    # auto | compact ("J.R.R.") | spaced ("J. R. R.") | keep
+    #   nest_series: true                 # use an existing <Author>/<Series> folder when there is one
+    #   audible_region: us                # Audible catalog that confirms authors/series (us uk ca au de fr it es jp in); null = off
+    #   # mam:                            # MyAnonamouse: read the author list of the exact torrent
+    #   #   mam_id: ${MAM_ID}             # (torrent comment must hold its id). MAM: Preferences > Security
+    #   max_per_run: 20
+    #   # replace: { ":": "꞉", "?": "_" } # characters not allowed in folder names (these are the defaults)
+    #   # discord_webhook: ${DISCORD_WEBHOOK}   # optional: a message for every import
+
     # ------------------------------------------------------------- metadata
     # Runs first. Matching uses ABS's own providers (same as the Match button);
     # cleanup rules then tidy the fields. All writes go through the ABS API.
@@ -185,6 +214,11 @@ libraries:
 #   (top-left top top-right left center right bottom-left bottom bottom-right),
 #   font_size (fraction of cover width), color, background (#RRGGBBAA),
 #   padding, margin, radius, banner (full width), image_width, font (path to .ttf)
+#
+# INTAKE: the author is reconciled from MAM (the exact torrent), Audible (by ASIN or title;
+#   used only if it agrees with the others) and the download (.opf, metadata.json, tags).
+#   An existing author folder for any of them wins; a new folder uses Audible's spelling,
+#   then MAM's, then the files'. Every import is on the History tab.
 #
 # TEMPLATE VARIABLES: {title} {subtitle} {author} {authors} {narrator} {narrators}
 #   {series} {series_sequence} {year} {decade} {publisher} {language} {genre}

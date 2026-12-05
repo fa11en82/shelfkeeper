@@ -1,0 +1,761 @@
+"""Intake: put finished audiobook downloads from qBittorrent into the library.
+
+Watches one qBittorrent category. When a torrent there has finished and its files are
+complete in the download folder this container can see (for example after a sync tool
+has copied them from a seedbox), the book is copied into
+
+    <library>/<Author>/<download folder name>
+
+using the naming style the library already has:
+  * an existing author folder is reused when the name matches loosely
+    ("J.N. Chaney" = "J. N. Chaney" = "jn chaney"), including multi-author folders;
+  * a new author folder follows the library's style for several authors ("A, B" or the
+    first author only), for initials ("A.B." or "A. B."), and for characters that can't
+    be used in file names (":" -> "꞉", "?" -> "_" by default);
+  * if the author folder already has a subfolder for the book's series, the book goes in it;
+  * books whose author can't be worked out go to an "unknown" folder (default "_unorganized").
+
+The author is reconciled from three sources: MyAnonamouse (the torrent's own entry, when
+the torrent comment carries its id and a mam_id is set), Audible's public catalog (looked
+up by ASIN or title, and accepted only when it agrees with the other sources), and the
+download itself (.opf / metadata.json, audio tags). An author folder that already exists
+for any of them wins; otherwise a new folder takes the most trusted spelling
+(Audible, then MAM, then the files). Last resort: the download name matched against the
+authors already in the library.
+
+Downloads are copied (default), so seeding and syncing are not disturbed; mode: move
+renames instead. Every import is recorded in state.json under "intake" and is never
+repeated, even if you later move or delete the book.
+"""
+import json
+import logging
+import os
+import re
+import shutil
+import time
+import unicodedata
+import xml.etree.ElementTree as ET
+from collections import Counter
+from difflib import SequenceMatcher
+
+import requests
+
+from .folders import PathMap
+
+log = logging.getLogger("shelfkeeper.intake")
+
+AUDIO_EXT = {".m4b", ".mp3", ".m4a", ".aac", ".flac", ".opus", ".ogg", ".oga", ".wma", ".mp4", ".wav"}
+SKIP_RE = re.compile(r"(^\.syncthing\..*\.tmp$|^~syncthing~.*\.tmp$|^\.stfolder$|^@eaDir$|^\.DS_Store$|"
+                     r"^Thumbs\.db$|\.!qB$|\.part$|\.parts$)", re.I)
+TEMP_RE = re.compile(r"(^\.syncthing\..*\.tmp$|^~syncthing~.*\.tmp$|\.!qB$|\.part$)", re.I)
+DEFAULTS = {
+    "enabled": True,
+    "category": "audiobooks",
+    "interval_minutes": 10,
+    "settle_minutes": 5,
+    "mode": "copy",
+    "unknown_author_folder": "_unorganized",
+    "multi_author": "auto",          # auto (library's majority) | combined | first
+    "initials": "auto",              # auto | compact ("J.R.R.") | spaced ("J. R. R.") | keep
+    "nest_series": True,
+    "audible_region": "us",          # Audible catalog used to confirm authors and series; null = off
+    "max_per_run": 20,
+    "replace": {":": "꞉", "?": "_", "*": "_", '"': "'", "<": "_", ">": "_", "|": "_", "\\": "-", "/": "-"},
+}
+INTAKE_KEYS = set(DEFAULTS) | {"qbittorrent", "path_map", "library_path", "discord_webhook", "mam"}
+AUDIBLE_HOSTS = {"us": "api.audible.com", "uk": "api.audible.co.uk", "ca": "api.audible.ca", "au": "api.audible.com.au",
+                 "de": "api.audible.de", "fr": "api.audible.fr", "it": "api.audible.it", "es": "api.audible.es",
+                 "jp": "api.audible.co.jp", "in": "api.audible.in"}
+QBIT_KEYS = {"url", "api_key", "username", "password", "verify_ssl"}
+FINAL = {"imported", "unorganized", "conflict"}
+
+
+def check_config(ic, where, config_error):
+    """Validate libraries.<name>.intake; raises config_error."""
+    if not isinstance(ic, dict):
+        raise config_error(f"{where}: expected a mapping")
+    extra = set(ic) - INTAKE_KEYS
+    if extra:
+        raise config_error(f"{where}: unknown key(s) {sorted(extra)}; allowed: {sorted(INTAKE_KEYS)}")
+    q = ic.get("qbittorrent")
+    if not isinstance(q, dict) or not q.get("url"):
+        raise config_error(f"{where}.qbittorrent.url is required")
+    extra = set(q) - QBIT_KEYS
+    if extra:
+        raise config_error(f"{where}.qbittorrent: unknown key(s) {sorted(extra)}; allowed: {sorted(QBIT_KEYS)}")
+    if not q.get("api_key") and not (q.get("username") and q.get("password")):
+        raise config_error(f"{where}.qbittorrent: set api_key (qBittorrent 5.2+) or username and password")
+    if ic.get("path_map") is not None and not isinstance(ic["path_map"], dict):
+        raise config_error(f"{where}.path_map: expected 'qBittorrent path: container path' pairs")
+    choices = {"mode": ("copy", "move"), "multi_author": ("auto", "combined", "first"),
+               "initials": ("auto", "compact", "spaced", "keep")}
+    for k, allowed in choices.items():
+        if k in ic and ic[k] not in allowed:
+            raise config_error(f"{where}.{k} must be one of {list(allowed)}")
+    if ic.get("audible_region") not in (None, *AUDIBLE_HOSTS):
+        raise config_error(f"{where}.audible_region must be one of {sorted(AUDIBLE_HOSTS)} or null")
+    if ic.get("mam") is not None and (not isinstance(ic["mam"], dict) or set(ic["mam"]) - {"mam_id"}):
+        raise config_error(f"{where}.mam: expected 'mam_id: ...'")
+    for k in ("interval_minutes", "settle_minutes", "max_per_run"):
+        if k in ic and (not isinstance(ic[k], int) or ic[k] < 0):
+            raise config_error(f"{where}.{k} must be a whole number")
+    if "replace" in ic and not isinstance(ic["replace"], dict):
+        raise config_error(f"{where}.replace: expected 'character: replacement' pairs")
+
+
+# ----------------------------------------------------------- qBittorrent --
+class QBit:
+    def __init__(self, q, timeout=30):
+        self.base = q["url"].rstrip("/")
+        self.s = requests.Session()
+        self.s.verify = bool(q.get("verify_ssl", True))
+        self.s.headers["Referer"] = self.base       # qBittorrent's CSRF check
+        self.timeout = timeout
+        if q.get("api_key"):
+            self.s.headers["Authorization"] = f"Bearer {q['api_key']}"
+        else:
+            r = self.s.post(self.base + "/api/v2/auth/login", timeout=timeout,
+                            data={"username": q["username"], "password": q["password"]})
+            if r.status_code != 200 or r.text.strip() != "Ok.":
+                raise IntakeError(f"qBittorrent login failed (HTTP {r.status_code}: {r.text[:80]})")
+
+    def comment(self, h):
+        try:
+            r = self.s.get(self.base + "/api/v2/torrents/properties", params={"hash": h}, timeout=self.timeout)
+            return (r.json().get("comment") or "") if r.status_code == 200 else ""
+        except (requests.RequestException, ValueError):
+            return ""
+
+    def torrents(self, category):
+        try:
+            r = self.s.get(self.base + "/api/v2/torrents/info", params={"category": category},
+                           timeout=self.timeout)
+        except requests.RequestException as e:
+            raise IntakeError(f"qBittorrent unreachable: {e}") from e
+        if r.status_code != 200:
+            raise IntakeError(f"qBittorrent: HTTP {r.status_code} {r.text[:80]}")
+        return r.json()
+
+
+class IntakeError(Exception):
+    pass
+
+
+# ------------------------------------------------------- MyAnonamouse --
+class MAM:
+    """Looks up one MyAnonamouse torrent (its id is in the torrent comment, e.g. 'MID=123456' or
+    '.../t/123456'). Authenticates with a mam_id session cookie (MAM: Preferences > Security)."""
+    URL = "https://www.myanonamouse.net/tor/js/loadSearchJSONbasic.php"
+
+    def __init__(self, mam_id, timeout=30):
+        self.s = requests.Session()
+        self.s.cookies.set("mam_id", mam_id, domain=".myanonamouse.net")
+        self.s.headers["User-Agent"] = "shelfkeeper"
+        self.timeout = timeout
+
+    @staticmethod
+    def torrent_id(comment):
+        m = re.search(r"(?:\bMID=|myanonamouse\.net/t/)(\d+)", comment or "")
+        return m.group(1) if m else None
+
+    @staticmethod
+    def _names(raw):
+        try:
+            d = json.loads(raw) if isinstance(raw, str) else (raw or {})
+        except ValueError:
+            return []
+        return [v for v in d.values() if isinstance(v, str)] if isinstance(d, dict) else []
+
+    def lookup(self, tid, infohash=""):
+        body = {"tor": {"id": tid, "hash": infohash, "text": "", "searchType": "all", "searchIn": "torrents",
+                        "srchIn": ["title", "author"], "cat": ["0"], "sortType": "default", "startNumber": "0"},
+                "perpage": 5}
+        try:
+            r = self.s.post(self.URL, json=body, timeout=self.timeout)
+        except requests.RequestException as e:
+            raise IntakeError(f"MAM unreachable: {e}") from e
+        if r.status_code in (401, 403) or "login" in r.url:
+            raise IntakeError(f"MAM refused the mam_id session (HTTP {r.status_code}); make a new one in "
+                              "Preferences > Security for this server's IP")
+        try:
+            data = r.json().get("data") or []
+        except ValueError:
+            raise IntakeError(f"MAM: unexpected reply (HTTP {r.status_code})") from None
+        row = next((d for d in data if str(d.get("id")) == str(tid)), None)
+        if row is None:
+            return None
+        series = []
+        try:
+            sd = json.loads(row.get("series_info") or "{}")
+            series = [v[0] for v in sd.values() if isinstance(v, list) and v] if isinstance(sd, dict) else []
+        except ValueError:
+            pass
+        isbn = str(row.get("isbn") or "")
+        asin = re.search(r"\b(B0[0-9A-Z]{8})\b", isbn)
+        return {"id": tid, "title": row.get("title") or "", "authors": self._names(row.get("author_info")),
+                "narrators": self._names(row.get("narrator_info")), "series": series[0] if series else None,
+                "asin": asin.group(1) if asin else None}
+
+
+# ------------------------------------------------------------- Audible --
+ROLE_RE = re.compile(r"\s*[-–(,]\s*(translator|translated by|editor|edited by|foreword|introduction|illustrator|"
+                     r"adaptation|adapted by|contributor|afterword)\b.*$", re.I)
+
+
+class Audible:
+    """Audible's public catalog (no login): authors, narrators and series for a title or an ASIN."""
+
+    def __init__(self, region="us", timeout=20):
+        self.base = f"https://{AUDIBLE_HOSTS[region]}/1.0/catalog/products"
+        self.timeout = timeout
+        self.groups = "contributors,series,product_desc"
+
+    @staticmethod
+    def _parse(p):
+        if not p or not p.get("title"):
+            return None
+        authors = [ROLE_RE.sub("", a.get("name", "")).strip() for a in p.get("authors") or []]
+        series = [s.get("title") for s in p.get("series") or [] if s.get("title")]
+        return {"asin": p.get("asin"), "title": p["title"], "authors": [a for a in authors if a],
+                "narrators": [n.get("name") for n in p.get("narrators") or [] if n.get("name")],
+                "series": series[0] if series else None}
+
+    def by_asin(self, asin):
+        try:
+            r = requests.get(f"{self.base}/{asin}", params={"response_groups": self.groups}, timeout=self.timeout)
+            return self._parse(r.json().get("product")) if r.status_code == 200 else None
+        except (requests.RequestException, ValueError):
+            return None
+
+    def search(self, title, author=None):
+        params = {"title": title, "num_results": 10, "response_groups": self.groups}
+        if author:
+            params["author"] = author
+        try:
+            r = requests.get(self.base, params=params, timeout=self.timeout)
+            return [x for x in (self._parse(p) for p in r.json().get("products") or []) if x] if r.status_code == 200 else []
+        except (requests.RequestException, ValueError):
+            return []
+
+
+# ------------------------------------------------------------- names --
+def _fold(s):
+    s = unicodedata.normalize("NFKD", s.replace("꞉", ":"))
+    return "".join(c for c in s if not unicodedata.combining(c)).lower()
+
+
+def norm_person(name):
+    """Loose key for one person: case, accents, dots and initial spacing don't matter."""
+    s = re.sub(r"[^a-z0-9 ]+", " ", _fold(name).replace("&", " and "))
+    words = s.split()
+    out, run = [], ""
+    for w in words:                    # "j r r tolkien" -> "jrr tolkien"
+        if len(w) == 1:
+            run += w
+        else:
+            if run:
+                out.append(run)
+                run = ""
+            out.append(w)
+    if run:
+        out.append(run)
+    return " ".join(out)
+
+
+def split_authors(s):
+    s = (s or "").strip()
+    if not s:
+        return []
+    parts = [p.strip() for p in re.split(r"\s*(?:;|/|\s&\s|\band\b|,)\s*", s) if p.strip()]
+    if "," in s and len(parts) == 2 and " " not in parts[0] and len(parts[1].split()) <= 2 \
+            and ";" not in s and "&" not in s:
+        parts = [f"{parts[1]} {parts[0]}"]          # "Sanderson, Brandon" -> "Brandon Sanderson"
+    seen, out = set(), []
+    for p in parts:
+        k = norm_person(p)
+        if k and k not in seen and k not in ("various", "various authors", "unknown", "unknown author"):
+            seen.add(k)
+            out.append(p)
+    return out
+
+
+def norm_text(s):
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", _fold(s)).split())
+
+
+class LibraryStyle:
+    """The author folders already in the library, and the naming habits they show."""
+
+    def __init__(self, root, ic):
+        self.root = root
+        self.unknown = ic["unknown_author_folder"]
+        self.single, self.combined = {}, {}
+        compact = spaced = multi = 0
+        names = []
+        for d in sorted(os.listdir(root)):
+            p = os.path.join(root, d)
+            if not os.path.isdir(p) or d.startswith((".", "_", "@", "#")) or d in ("metadata",):
+                continue
+            names.append(d)
+            people = split_authors(d)
+            if not people:
+                continue
+            if len(people) == 1:
+                self.single.setdefault(norm_person(people[0]), d)
+            else:
+                multi += 1
+                self.combined.setdefault(frozenset(norm_person(a) for a in people), d)
+            compact += len(re.findall(r"\b[A-Z]\.[A-Z]\.", d))
+            spaced += len(re.findall(r"\b[A-Z]\. [A-Z]\.", d))
+        self.count = len(names)
+        self.initials = ic["initials"] if ic["initials"] != "auto" else ("spaced" if spaced > compact else "compact")
+        self.multi = ic["multi_author"] if ic["multi_author"] != "auto" else ("combined" if multi >= 5 else "first")
+        self.replace = ic["replace"]
+        self._known = sorted(((k, v) for k, v in self.single.items() if len(k) >= 6),
+                             key=lambda kv: -len(kv[0]))
+
+    def find(self, authors):
+        keys = [norm_person(a) for a in authors]
+        if len(keys) > 1 and frozenset(keys) in self.combined:
+            return self.combined[frozenset(keys)]
+        if len(keys) == 1 and keys[0] in self.single:
+            return self.single[keys[0]]
+        if len(keys) > 1 and self.multi == "first" and keys[0] in self.single:
+            return self.single[keys[0]]
+        return None
+
+    def known_in(self, text):
+        """An existing author whose name appears in text (longest first)."""
+        t = f" {norm_person(text)} "
+        for k, folder in self._known:
+            if f" {k} " in t:
+                return folder
+        return None
+
+    def clean(self, name):
+        for a, b in self.replace.items():
+            name = name.replace(a, b)
+        name = "".join(c for c in name if c >= " ")
+        return " ".join(name.split()).strip(" .")[:180].rstrip(" .")
+
+    def person(self, name):
+        name = " ".join(name.split())
+        if self.initials == "keep":
+            return name
+        # "J R R Tolkien" / "J.R.R. Tolkien" / "J. R. R. Tolkien" -> one style
+        m = re.match(r"^((?:[A-Z]\.?\s*){1,4})(?=[A-Z][a-z])", name)
+        if not m or not re.search(r"[A-Z]", m.group(1)):
+            return name
+        letters = re.findall(r"[A-Z]", m.group(1))
+        if len(letters) == 1 and "." not in m.group(1):
+            return name
+        lead = ("".join(f"{c}." for c in letters) if self.initials == "compact"
+                else " ".join(f"{c}." for c in letters))
+        return f"{lead} {name[m.end():].strip()}"
+
+    def folder_for(self, authors):
+        """(folder name, existed)."""
+        f = self.find(authors)
+        if f:
+            return f, True
+        people = [self.person(a) for a in authors]
+        name = ", ".join(people) if self.multi == "combined" else people[0]
+        return self.clean(name), False
+
+    def existing_copy(self, author_folder, book):
+        """A folder with this book's name anywhere in the author folder (two levels deep), or None."""
+        top = os.path.join(self.root, author_folder)
+        key = norm_text(book)
+        if not key or not os.path.isdir(top):
+            return None
+        for d in os.listdir(top):
+            p = os.path.join(top, d)
+            if not os.path.isdir(p) or d.startswith("@"):
+                continue
+            if norm_text(d) == key:
+                return os.path.join(author_folder, d)
+            for d2 in os.listdir(p):
+                if norm_text(d2) == key and os.path.isdir(os.path.join(p, d2)):
+                    return os.path.join(author_folder, d, d2)
+        return None
+
+    def series_folder(self, author_folder, series):
+        if not series:
+            return None
+        p = os.path.join(self.root, author_folder)
+        if not os.path.isdir(p):
+            return None
+        key = norm_text(series)
+        for d in os.listdir(p):
+            if norm_text(d) == key and os.path.isdir(os.path.join(p, d)):
+                return d
+        return None
+
+
+# ------------------------------------------------- reading the download --
+def _audio_files(path):
+    if os.path.isfile(path):
+        return [path] if os.path.splitext(path)[1].lower() in AUDIO_EXT else []
+    out = []
+    for d, dirs, files in os.walk(path):
+        dirs[:] = sorted(x for x in dirs if not SKIP_RE.search(x))
+        out += [os.path.join(d, f) for f in sorted(files) if os.path.splitext(f)[1].lower() in AUDIO_EXT]
+    return out
+
+
+def _from_opf(path):
+    if not os.path.isdir(path):
+        return [], None
+    for d, _, files in os.walk(path):
+        for f in files:
+            if f.lower().endswith(".opf"):
+                try:
+                    root = ET.parse(os.path.join(d, f)).getroot()
+                except (ET.ParseError, OSError):
+                    continue
+                authors, series = [], None
+                for el in root.iter():
+                    tag = el.tag.rsplit("}", 1)[-1]
+                    role = next((v for k, v in el.attrib.items() if k.endswith("role")), "aut")
+                    if tag == "creator" and (el.text or "").strip() and role == "aut":
+                        authors.append(el.text.strip())
+                    if tag == "meta" and el.attrib.get("name") == "calibre:series":
+                        series = el.attrib.get("content")
+                if authors:
+                    return authors, series
+        break
+    return [], None
+
+
+def _from_abs_json(path):
+    p = os.path.join(path, "metadata.json") if os.path.isdir(path) else None
+    if not p or not os.path.isfile(p):
+        return [], None
+    try:
+        with open(p, encoding="utf-8") as f:
+            m = json.load(f)
+    except (OSError, ValueError):
+        return [], None
+    authors = [a if isinstance(a, str) else a.get("name", "") for a in m.get("authors") or []]
+    series = m.get("series") or []
+    s = series[0] if series else None
+    if isinstance(s, dict):
+        s = s.get("name")
+    elif isinstance(s, str):
+        s = re.sub(r"\s*#\s*[\d.]+$", "", s)
+    return [a for a in authors if a], s
+
+
+def _tags(path):
+    """(authors, narrators, series, album) from the first audio file's tags."""
+    try:
+        import mutagen
+    except ImportError:
+        return [], [], None, None
+    for f in _audio_files(path)[:3]:
+        try:
+            m = mutagen.File(f, easy=True)
+        except Exception:  # noqa: BLE001  - broken files just have no tags
+            m = None
+        if not m or not m.tags:
+            continue
+
+        def first(*keys):
+            for k in keys:
+                v = m.tags.get(k)
+                if v:
+                    return str(v[0]).strip()
+            return ""
+        narr = split_authors(first("composer", "performer"))
+        raw = first("albumartist") or first("artist")
+        nk = {norm_person(n) for n in narr}
+        authors = [a for a in split_authors(raw) if norm_person(a) not in nk] or split_authors(raw)
+        series = None
+        try:                              # series is in a free-form tag, not in the "easy" set
+            full = mutagen.File(f)
+            for k in ("----:com.apple.iTunes:SERIES", "TXXX:SERIES", "TXXX:MVNM", "\xa9mvn", "series", "SERIES"):
+                if full and full.tags and k in full.tags:
+                    v = full.tags[k]
+                    v = v[0] if isinstance(v, list) else getattr(v, "text", [v])[0]
+                    series = v.decode() if isinstance(v, bytes) else str(v)
+                    break
+        except Exception:  # noqa: BLE001
+            pass
+        return authors, narr, series, first("album")
+    return [], [], None, None
+
+
+JUNK = re.compile(r"\[[^\]]*\]|\([^)]*\)|\{[^}]*\}|\b(m4b|mp3|aac|flac|unabridged|abridged|audiobook|retail|"
+                  r"\d{2,3}k(bps)?|\d{3,4}p)\b", re.I)
+
+
+def _from_name(name, style):
+    m = re.search(r"\bby\s+(.+?)\s*(?:[\[({]|-|$)", name, re.I)
+    if m:
+        f = style.find(split_authors(m.group(1)))
+        if f:
+            return f
+    for seg in re.split(r"\s+-\s+|\s*-(?=\d{4}-)", name):
+        f = style.find(split_authors(seg))
+        if f:
+            return f
+    return style.known_in(name)
+
+
+def title_candidates(name):
+    """Possible titles in a download name: each ' - ' part, and the part before ' by '."""
+    s = os.path.splitext(name)[0] if re.search(r"\.(m4b|mp3|m4a)$", name, re.I) else name
+    if " " not in s:
+        s = s.replace("_", " ").replace(".", " ")
+    s = re.sub(r"\s+by\s+.*$", "", JUNK.sub(" ", s), flags=re.I)
+    parts = [" ".join(p.split()) for p in re.split(r"\s+-\s+|\s*-(?=\d{4}-)|(?<=\d{4})-", s)]
+    parts = [re.sub(r"\s+\d{4}$", "", p) for p in parts if len(p) >= 3 and not re.fullmatch(r"\d{4}", p)]
+    return sorted(set(parts), key=lambda p: parts.index(p))[:3]
+
+
+def _same_title(a, b):
+    a, b = norm_text(a), norm_text(b)
+    return bool(a and b) and (a == b or a.startswith(b + " ") or b.startswith(a + " ")
+                               or SequenceMatcher(None, a, b).ratio() >= 0.85)
+
+
+def _overlap(a, b):
+    return bool({norm_person(x) for x in a} & {norm_person(x) for x in b})
+
+
+def audible_match(aud, titles, authors=(), asins=()):
+    """The Audible product for this book, or None. With known authors, it must share one."""
+    if aud is None:
+        return None
+    for asin in [a for a in asins if a]:
+        p = aud.by_asin(asin)
+        if p and (not authors or _overlap(p["authors"], authors)):
+            return p
+    for title in [t for t in titles if t][:3]:
+        for p in aud.search(title, authors[0] if authors else None)[:10]:
+            if _same_title(p["title"], title) and (not authors or _overlap(p["authors"], authors)):
+                return p
+    return None
+
+
+def identify(path, name, style, ic, mam=None, aud=None):
+    """Reconcile the author from MAM, Audible and the files.
+    -> (author folder or None, source, authors, series, details)"""
+    found = {}                                          # source -> authors, in order of trust
+    series, titles, asins = None, [], []
+    if mam:
+        found["MAM"] = mam["authors"]
+        series = mam["series"]
+        titles.append(mam["title"])
+        asins.append(mam["asin"])
+    for src, fn in (("opf", _from_opf), ("metadata.json", _from_abs_json)):
+        a, s_ = fn(path)
+        if a:
+            found.setdefault("files", [p for x in a for p in split_authors(x)])
+        series = series or s_
+    tag_authors, _, s_, album = _tags(path)
+    if tag_authors:
+        found.setdefault("files", tag_authors)
+    series = series or s_
+    titles += [album] + title_candidates(name)
+    known = next((v for v in found.values() if v), [])
+    a = audible_match(aud, titles, known, asins)
+    if a and a["authors"]:
+        found = {"Audible": a["authors"], **found}
+        series = a["series"] or series
+    details = {k: v for k, v in found.items() if v}
+    if a:
+        details["Audible ASIN"] = a["asin"]
+    # an author folder that already exists wins, whichever trusted source names it
+    for src, authors in found.items():
+        if authors and style.find(authors):
+            return style.find(authors), src, authors, series, details
+    f = _from_name(name, style)
+    if f:
+        return f, "name", [f], series, details
+    for src, authors in found.items():          # nothing in the library yet: new folder, best source's spelling
+        if authors:
+            return style.folder_for(authors)[0], src, authors, series, details
+    return None, "unknown", [], series, details
+
+
+# ------------------------------------------------------------- the step --
+def _walk_files(path):
+    if os.path.isfile(path):
+        yield path
+        return
+    for d, dirs, files in os.walk(path):
+        dirs[:] = [x for x in dirs if not SKIP_RE.search(x)]
+        for f in files:
+            yield os.path.join(d, f)
+
+
+def _ready(local, t, settle):
+    """(ready, reason)."""
+    if not os.path.exists(local):
+        return False, "not in the download folder yet"
+    size, newest = 0, 0.0
+    for f in _walk_files(local):
+        n = os.path.basename(f)
+        if TEMP_RE.search(n):
+            return False, "still syncing (temporary files present)"
+        if SKIP_RE.search(n):
+            continue
+        st = os.stat(f)
+        size += st.st_size
+        newest = max(newest, st.st_mtime)
+    want = int(t.get("size") or t.get("total_size") or 0)
+    if size < want:
+        return False, f"still syncing ({size / 2**20:.0f} of {want / 2**20:.0f} MB)"
+    if time.time() - newest < settle * 60:
+        return False, "files changed in the last few minutes"
+    return True, ""
+
+
+def _copy(src, dst):
+    """Copy into dst through a temporary name; returns bytes copied."""
+    tmp = dst + ".shelfkeeper-partial"
+    if os.path.exists(tmp):
+        shutil.rmtree(tmp)
+    try:
+        if os.path.isfile(src):
+            os.makedirs(tmp)
+            shutil.copyfile(src, os.path.join(tmp, os.path.basename(src)))
+        else:
+            shutil.copytree(src, tmp, copy_function=shutil.copyfile,
+                            ignore=lambda d, names: [n for n in names if SKIP_RE.search(n)])
+        want = sum(os.path.getsize(f) for f in _walk_files(src) if not SKIP_RE.search(os.path.basename(f)))
+        got = sum(os.path.getsize(f) for f in _walk_files(tmp))
+        if got != want:
+            raise IntakeError(f"copy incomplete ({got} of {want} bytes)")
+        os.rename(tmp, dst)
+        return got
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+
+
+def _notify(url, lines):
+    if not url or not lines:
+        return
+    try:
+        requests.post(url, json={"username": "shelfkeeper", "content": "\n".join(lines)[:1900]}, timeout=20)
+    except requests.RequestException as e:
+        log.warning("discord notification failed: %s", e)
+
+
+def run_intake(api, library, lib_folders, ic, state, dry):
+    """Import finished downloads. Returns how many books were put in the library."""
+    ic = {**DEFAULTS, **ic, "replace": {**DEFAULTS["replace"], **(ic.get("replace") or {})}}
+    if not ic.get("enabled", True):
+        return 0
+    name = library["name"]
+    pm = PathMap(ic.get("path_map"))
+    root = ic.get("library_path") or (lib_folders[0] if lib_folders else None)
+    if not root or not os.path.isdir(root):
+        raise IntakeError(f"library folder '{root}' isn't visible in the container "
+                          f"(mount it, or set intake.library_path)")
+    done = state.data.setdefault("intake", {})
+    qb = QBit(ic["qbittorrent"])
+    torrents = qb.torrents(ic["category"])
+    todo = [t for t in torrents if done.get(t["hash"], {}).get("status") not in FINAL]
+    if not todo:
+        log.debug("[%s] intake: nothing new in category '%s'", name, ic["category"])
+        return 0
+
+    style = LibraryStyle(root, ic)
+    mam_c = MAM(ic["mam"]["mam_id"]) if (ic.get("mam") or {}).get("mam_id") else None
+    aud = Audible(ic["audible_region"]) if ic.get("audible_region") else None
+    imported, notes = 0, []
+    for t in todo:
+        if imported >= ic["max_per_run"]:
+            log.info("[%s] intake: max_per_run reached; the rest next time", name)
+            break
+        label = t.get("name") or t["hash"]
+        if t.get("progress", 0) < 1 or t.get("amount_left", 0) > 0:
+            continue                                         # still downloading on qBittorrent
+        local = pm.local(t.get("content_path") or os.path.join(t.get("save_path", ""), label))
+        ok, why = _ready(local, t, ic["settle_minutes"])
+        if not ok:
+            prev = done.get(t["hash"], {})
+            if prev.get("detail") != why:
+                log.info("[%s] intake: waiting for '%s': %s", name, label, why)
+                if not dry:
+                    done[t["hash"]] = {"name": label, "status": "waiting", "detail": why, "at": time.time()}
+            continue
+        if not _audio_files(local):
+            log.info("[%s] intake: '%s' has no audio files, skipped", name, label)
+            if not dry:
+                done[t["hash"]] = {"name": label, "status": "conflict", "detail": "no audio files", "at": time.time()}
+            continue
+
+        mam = None
+        tid = MAM.torrent_id(qb.comment(t["hash"])) if mam_c else None
+        if tid:
+            try:
+                mam = mam_c.lookup(tid, t["hash"])
+                if mam is None:
+                    log.warning("[%s] intake: MAM has no torrent %s for '%s'", name, tid, label)
+            except IntakeError as e:
+                log.warning("[%s] intake: %s", name, e)
+        folder, source, authors, series, details = identify(local, label, style, ic, mam, aud)
+        if details:
+            log.info("[%s] intake: '%s' authors: %s", name, label,
+                     "; ".join(f"{k} {', '.join(v) if isinstance(v, list) else v}" for k, v in details.items()))
+        unknown = folder is None
+        if unknown:
+            folder = style.clean(ic["unknown_author_folder"])
+        book = style.clean(os.path.splitext(label)[0] if os.path.isfile(local) else os.path.basename(local))
+        parts = [folder]
+        sub = None if unknown or not ic["nest_series"] else style.series_folder(folder, series)
+        if sub:
+            parts.append(sub)
+        parts.append(book)
+        dest = os.path.join(root, *parts)
+        rel = os.path.join(*parts)
+        new_author = not unknown and not os.path.isdir(os.path.join(root, folder))
+        how = ("author not found" if unknown else f"author from {source}") + (", new author folder" if new_author else "") + (", series folder" if sub else "")
+        dup = None if unknown else style.existing_copy(folder, book)
+        if os.path.exists(dest) or dup:
+            rel = dup or rel
+            log.warning("[%s] intake: '%s' already exists, not imported", name, rel)
+            if not dry:
+                done[t["hash"]] = {"name": label, "status": "conflict", "dest": rel,
+                                   "detail": "already in the library", "at": time.time()}
+            notes.append(f"⚠️ **{label}** not imported: `{rel}` already exists")
+            continue
+        if dry:
+            log.info("[dry-run] [%s] intake: %s  ->  %s  (%s)", name, label, rel, how)
+            imported += 1
+            continue
+        try:
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            if ic["mode"] == "move":
+                try:
+                    os.rename(local, dest)
+                except OSError:
+                    _copy(local, dest)
+                    shutil.rmtree(local) if os.path.isdir(local) else os.remove(local)
+            else:
+                _copy(local, dest)
+        except (OSError, IntakeError) as e:
+            log.error("[%s] intake: '%s' failed: %s", name, label, e)
+            done[t["hash"]] = {"name": label, "status": "error", "detail": str(e)[:200], "at": time.time()}
+            continue
+        status = "unorganized" if unknown else "imported"
+        done[t["hash"]] = {"name": label, "status": status, "dest": rel, "author_source": source, "sources": details,
+                           "new_author": new_author, "at": time.time()}
+        state.save()
+        log.info("[%s] intake: %s  ->  %s  (%s)", name, label, rel, how)
+        notes.append(("📥" if not unknown else "❓") + f" **{label}** → `{rel}`"
+                     + (" (author not found, please sort it)" if unknown else f" ({how})"))
+        imported += 1
+    if imported and not dry:
+        api.scan_library(library["id"], name)
+    _notify(None if dry else ic.get("discord_webhook"), notes)
+    return imported
+
+
+def history(state_data):
+    rows = [{"hash": h, **v} for h, v in (state_data.get("intake") or {}).items()]
+    return sorted(rows, key=lambda r: -(r.get("at") or 0))

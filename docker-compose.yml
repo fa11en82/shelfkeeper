@@ -7,14 +7,20 @@ services:
     ports:
       - 8585:8585                # web UI: http://IP.ADDRESS:8585
     environment:
-      - TZ=Etc/UTC
+      - TZ=Etc/UTC                 # your time zone, e.g. Europe/London
       - ABS_URL=http://IP.ADDRESS:13378   # or http://audiobookshelf:80 on the same Docker network
       - ABS_TOKEN=${ABS_TOKEN}             # put ABS_TOKEN=... in a .env file next to this file
       - WEBUI_USER=admin
       - WEBUI_PASSWORD=${WEBUI_PASSWORD}   # put WEBUI_PASSWORD=... in .env too
+      # For intake (optional):
+      # - QBIT_URL=http://IP.ADDRESS:8080
+      # - QBIT_API_KEY=${QBIT_API_KEY}     # in .env
+      # - MAM_ID=${MAM_ID}                 # in .env, only for the MyAnonamouse lookup
     volumes:
       - ./config:/config
       # Needed only for folder correction. Use the SAME host folder and the SAME
       # container path as your audiobookshelf service, e.g.:
       # - /mnt/media/audiobooks:/audiobooks
+      # Needed only for intake: the folder your downloads land in, e.g.
+      # - /mnt/media/downloads/audiobooks:/downloads/audiobooks
     restart: unless-stopped
