@@ -37,7 +37,7 @@ libraries:
     #                                     #   different file systems) | move (stops seeding)
     #   after_import:                     # once the book is copied into the library (a book that was
     #                                     #   already there waits on the Dashboard for your review):
-    #     category: seeds                 # move the torrent to this category (with Automatic Torrent
+    #     category: seeding               # move the torrent to this category (with Automatic Torrent
     #                                     #   Management its files move to that category's folder)
     #     tags: []                        # tags to add
     #     tracker_tags: { example-tracker.org: EX }   # tag by tracker domain
