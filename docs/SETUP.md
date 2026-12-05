@@ -1,0 +1,219 @@
+# shelfkeeper setup
+
+One path from nothing to a running shelfkeeper, in order, with a check after each step so you know it worked before
+you move on. Nothing in Audiobookshelf or on disk changes until step 7.
+
+The [guide](GUIDE.md) explains every feature and option in detail; this page links to it where you need more.
+
+**Steps**
+
+1. [Write down what you'll need](#1-write-down-what-youll-need)
+2. [Install shelfkeeper](#2-install-shelfkeeper)
+3. [First dry run](#3-first-dry-run)
+4. [Give shelfkeeper the library folder](#4-give-shelfkeeper-the-library-folder) (folder correction and intake)
+5. [Set up qBittorrent and the download folder](#5-set-up-qbittorrent-and-the-download-folder) (intake)
+6. [Turn on intake](#6-turn-on-intake) (intake)
+7. [Go live](#7-go-live)
+8. [Keep it running](#8-keep-it-running)
+
+Only want collections, covers and metadata? Do steps 1–3, then 7 and 8.
+
+---
+
+## 1. Write down what you'll need
+
+Fill this in first. Every later step uses it.
+
+| What | Where to find it | Example |
+|---|---|---|
+| ABS address | The URL you open Audiobookshelf with | `http://<abs-host>:13378` |
+| ABS API key | ABS: **Settings → API Keys → Add** (older ABS: **Settings → Users → (you) → API Token**). The user needs update, upload and delete rights | `eyJhbGciOi...` |
+| Library name | ABS: **Settings → Libraries**, exactly as written, capitals included | `Audiobooks` |
+| Library folder, as ABS sees it | ABS: **Settings → Libraries → (library) → Folders** | `/audiobooks` |
+| Library folder, on the host | The left side of that volume in ABS's `docker-compose.yml` | `/srv/media/audiobooks` |
+| User and group ID | Run `id` on the host as the user that owns the library | `1000:1000` |
+| Time zone | [List of tz names](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) | `Europe/London` |
+
+For intake, also:
+
+| What | Where to find it | Example |
+|---|---|---|
+| qBittorrent WebUI address | The URL you open qBittorrent with | `http://<qbittorrent-host>:8080` |
+| qBittorrent API key | Step 5.1 | |
+| The category to watch | Step 5.1 | `audiobooks` |
+| That category's save path, as qBittorrent sees it | qBittorrent: right-click the category → **Edit category** | `/data/torrents/audiobooks` |
+| Where those files appear on the shelfkeeper host | The same folder (same machine) or the sync tool's folder (seedbox) | `/srv/synced/audiobooks` |
+
+## 2. Install shelfkeeper
+
+You need Docker with the Compose plugin (`docker compose version` prints a version).
+
+1. Make a folder, download the compose file, and create the config folder yourself so it belongs to you, not root:
+   ```bash
+   mkdir shelfkeeper && cd shelfkeeper
+   curl -fsSLO https://raw.githubusercontent.com/fa11en82/shelfkeeper/main/docker-compose.yml
+   mkdir config
+   ```
+2. Create `.env` next to `docker-compose.yml`, with your ABS API key and a password for the web UI:
+   ```bash
+   printf 'ABS_TOKEN=%s\nWEBUI_PASSWORD=%s\n' 'paste-the-api-key' 'choose-a-password' > .env
+   chmod 600 .env
+   ```
+3. Edit `docker-compose.yml`:
+   - `user:` → your user and group ID, for example `"1000:1000"`;
+   - `TZ=` → your time zone;
+   - `ABS_URL=` → the ABS address. If shelfkeeper joins ABS's Docker network, `http://audiobookshelf:80` works too.
+4. Start it:
+   ```bash
+   docker compose up -d
+   ```
+
+**Check:** `docker compose logs shelfkeeper` shows `no config found - wrote the example to /config/config.yml`, and
+`http://<docker-host>:8585` asks for a login. Log in as `admin` with your `WEBUI_PASSWORD`.
+
+## 3. First dry run
+
+1. Open the **Config** tab.
+2. Under `libraries:`, replace `Audiobooks` with your library name from step 1.
+3. Remove what you don't want from the examples: collections, overlays, cleanup rules. Leave `dry_run: true`.
+4. Click **Validate**, then **Save**.
+5. On the **Dashboard**, keep **Dry run** ticked and click **Run**.
+
+**Check:** the log ends without errors and lists `[dry-run] ...` lines for what it would do. If it says
+`library 'X' not found`, the name doesn't match ABS exactly. Other messages: [troubleshooting](GUIDE.md#12-troubleshooting).
+
+Change the config and run again until the log shows what you want. Details per feature:
+[metadata](GUIDE.md#6-metadata), [collections](GUIDE.md#9-collections), [covers and overlays](GUIDE.md#10-covers-and-overlays).
+
+## 4. Give shelfkeeper the library folder
+
+*Needed for folder correction and intake. Skip it otherwise.*
+
+shelfkeeper must see the library at **the same path inside its container as ABS uses**, because ABS reports book
+locations with its own paths.
+
+1. In `docker-compose.yml`, under `volumes:`, add the host folder and ABS's path from step 1:
+   ```yaml
+       volumes:
+         - ./config:/config
+         - /srv/media/audiobooks:/audiobooks
+   ```
+   Planning to use `mode: hardlink` for intake? Hardlinks only work inside a single mount. Mount one parent folder
+   that holds both the library and the downloads (for example `- /srv/media:/srv/media`) and use those paths
+   everywhere, including in ABS.
+2. Apply it: `docker compose up -d`.
+3. Check that the `user:` you set can write there: `ls -ln /srv/media/audiobooks` shows that user and group ID as
+   the owner (or the folders are group-writable for that group).
+
+**Check:** `docker compose exec shelfkeeper ls /audiobooks` lists your author folders.
+
+Folder correction itself (the layout template and undo): [guide, section 8](GUIDE.md#8-folder-correction).
+
+## 5. Set up qBittorrent and the download folder
+
+*Intake only.*
+
+### 5.1 qBittorrent
+
+1. **Category:** in qBittorrent, add a category (for example `audiobooks`) with its own save path, and add a second
+   one (for example `seeding`) for after the import. Set the category on your audiobook torrents, or have your
+   download tool (an *arr app, autobrr, an RSS rule) set it.
+2. **Automatic Torrent Management (optional but useful):** in **Tools → Options → Downloads**, set **Default Torrent
+   Management Mode** to **Automatic**. Then a torrent's files move to the `seeding` folder when intake changes its
+   category, which takes them out of the folder being watched or synced.
+3. **API key** (qBittorrent 5.2 or newer): **Tools → Options → WebUI**, create an API key, and add it to `.env`:
+   ```bash
+   echo 'QBIT_API_KEY=paste-the-key' >> .env
+   ```
+   Older qBittorrent: put `QBIT_USER=...` and `QBIT_PASSWORD=...` in `.env` instead, and use `username:` /
+   `password:` in step 6.
+4. In `docker-compose.yml`, uncomment `QBIT_URL=` (set it to the qBittorrent address) and `QBIT_API_KEY=`.
+
+**Check:** from the shelfkeeper host, `curl -s <qBittorrent address>/api/v2/app/version -H "Authorization: Bearer <key>"`
+prints a version number. `Forbidden` means a wrong key, or the WebUI only accepts its own subnet.
+
+### 5.2 Getting the files to shelfkeeper
+
+Pick the one that matches your setup.
+
+**qBittorrent on the same machine.** Mount the category's save path into shelfkeeper:
+```yaml
+      - /srv/media/downloads/audiobooks:/downloads/audiobooks
+```
+
+**qBittorrent on a remote seedbox.** Use a sync tool to bring the category folder home, then mount that.
+With Syncthing:
+1. On the seedbox, share the category's save path (for example `/data/torrents/audiobooks`) as a folder.
+2. On the home server, accept it into a local folder (for example `/srv/synced/audiobooks`). **Receive Only** is the
+   safest folder type here: nothing you do at home is sent back to the seedbox.
+3. Mount the local folder into shelfkeeper:
+   ```yaml
+         - /srv/synced/audiobooks:/downloads/audiobooks
+   ```
+Intake waits until the sync is complete: the full size has arrived, no Syncthing temporary files are left, and
+nothing changed for `settle_minutes`. Other sync tools (Resilio, rsync, rclone) work the same way.
+
+Apply it: `docker compose up -d`.
+
+**Check:** `docker compose exec shelfkeeper ls /downloads/audiobooks` lists the downloads in that category.
+
+## 6. Turn on intake
+
+1. On the **Config** tab, uncomment the `intake:` section under your library and fill it in. The minimum:
+   ```yaml
+       intake:
+         qbittorrent:
+           url: ${QBIT_URL}
+           api_key: ${QBIT_API_KEY}
+         category: audiobooks
+         path_map:                              # qBittorrent's path : the same folder in this container
+           /data/torrents/audiobooks: /downloads/audiobooks
+         mode: copy                             # hardlink only with one shared mount (step 4)
+         after_import:
+           category: seeding
+   ```
+   `path_map` is what links the two worlds: the left side is the save path **as qBittorrent reports it** (step 1),
+   the right side is where you mounted it in step 5.2. When qBittorrent runs in the same container setup and the
+   paths already match, map the folder to itself.
+2. Optional extras, each explained in the guide:
+   - **MyAnonamouse author lookup** ([7.3](GUIDE.md#73-finding-the-author)): add `MAM_ID=...` to `.env` and
+     `docker-compose.yml`, then `mam: { mam_id: ${MAM_ID} }` under `intake:`;
+   - **Discord messages** for every import and review: `discord_webhook: ${DISCORD_WEBHOOK}`, with the URL in `.env`;
+   - **Tags** on imported torrents, also per tracker ([7.6](GUIDE.md#76-finishing-the-torrent-and-reviews)).
+3. **Validate**, **Save**, then `docker compose up -d` if you changed `.env` or `docker-compose.yml`.
+4. On the Dashboard, tick only **intake**, keep **Dry run** ticked, and click **Run**.
+
+**Check:** for each finished download in the category, the log shows where the author came from and where the book
+would go:
+```
+[Audiobooks] intake: 'Some Book' authors: Audible Jane Doe; MAM Jane Doe; files Jane Doe
+[dry-run] [Audiobooks] intake: Some Book  ->  Jane Doe/Some Book  (author from Audible)
+[dry-run] [Audiobooks] intake: qBittorrent: 'Some Book', category -> seeding
+```
+- `waiting for '...': not in the download folder yet` → the sync hasn't started, or the left side of `path_map` doesn't
+  match qBittorrent's path. The log shows the path it looked for.
+- A book that is already in your library appears under **Needs review** instead. That's intended: intake never
+  overwrites.
+
+## 7. Go live
+
+1. On the **Config** tab, set `dry_run: false` and save.
+2. To watch the first real run, untick **Dry run** on the Dashboard and click **Run**. Otherwise wait for the schedule
+   (`settings.schedule`, default 03:00). Intake also checks on its own every `interval_minutes` (default 10).
+
+**Check:**
+- Metadata and collections: open a few books and collections in ABS.
+- Intake: the book appears in ABS in the right author folder, the torrent is in the `seeding` category in qBittorrent,
+  and the **History** tab lists the import.
+- Something wrong? **Undo last folder moves** and **Restore original covers** are on the Dashboard; the rest is in
+  [undo and recovery](GUIDE.md#11-undo-and-recovery).
+
+## 8. Keep it running
+
+- **Update:** `docker compose pull && docker compose up -d`. Your `config/` folder is kept.
+- **Back up** the `shelfkeeper` folder: `config/config.yml`, `config/state/` (what it manages, folder-move history,
+  original covers) and `.env`. Keep `.env` private: it holds your API keys.
+- **Logs:** the **Log** panel, `config/logs/shelfkeeper.log`, or `docker compose logs -f shelfkeeper`.
+- **Remote access:** don't open port 8585 to the internet. Use a VPN, or a reverse proxy with its own login.
+- **Needs review** on the Dashboard is the only place that waits for you. With `discord_webhook` set, you get a
+  message when something lands there.

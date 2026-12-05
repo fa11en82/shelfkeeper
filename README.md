@@ -48,6 +48,8 @@ Setup, every option and how to try it safely: [guide, section 7](docs/GUIDE.md#7
 
 ## Quick start
 
+New to it? **[The setup guide](docs/SETUP.md) walks through everything in order**, with a check after each step, including intake with a seedbox. The short version:
+
 1. In Audiobookshelf, create an API key: **Settings → API Keys**.
 2. On the Docker host:
    ```bash
@@ -60,7 +62,7 @@ Setup, every option and how to try it safely: [guide, section 7](docs/GUIDE.md#7
 5. Open `http://<docker-host>:8585`, log in as `admin`, set your library name on the **Config** tab, and click **Run** with **Dry run** ticked.
 6. When the log looks right, set `dry_run: false`.
 
-**The [guide](docs/GUIDE.md) has step-by-step instructions** for each feature, including:
+**The [guide](docs/GUIDE.md) explains each feature in detail**, including:
 - intake with a seedbox and a sync tool;
 - MyAnonamouse and Audible author matching;
 - reviews in the web UI;
@@ -101,7 +103,8 @@ config/
   state/moves.jsonl   every folder move, for undo
   state/originals/    backups of every cover it changed
   logs/shelfkeeper.log
-docs/GUIDE.md         step-by-step instructions
+docs/SETUP.md         setup, step by step
+docs/GUIDE.md         every feature and option
 ```
 
 ## License

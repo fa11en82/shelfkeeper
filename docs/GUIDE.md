@@ -1,6 +1,6 @@
 # shelfkeeper guide
 
-Step-by-step instructions for installing shelfkeeper, trying it safely, and turning on each feature. The [README](../README.md) has the short version.
+How each feature works and every option. Setting up for the first time? Follow the [setup guide](SETUP.md) first: it goes through everything in order. The [README](../README.md) has the short version.
 
 **Contents**
 
@@ -240,9 +240,9 @@ Nothing is copied, and the torrent stays in its category, untouched. Choose one:
 2. On the Dashboard, tick only **intake** and click **Run**.
 3. The log shows each download and what would happen to it, for example:
    ```
-   intake: 'Some Book' authors: Audible Jane Doe; MAM Jane Doe; files Jane Doe
-   [dry-run] intake: Some Book  ->  Jane Doe/Some Book  (author from Audible)
-   [dry-run] intake: qBittorrent: 'Some Book' tag EX, category -> seeding
+   [Audiobooks] intake: 'Some Book' authors: Audible Jane Doe; MAM Jane Doe; files Jane Doe
+   [dry-run] [Audiobooks] intake: Some Book  ->  Jane Doe/Some Book  (author from Audible)
+   [dry-run] [Audiobooks] intake: qBittorrent: 'Some Book' tag EX, category -> seeding
    ```
 4. When it's right, go live (section 5).
 
