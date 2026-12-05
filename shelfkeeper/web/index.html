@@ -6,7 +6,7 @@
 <title>shelfkeeper</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <script>
-// Theme: follows the system setting until you pick one with the button; from then on your pick is kept (per browser).
+// Theme: light, dark, or match the system (the default). Set with the header button or on the Settings tab; kept per browser.
 (function () {
   const t = localStorage.getItem("shelfkeeper-theme");
   if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
@@ -80,6 +80,12 @@ select, textarea { font: inherit; color: var(--ink); background: var(--bg); bord
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn.danger { color: var(--bad); }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg label { padding: 7px 14px; cursor: pointer; color: var(--muted); border-left: 1px solid var(--line); user-select: none; }
+.seg label:first-child { border-left: 0; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label:has(input:checked) { background: var(--chip); color: var(--ink); font-weight: 600; }
+.seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
 #log { background: var(--log-bg); color: var(--log-ink); font: 12.5px/1.55 var(--mono);
   border-radius: 8px; padding: 12px; height: 420px; overflow: auto; white-space: pre-wrap;
@@ -118,6 +124,7 @@ td.path { font: 12.5px/1.45 var(--mono); }
     <button data-tab="dash" class="on">Dashboard</button>
     <button data-tab="config">Config</button>
     <button data-tab="history">History</button>
+    <button data-tab="settings">Settings</button>
   </nav>
   <button id="themeBtn" class="theme" type="button">
     <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
@@ -197,6 +204,19 @@ td.path { font: 12.5px/1.45 var(--mono); }
     </div>
   </section>
 
+  <!-- SETTINGS -->
+  <section id="tab-settings" class="hidden">
+    <div class="card" style="max-width:520px">
+      <h2>Appearance</h2>
+      <div class="seg" role="radiogroup" aria-label="Theme">
+        <label><input type="radio" name="theme" value="light"> Light</label>
+        <label><input type="radio" name="theme" value="dark"> Dark</label>
+        <label><input type="radio" name="theme" value="system"> Match system</label>
+      </div>
+      <p class="hint">Saved in this browser. The button at the top right switches between light and dark on any page.</p>
+    </div>
+  </section>
+
   <!-- HISTORY -->
   <section id="tab-history" class="hidden">
     <div class="tiles">
@@ -235,21 +255,24 @@ td.path { font: 12.5px/1.45 var(--mono); }
 <script>
 // ---------------------------------------------------------------- theme --
 (function () {
-  const root = document.documentElement, btn = document.getElementById("themeBtn");
+  const root = document.documentElement, btn = document.getElementById("themeBtn"), KEY = "shelfkeeper-theme";
   const sys = window.matchMedia("(prefers-color-scheme: dark)");
-  const current = () => root.dataset.theme || (sys.matches ? "dark" : "light");
+  const choice = () => root.dataset.theme || "system";                         // light | dark | system
+  const current = () => root.dataset.theme || (sys.matches ? "dark" : "light");  // what's showing
+  function set(mode) {
+    if (mode === "system") { delete root.dataset.theme; localStorage.removeItem(KEY); }
+    else { root.dataset.theme = mode; localStorage.setItem(KEY, mode); }
+    show();
+  }
   function show() {
     const dark = current() === "dark";
     root.toggleAttribute("data-dark", dark);
     const label = dark ? "Switch to light mode" : "Switch to dark mode";
-    btn.title = label + (root.dataset.theme ? "" : " (now following the system setting)");
-    btn.setAttribute("aria-label", label);
+    btn.title = label; btn.setAttribute("aria-label", label);
+    document.querySelectorAll('input[name="theme"]').forEach((r) => { r.checked = r.value === choice(); });
   }
-  btn.addEventListener("click", () => {
-    const next = current() === "dark" ? "light" : "dark";
-    root.dataset.theme = next; localStorage.setItem("shelfkeeper-theme", next);   // kept from now on
-    show();
-  });
+  btn.addEventListener("click", () => set(current() === "dark" ? "light" : "dark"));   // kept from now on
+  document.querySelectorAll('input[name="theme"]').forEach((r) => r.addEventListener("change", () => set(r.value)));
   sys.addEventListener("change", show);
   show();
 })();
@@ -273,7 +296,7 @@ async function api(path, opts = {}) {
 // ---------------------------------------------------------------- tabs
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("on", x === b));
-  ["dash", "config", "history"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+  ["dash", "config", "history", "settings"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
   if (b.dataset.tab === "config" && !cfgLoaded) loadConfig();
   if (b.dataset.tab === "history") loadHistory();
 }));
