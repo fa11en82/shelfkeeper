@@ -33,7 +33,13 @@ libraries:
     #   # library_path: /audiobooks       # default: the library's first folder in ABS
     #   interval_minutes: 10              # how often to check (scheduled runs check too)
     #   settle_minutes: 5                 # files must be unchanged this long (sync tools still writing)
-    #   mode: copy                        # copy (keeps seeding) or move
+    #   mode: copy                        # copy | hardlink (copies when the download and library are on
+    #                                     #   different file systems) | move (stops seeding)
+    #   after_import:                     # once the book is in the library (or already was):
+    #     category: seeds                 # move the torrent to this category (with Automatic Torrent
+    #                                     #   Management its files move to that category's folder)
+    #     tags: []                        # tags to add
+    #     tracker_tags: { example-tracker.org: EX }   # tag by tracker domain
     #   unknown_author_folder: _unorganized   # where books go when no author is found
     #   multi_author: auto                # auto | combined ("A, B") | first (first author's folder)
     #   initials: auto                    # auto | compact ("J.R.R.") | spaced ("J. R. R.") | keep

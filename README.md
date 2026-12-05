@@ -80,7 +80,10 @@ What it does:
   - A new author folder follows the library's own habits, learned from its existing folders: `A, B` or the first author only for several authors (`multi_author`), `J.R.R.` or `J. R. R.` (`initials`), and characters that can't go in folder names (`replace`, default `:` → `꞉` and `?` → `_`).
   - If the author folder already has a folder for the book's series, the book goes inside it (`nest_series`).
   - If no author is found, it goes to `unknown_author_folder` (default `_unorganized`) for you to sort.
-- Copies through a temporary `*.shelfkeeper-partial` name and checks the size, so ABS never sees half a book. `mode: move` renames instead, which stops a torrent client from seeding it.
+- Copies through a temporary `*.shelfkeeper-partial` name and checks the size, so ABS never sees half a book.
+  - `mode: hardlink` links the files instead of copying them, which needs no extra space. Hardlinks only work when the download folder and the library are on the same file system; otherwise it copies and says so in the log.
+  - `mode: move` renames instead, which stops a torrent client from seeding it.
+- `after_import` finishes the torrent once the book is safely in the library, or already was: it moves the torrent to another `category` and adds `tags`, or tags by tracker domain with `tracker_tags`. With Automatic Torrent Management on, the category change moves the files out of the download folder. A failed qBittorrent update is retried on the next check.
 - Never overwrites: if the target folder exists, the download is skipped and shown on the History tab.
 - Each download is imported once (remembered in `state.json` under `intake`), then the library is rescanned so the metadata step can match the new books.
 - It runs every `interval_minutes` on its own, and at the start of every scheduled run. Optional: `discord_webhook` posts a message for each import.

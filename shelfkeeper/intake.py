@@ -53,7 +53,7 @@ DEFAULTS = {
     "category": "audiobooks",
     "interval_minutes": 10,
     "settle_minutes": 5,
-    "mode": "copy",
+    "mode": "copy",                  # copy | hardlink (falls back to copy across file systems) | move
     "unknown_author_folder": "_unorganized",
     "multi_author": "auto",          # auto (library's majority) | combined | first
     "initials": "auto",              # auto | compact ("J.R.R.") | spaced ("J. R. R.") | keep
@@ -62,7 +62,8 @@ DEFAULTS = {
     "max_per_run": 20,
     "replace": {":": "꞉", "?": "_", "*": "_", '"': "'", "<": "_", ">": "_", "|": "_", "\\": "-", "/": "-"},
 }
-INTAKE_KEYS = set(DEFAULTS) | {"qbittorrent", "path_map", "library_path", "discord_webhook", "mam"}
+INTAKE_KEYS = set(DEFAULTS) | {"qbittorrent", "path_map", "library_path", "discord_webhook", "mam", "after_import"}
+AFTER_KEYS = {"category", "tags", "tracker_tags"}
 AUDIBLE_HOSTS = {"us": "api.audible.com", "uk": "api.audible.co.uk", "ca": "api.audible.ca", "au": "api.audible.com.au",
                  "de": "api.audible.de", "fr": "api.audible.fr", "it": "api.audible.it", "es": "api.audible.es",
                  "jp": "api.audible.co.jp", "in": "api.audible.in"}
@@ -87,7 +88,13 @@ def check_config(ic, where, config_error):
         raise config_error(f"{where}.qbittorrent: set api_key (qBittorrent 5.2+) or username and password")
     if ic.get("path_map") is not None and not isinstance(ic["path_map"], dict):
         raise config_error(f"{where}.path_map: expected 'qBittorrent path: container path' pairs")
-    choices = {"mode": ("copy", "move"), "multi_author": ("auto", "combined", "first"),
+    ai = ic.get("after_import")
+    if ai is not None:
+        if not isinstance(ai, dict) or set(ai) - AFTER_KEYS:
+            raise config_error(f"{where}.after_import: allowed keys {sorted(AFTER_KEYS)}")
+        if ai.get("tracker_tags") is not None and not isinstance(ai["tracker_tags"], dict):
+            raise config_error(f"{where}.after_import.tracker_tags: expected 'tracker domain: tag' pairs")
+    choices = {"mode": ("copy", "hardlink", "move"), "multi_author": ("auto", "combined", "first"),
                "initials": ("auto", "compact", "spaced", "keep")}
     for k, allowed in choices.items():
         if k in ic and ic[k] not in allowed:
@@ -125,6 +132,20 @@ class QBit:
             return (r.json().get("comment") or "") if r.status_code == 200 else ""
         except (requests.RequestException, ValueError):
             return ""
+
+    def _post(self, path, data):
+        try:
+            r = self.s.post(self.base + path, data=data, timeout=self.timeout)
+        except requests.RequestException as e:
+            raise IntakeError(f"qBittorrent unreachable: {e}") from e
+        if r.status_code != 200:
+            raise IntakeError(f"qBittorrent {path}: HTTP {r.status_code} {r.text[:80]}")
+
+    def set_category(self, h, category):
+        self._post("/api/v2/torrents/setCategory", {"hashes": h, "category": category})
+
+    def add_tags(self, h, tags):
+        self._post("/api/v2/torrents/addTags", {"hashes": h, "tags": ",".join(tags)})
 
     def torrents(self, category):
         try:
@@ -612,17 +633,33 @@ def _ready(local, t, settle):
     return True, ""
 
 
-def _copy(src, dst):
-    """Copy into dst through a temporary name; returns bytes copied."""
+_link_warned = set()
+
+
+def _link_or_copy(a, b):
+    """Hardlink a to b; copy when they're on different file systems (or links aren't supported)."""
+    try:
+        os.link(a, b)
+    except OSError as e:
+        key = os.path.dirname(os.path.dirname(b))
+        if key not in _link_warned:
+            _link_warned.add(key)
+            log.info("intake: can't hardlink into %s (%s), copying instead", key, e.strerror or e)
+        shutil.copyfile(a, b)
+
+
+def _copy(src, dst, link=False):
+    """Copy (or hardlink) into dst through a temporary name; returns bytes placed."""
     tmp = dst + ".shelfkeeper-partial"
     if os.path.exists(tmp):
         shutil.rmtree(tmp)
+    fn = _link_or_copy if link else shutil.copyfile
     try:
         if os.path.isfile(src):
             os.makedirs(tmp)
-            shutil.copyfile(src, os.path.join(tmp, os.path.basename(src)))
+            fn(src, os.path.join(tmp, os.path.basename(src)))
         else:
-            shutil.copytree(src, tmp, copy_function=shutil.copyfile,
+            shutil.copytree(src, tmp, copy_function=fn,
                             ignore=lambda d, names: [n for n in names if SKIP_RE.search(n)])
         want = sum(os.path.getsize(f) for f in _walk_files(src) if not SKIP_RE.search(os.path.basename(f)))
         got = sum(os.path.getsize(f) for f in _walk_files(tmp))
@@ -633,6 +670,37 @@ def _copy(src, dst):
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
+
+
+def _after_import(qb, t, ic, rec, lib, dry=False):
+    """Once the book is safely in the library: tag the torrent and move it to the after-import category.
+    With Automatic Torrent Management that moves its files out of the download/sync folder."""
+    ai = ic.get("after_import") or {}
+    if not ai:
+        return
+    tags = list(ai.get("tags") or [])
+    tracker = t.get("tracker") or ""
+    tags += [tag for dom, tag in (ai.get("tracker_tags") or {}).items() if dom.lower() in tracker.lower()]
+    have = {x.strip() for x in (t.get("tags") or "").split(",") if x.strip()}
+    tags = [x for x in dict.fromkeys(tags) if x not in have]
+    if dry:
+        if tags or ai.get("category"):
+            log.info("[dry-run] [%s] intake: qBittorrent: '%s'%s%s", lib, t.get("name"),
+                     f" tag {', '.join(tags)}" if tags else "", f", category -> {ai['category']}" if ai.get("category") else "")
+        return
+    try:
+        if tags:
+            qb.add_tags(t["hash"], tags)
+        if ai.get("category") and t.get("category") != ai["category"]:
+            qb.set_category(t["hash"], ai["category"])
+        rec["after_import"] = "done"
+        if tags or ai.get("category"):
+            log.info("[%s] intake: qBittorrent: '%s'%s%s", lib, t.get("name"),
+                     f" tagged {', '.join(tags)}" if tags else "",
+                     f", category -> {ai['category']}" if ai.get("category") else "")
+    except IntakeError as e:
+        rec["after_import"] = "pending"
+        log.warning("[%s] intake: qBittorrent update for '%s' failed (retried next check): %s", lib, t.get("name"), e)
 
 
 def _notify(url, lines):
@@ -658,6 +726,9 @@ def run_intake(api, library, lib_folders, ic, state, dry):
     done = state.data.setdefault("intake", {})
     qb = QBit(ic["qbittorrent"])
     torrents = qb.torrents(ic["category"])
+    for t in torrents:                         # imported earlier, but the qBittorrent update failed then
+        if done.get(t["hash"], {}).get("after_import") == "pending" and not dry:
+            _after_import(qb, t, ic, done[t["hash"]], name)
     todo = [t for t in torrents if done.get(t["hash"], {}).get("status") not in FINAL]
     if not todo:
         log.debug("[%s] intake: nothing new in category '%s'", name, ic["category"])
@@ -723,9 +794,12 @@ def run_intake(api, library, lib_folders, ic, state, dry):
                 done[t["hash"]] = {"name": label, "status": "conflict", "dest": rel,
                                    "detail": "already in the library", "at": time.time()}
             notes.append(f"⚠️ **{label}** not imported: `{rel}` already exists")
+            # the book is in the library already, so finish the torrent too
+            _after_import(qb, t, ic, done.get(t["hash"], {}), name, dry)
             continue
         if dry:
             log.info("[dry-run] [%s] intake: %s  ->  %s  (%s)", name, label, rel, how)
+            _after_import(qb, t, ic, {}, name, dry)
             imported += 1
             continue
         try:
@@ -737,7 +811,7 @@ def run_intake(api, library, lib_folders, ic, state, dry):
                     _copy(local, dest)
                     shutil.rmtree(local) if os.path.isdir(local) else os.remove(local)
             else:
-                _copy(local, dest)
+                _copy(local, dest, link=ic["mode"] == "hardlink")
         except (OSError, IntakeError) as e:
             log.error("[%s] intake: '%s' failed: %s", name, label, e)
             done[t["hash"]] = {"name": label, "status": "error", "detail": str(e)[:200], "at": time.time()}
@@ -745,6 +819,7 @@ def run_intake(api, library, lib_folders, ic, state, dry):
         status = "unorganized" if unknown else "imported"
         done[t["hash"]] = {"name": label, "status": status, "dest": rel, "author_source": source, "sources": details,
                            "new_author": new_author, "at": time.time()}
+        _after_import(qb, t, ic, done[t["hash"]], name)
         state.save()
         log.info("[%s] intake: %s  ->  %s  (%s)", name, label, rel, how)
         notes.append(("📥" if not unknown else "❓") + f" **{label}** → `{rel}`"
