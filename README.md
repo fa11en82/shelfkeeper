@@ -1,3 +1,5 @@
+<p align="center"><img src="shelfkeeper/web/logo.svg" alt="shelfkeeper logo: books on a shelf by a window, one wearing headphones" width="180"></p>
+
 # shelfkeeper
 
 Kometa-style automation for **Audiobookshelf**, run as a Docker container on a schedule:

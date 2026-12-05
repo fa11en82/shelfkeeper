@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-labelledby="t">
+  <title id="t">shelfkeeper</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9fd3e6"/>
+      <stop offset="1" stop-color="#f7dfb4"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9a6438"/>
+      <stop offset="1" stop-color="#6f4425"/>
+    </linearGradient>
+    <clipPath id="glass"><rect x="66" y="40" width="124" height="128" rx="4"/></clipPath>
+  </defs>
+
+  <!-- wall -->
+  <rect width="256" height="256" rx="52" fill="#f3ece0"/>
+
+  <!-- window -->
+  <rect x="58" y="32" width="140" height="144" rx="8" fill="#fbf8f2" stroke="#d8cdbb" stroke-width="2"/>
+  <rect x="66" y="40" width="124" height="128" rx="4" fill="url(#sky)"/>
+  <g clip-path="url(#glass)">
+    <circle cx="160" cy="70" r="15" fill="#fbbf24"/>
+    <circle cx="160" cy="70" r="22" fill="#fbbf24" opacity=".25"/>
+    <path d="M78 80c0-6 5-10 11-10 3-6 13-7 17 0 5 0 8 4 8 8 0 2-1 2-3 2H80c-1 0-2 0-2 0z" fill="#ffffff" opacity=".9"/>
+    <path d="M66 150c22-14 44-16 66-8s42 6 58-4v30H66z" fill="#86b98a" opacity=".55"/>
+  </g>
+  <rect x="125" y="40" width="6" height="128" fill="#fbf8f2"/>
+  <rect x="66" y="101" width="124" height="6" fill="#fbf8f2"/>
+  <rect x="52" y="172" width="152" height="8" rx="3" fill="#e6dccb"/>
+
+  <!-- books (bottoms on the shelf at y=200) -->
+  <rect x="40" y="128" width="20" height="72" rx="3" fill="#a16207"/>
+  <rect x="40" y="138" width="20" height="4" fill="#fcd34d" opacity=".8"/>
+  <rect x="63" y="114" width="22" height="86" rx="3" fill="#c2410c"/>
+  <rect x="63" y="124" width="22" height="4" fill="#fde68a" opacity=".8"/>
+  <rect x="63" y="186" width="22" height="4" fill="#fde68a" opacity=".8"/>
+
+  <!-- the listening book -->
+  <rect x="104" y="100" width="48" height="100" rx="4" fill="#0f766e"/>
+  <rect x="104" y="100" width="8" height="100" rx="3" fill="#0b5e58"/>
+  <rect x="104" y="114" width="48" height="5" fill="#fcd34d"/>
+  <rect x="104" y="181" width="48" height="5" fill="#fcd34d"/>
+  <rect x="118" y="160" width="22" height="3" rx="1.5" fill="#ccfbf1" opacity=".9"/>
+  <rect x="121" y="167" width="16" height="3" rx="1.5" fill="#ccfbf1" opacity=".7"/>
+  <!-- headphones -->
+  <path d="M96 136v-10a32 32 0 0 1 64 0v10" fill="none" stroke="#1f2937" stroke-width="7" stroke-linecap="round"/>
+  <rect x="88" y="128" width="16" height="30" rx="7" fill="#1f2937"/>
+  <rect x="152" y="128" width="16" height="30" rx="7" fill="#1f2937"/>
+  <rect x="98" y="132" width="6" height="22" rx="3" fill="#2dd4bf"/>
+  <rect x="152" y="132" width="6" height="22" rx="3" fill="#2dd4bf"/>
+
+  <rect x="173" y="120" width="20" height="80" rx="3" fill="#7c3aed"/>
+  <rect x="173" y="130" width="20" height="4" fill="#ddd6fe" opacity=".85"/>
+  <g transform="rotate(14 197 200)">
+    <rect x="197" y="132" width="18" height="68" rx="3" fill="#be123c"/>
+    <rect x="197" y="142" width="18" height="4" fill="#fecdd3" opacity=".85"/>
+  </g>
+
+  <!-- shelf -->
+  <rect x="24" y="200" width="208" height="12" rx="3" fill="url(#wood)"/>
+  <rect x="24" y="200" width="208" height="3" rx="1.5" fill="#b37a4b"/>
+  <path d="M44 212h12l-12 16z M200 212h12v16z" fill="#6f4425"/>
+</svg>
