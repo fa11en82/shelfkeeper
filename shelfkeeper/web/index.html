@@ -100,6 +100,15 @@ td.path { font: 12.5px/1.45 var(--mono); }
 <main>
   <!-- DASHBOARD -->
   <section id="tab-dash">
+    <div class="card hidden" id="reviewCard" style="margin-bottom:16px">
+      <h2>Needs review</h2>
+      <p class="hint" style="margin-top:0">These downloads weren't put in the library, and their torrents were left where they are.</p>
+      <div class="scroll"><table><thead><tr><th>Download</th><th>Why</th><th></th></tr></thead>
+        <tbody id="reviewBody"></tbody></table></div>
+      <p class="hint"><b>Keep library copy</b>: the book in the library is right; finish the torrent (tags and category from <code>after_import</code>).
+        <b>Check again</b>: look at it on the next check, for example after you removed or renamed the library copy.
+        <b>Ignore</b>: leave the torrent alone and stop asking.</p>
+    </div>
     <div class="grid">
       <div class="card">
         <h2>Status</h2>
@@ -325,6 +334,32 @@ $("cfg").addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); $("saveBtn").click(); }
 });
 
+// -------------------------------------------------------------- review
+async function loadReview() {
+  let d;
+  try { d = await api("/api/state"); } catch (e) { return; }
+  const items = d.intake.filter((r) => r.status === "review");
+  $("reviewCard").classList.toggle("hidden", !items.length);
+  $("reviewBody").innerHTML = items.map((r) =>
+    `<tr><td class="path">${esc(r.name)}</td><td>${esc(r.detail || "")}${r.dest ? `<div class="hint" style="margin:0">library: ${esc(r.dest)}</div>` : ""}` +
+    `${r.would_go ? `<div class="hint" style="margin:0">would have gone to: ${esc(r.would_go)}</div>` : ""}</td>` +
+    `<td style="white-space:nowrap">${r.dest ? `<button class="btn" data-h="${esc(r.hash)}" data-a="keep">Keep library copy</button> ` : ""}` +
+    `<button class="btn" data-h="${esc(r.hash)}" data-a="retry">Check again</button> ` +
+    `<button class="btn" data-h="${esc(r.hash)}" data-a="ignore">Ignore</button></td></tr>`).join("");
+}
+$("reviewBody").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button[data-a]");
+  if (!b) return;
+  b.disabled = true;
+  try {
+    const r = await api("/api/intake/resolve", { method: "POST", body: JSON.stringify({ hash: b.dataset.h, action: b.dataset.a }) });
+    if (!r.ok) alert(r.error || "failed");
+  } catch (e) { alert(e.message); }
+  loadReview();
+});
+loadReview();
+setInterval(loadReview, 30000);
+
 // ------------------------------------------------------------- history
 async function loadHistory() {
   const d = await api("/api/state");
@@ -335,7 +370,8 @@ async function loadHistory() {
   $("tMoves").textContent = d.moves_total;
   $("tIntake").textContent = d.intake.filter((r) => r.status === "imported" || r.status === "unorganized").length;
   const res = (r) => ({ imported: "imported (author from " + esc(r.author_source || "?") + ")" + (r.new_author ? ", new author folder" : ""),
-    unorganized: "author not found: sort it by hand", conflict: "skipped: " + esc(r.detail || ""),
+    unorganized: "author not found: sort it by hand", review: "needs review: " + esc(r.detail || ""),
+    kept: "reviewed: kept the library copy", ignored: "reviewed: ignored",
     waiting: "waiting: " + esc(r.detail || ""), error: "error: " + esc(r.detail || "") })[r.status] || esc(r.status);
   $("intakeBody").innerHTML = d.intake.length ? d.intake.map((r) =>
     `<tr><td>${when(r.at)}</td><td class="path">${esc(r.name)}</td><td>${res(r)}</td><td class="path">${esc(r.dest || "")}</td></tr>`).join("")

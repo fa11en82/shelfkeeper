@@ -83,8 +83,11 @@ What it does:
 - Copies through a temporary `*.shelfkeeper-partial` name and checks the size, so ABS never sees half a book.
   - `mode: hardlink` links the files instead of copying them, which needs no extra space. Hardlinks only work when the download folder and the library are on the same file system; otherwise it copies and says so in the log.
   - `mode: move` renames instead, which stops a torrent client from seeding it.
-- `after_import` finishes the torrent once the book is safely in the library, or already was: it moves the torrent to another `category` and adds `tags`, or tags by tracker domain with `tracker_tags`. With Automatic Torrent Management on, the category change moves the files out of the download folder. A failed qBittorrent update is retried on the next check.
-- Never overwrites: if the target folder exists, the download is skipped and shown on the History tab.
+- `after_import` finishes the torrent once the book is safely in the library (or when you choose **Keep library copy** in a review): it moves the torrent to another `category` and adds `tags`, or tags by tracker domain with `tracker_tags`. With Automatic Torrent Management on, the category change moves the files out of the download folder. A failed qBittorrent update is retried on the next check.
+- Never overwrites. If the book is already in the library (the target folder exists, or a folder with the same name is anywhere in that author's folder), nothing is copied and the torrent is left in its category. It shows under **Needs review** on the Dashboard, with an optional Discord message. Downloads without audio files go there too. For each one you choose:
+  - **Keep library copy**: finishes the torrent (`after_import`).
+  - **Check again**: looks at it on the next check, for example after you've removed the library copy.
+  - **Ignore**: leaves the torrent alone.
 - Each download is imported once (remembered in `state.json` under `intake`), then the library is rescanned so the metadata step can match the new books.
 - It runs every `interval_minutes` on its own, and at the start of every scheduled run. Optional: `discord_webhook` posts a message for each import.
 
