@@ -19,10 +19,16 @@
   <rect x="58" y="32" width="140" height="144" rx="8" fill="#fbf8f2" stroke="#d8cdbb" stroke-width="2"/>
   <rect x="66" y="40" width="124" height="128" rx="4" fill="url(#sky)"/>
   <g clip-path="url(#glass)">
-    <circle cx="160" cy="70" r="15" fill="#fbbf24"/>
-    <circle cx="160" cy="70" r="22" fill="#fbbf24" opacity=".25"/>
-    <path d="M78 80c0-6 5-10 11-10 3-6 13-7 17 0 5 0 8 4 8 8 0 2-1 2-3 2H80c-1 0-2 0-2 0z" fill="#ffffff" opacity=".9"/>
-    <path d="M66 150c22-14 44-16 66-8s42 6 58-4v30H66z" fill="#86b98a" opacity=".55"/>
+    <!-- sun, half behind the mountains -->
+    <circle cx="166" cy="78" r="24" fill="#fbbf24" opacity=".25"/>
+    <circle cx="166" cy="78" r="15" fill="#fbbf24"/>
+    <path d="M76 58c0-6 5-10 11-10 3-6 13-7 17 0 5 0 8 4 8 8 0 2-1 2-3 2H78c-1 0-2 0-2 0z" fill="#ffffff" opacity=".9"/>
+    <!-- far range with snow -->
+    <path d="M66 112 90 76l14 16 28-36 26 38 14-16 18 18v72H66z" fill="#93b4c8"/>
+    <path d="M132 56l-9 12 5-1 4 5 4-5 6 1zM90 76l-6 9 4-1 2 3 3-4 3 1z" fill="#ffffff"/>
+    <!-- near range -->
+    <path d="M66 128 88 102l16 18 40-40 30 36 16-12v64H66z" fill="#5d8a76"/>
+    <path d="M144 80l-8 8 4 0 4 4 4-4 4 0z" fill="#e8f1ec"/>
   </g>
   <rect x="125" y="40" width="6" height="128" fill="#fbf8f2"/>
   <rect x="66" y="101" width="124" height="6" fill="#fbf8f2"/>
