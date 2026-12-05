@@ -5,15 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>shelfkeeper</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<script>
+// Theme: follows the system until you pick one with the button; the pick is remembered in this browser.
+(function () {
+  const t = localStorage.getItem("shelfkeeper-theme");
+  if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+})();
+</script>
 <style>
 :root {
   --bg: #f6f5f2; --panel: #ffffff; --ink: #1c1b19; --muted: #6b6860; --line: #e4e1da;
   --accent: #0f766e; --accent-ink: #ffffff; --warn: #b45309; --bad: #b91c1c; --good: #15803d;
   --log-bg: #1c1b19; --log-ink: #e8e6e1; --chip: #efede8;
+  color-scheme: light;
   --mono: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
 }
+/* dark: when chosen with the theme button, or when the system is dark and light wasn't chosen */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+    --bg: #141413; --panel: #1d1c1a; --ink: #ecebe7; --muted: #a29f97; --line: #2f2e2a;
+    --accent: #2dd4bf; --accent-ink: #0b1f1d; --warn: #f59e0b; --bad: #f87171; --good: #4ade80;
+    --log-bg: #0e0e0d; --log-ink: #dedcd6; --chip: #26251f;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --bg: #141413; --panel: #1d1c1a; --ink: #ecebe7; --muted: #a29f97; --line: #2f2e2a;
     --accent: #2dd4bf; --accent-ink: #0b1f1d; --warn: #f59e0b; --bad: #f87171; --good: #4ade80;
     --log-bg: #0e0e0d; --log-ink: #dedcd6; --chip: #26251f;
@@ -31,6 +47,12 @@ nav { display: flex; gap: 4px; margin-left: auto; }
 nav button { background: none; border: 0; color: var(--muted); padding: 6px 12px; border-radius: 6px;
   font: inherit; cursor: pointer; }
 nav button.on { background: var(--chip); color: var(--ink); font-weight: 600; }
+.theme { background: none; border: 1px solid var(--line); color: var(--muted); width: 34px; height: 34px;
+  border-radius: 8px; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.theme:hover { color: var(--ink); background: var(--chip); }
+.theme svg { width: 18px; height: 18px; }
+:root .theme .sun, :root[data-dark] .theme .moon { display: none; }
+:root[data-dark] .theme .sun { display: block; }
 main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
@@ -97,6 +119,10 @@ td.path { font: 12.5px/1.45 var(--mono); }
     <button data-tab="config">Config</button>
     <button data-tab="history">History</button>
   </nav>
+  <button id="themeBtn" class="theme" type="button">
+    <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+  </button>
 </header>
 
 <main>
@@ -207,6 +233,31 @@ td.path { font: 12.5px/1.45 var(--mono); }
 </main>
 
 <script>
+// ---------------------------------------------------------------- theme --
+(function () {
+  const root = document.documentElement, btn = document.getElementById("themeBtn");
+  const sys = window.matchMedia("(prefers-color-scheme: dark)");
+  const current = () => root.dataset.theme || (sys.matches ? "dark" : "light");
+  function show() {
+    const dark = current() === "dark";
+    root.toggleAttribute("data-dark", dark);
+    const label = dark ? "Switch to light mode" : "Switch to dark mode";
+    btn.title = label + (root.dataset.theme ? "" : " (now following the system setting)");
+    btn.setAttribute("aria-label", label);
+  }
+  btn.addEventListener("click", () => {
+    const next = current() === "dark" ? "light" : "dark";
+    if (next === (sys.matches ? "dark" : "light")) {      // back to what the system says: follow it again
+      delete root.dataset.theme; localStorage.removeItem("shelfkeeper-theme");
+    } else {
+      root.dataset.theme = next; localStorage.setItem("shelfkeeper-theme", next);
+    }
+    show();
+  });
+  sys.addEventListener("change", show);
+  show();
+})();
+
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
