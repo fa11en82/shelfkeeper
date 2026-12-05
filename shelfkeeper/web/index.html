@@ -6,7 +6,7 @@
 <title>shelfkeeper</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <script>
-// Theme: follows the system until you pick one with the button; the pick is remembered in this browser.
+// Theme: follows the system setting until you pick one with the button; from then on your pick is kept (per browser).
 (function () {
   const t = localStorage.getItem("shelfkeeper-theme");
   if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
@@ -247,11 +247,7 @@ td.path { font: 12.5px/1.45 var(--mono); }
   }
   btn.addEventListener("click", () => {
     const next = current() === "dark" ? "light" : "dark";
-    if (next === (sys.matches ? "dark" : "light")) {      // back to what the system says: follow it again
-      delete root.dataset.theme; localStorage.removeItem("shelfkeeper-theme");
-    } else {
-      root.dataset.theme = next; localStorage.setItem("shelfkeeper-theme", next);
-    }
+    root.dataset.theme = next; localStorage.setItem("shelfkeeper-theme", next);   // kept from now on
     show();
   });
   sys.addEventListener("change", show);
