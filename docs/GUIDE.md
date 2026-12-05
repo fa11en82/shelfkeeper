@@ -1,0 +1,311 @@
+# shelfkeeper guide
+
+Step-by-step instructions for installing shelfkeeper, trying it safely, and turning on each feature. The [README](../README.md) has the short version.
+
+**Contents**
+
+1. [Before you start](#1-before-you-start)
+2. [Install](#2-install)
+3. [First run (dry run)](#3-first-run-dry-run)
+4. [The web UI](#4-the-web-ui)
+5. [Going live](#5-going-live)
+6. [Metadata](#6-metadata)
+7. [Intake: importing downloads](#7-intake-importing-downloads)
+8. [Folder correction](#8-folder-correction)
+9. [Collections](#9-collections)
+10. [Covers and overlays](#10-covers-and-overlays)
+11. [Undo and recovery](#11-undo-and-recovery)
+12. [Troubleshooting](#12-troubleshooting)
+
+---
+
+## 1. Before you start
+
+You need:
+
+- **Audiobookshelf** (ABS) with at least one book library.
+- **Docker** with the Compose plugin on the machine that will run shelfkeeper. The same machine as ABS is easiest.
+- An **ABS API key** for a user that can update, upload and delete. Create it in ABS under **Settings → API Keys**. On older versions it's under **Settings → Users → (user) → API Token**.
+
+Only for some features:
+
+| Feature | Also needs |
+|---|---|
+| Folder correction | The library folder mounted into shelfkeeper, at the same container path ABS uses |
+| Intake | qBittorrent 5.2+ with a WebUI API key, or a username and password, and the download folder and library mounted into shelfkeeper |
+| Intake: MyAnonamouse lookup | A MyAnonamouse `mam_id` session |
+
+Nothing is changed until you switch off dry-run mode (step 5).
+
+## 2. Install
+
+1. Get the code on the Docker host:
+   ```bash
+   git clone https://github.com/fa11en82/shelfkeeper.git
+   cd shelfkeeper
+   ```
+2. Create a file named `.env` next to `docker-compose.yml`:
+   ```
+   ABS_TOKEN=paste-your-abs-api-key-here
+   WEBUI_PASSWORD=choose-a-password
+   ```
+   Keep this file private. It is not part of the repository.
+3. Open `docker-compose.yml` and check these settings:
+   - `ABS_URL`: the address shelfkeeper uses to reach ABS, for example `http://<abs-host>:13378`. If both containers are on the same Docker network, use `http://audiobookshelf:80`.
+   - `TZ`: your time zone (for example `Europe/London`). Scheduled runs use it.
+   - `user:`: the user and group IDs that own `./config` and the library folders, for example `"1000:1000"`.
+   - `volumes:`: add the library (and, for intake, the download folder) when you need those features. See sections 7 and 8.
+4. Start it:
+   ```bash
+   docker compose up -d --build
+   ```
+5. Open `http://<docker-host>:8585` and log in as `admin` with your `WEBUI_PASSWORD`.
+
+On first start, shelfkeeper writes an example `config/config.yml` with `dry_run: true`.
+
+## 3. First run (dry run)
+
+1. Go to the **Config** tab.
+2. Under `libraries:`, change `Audiobooks` to the exact name of your library in ABS. Add more libraries the same way if you have them.
+3. Delete or comment out the examples you don't want: collections, overlays, cleanup rules.
+4. Click **Validate**. It checks the config without saving and names the setting that has a problem.
+5. Click **Save**. The previous version is kept as `config.yml.bak`.
+6. Go to the **Dashboard**, leave **Dry run** ticked, and click **Run**.
+7. Read the **Log**. Every change it would make is listed as `[dry-run] ...`. Nothing in ABS or on disk has changed.
+
+Repeat until the log shows what you want.
+
+## 4. The web UI
+
+**Dashboard**
+- **Status**: what's running now, the last run and its result, the next scheduled run, and whether the config is in dry-run mode.
+- **Needs review**: appears only when intake has a download for you to decide on (see 7.6).
+- **Run now**: choose steps, a library, and dry run or live, then **Run**. Only one run happens at a time. Starting one while another is running is refused.
+- **Undo**: **Undo last folder moves** and **Restore original covers**. Both follow the Dry run switch.
+- **Log**: streams live. Untick **Follow** to scroll back.
+
+**Config**: edit `config.yml` in the browser. Ctrl+S saves. A saved config applies on the next run, and schedule changes apply straight away.
+
+**History**
+- Counters for collections, covers, matches, folder moves and imported downloads.
+- **Downloads (intake)**: every download intake looked at, what it decided and where the book went.
+- **Folder moves**: every move, from → to.
+- **No match found**: books no metadata provider matched.
+- **Managed collections**: collections shelfkeeper created or adopted.
+
+The UI asks for the password whenever `WEBUI_PASSWORD` is set. Don't expose port 8585 to the internet. Put it behind your reverse proxy with authentication if you need remote access.
+
+## 5. Going live
+
+1. In the config, set `dry_run: false` and save.
+2. Scheduled runs (`settings.schedule`, default `03:00`) now make real changes. With `run_on_start: true`, a run also happens when the container starts.
+3. To try one live run first, untick **Dry run** on the Dashboard and click **Run**.
+
+Each run goes through the steps in this order: **intake → metadata → folders → collections → covers**. A step runs only if its section is in the config. Intake also runs on its own every few minutes (see 7).
+
+## 6. Metadata
+
+```yaml
+metadata:
+  match:
+    providers: [audible, google]
+    when_missing: [asin]
+    override_details: false
+  cleanup:
+    split_genres: true
+    author_map: { Stephen E. King: Stephen King }
+```
+
+- **Matching** runs ABS's own quick match, the same as the Match button, for books missing any field in `when_missing`. It tries each provider in order until one matches.
+  - With `override_details: false` it only fills empty fields.
+  - A matched book isn't matched again. Unmatched books are retried after `retry_unmatched_days`. `max_per_run` limits each run.
+- **Cleanup** rules run on every book on every run, and only change something when a rule applies. You can split, rename and drop genres, fix author, narrator and series spellings, normalise initials, map language codes, and strip title junk such as `(Unabridged)`.
+- All changes go through the ABS API, so ABS updates its own `metadata.json` and a rescan won't undo them.
+
+## 7. Intake: importing downloads
+
+Intake watches one qBittorrent category. When a download in it is finished and complete on disk, intake copies the book into your library, in the right author folder, then tells ABS to scan.
+
+### 7.1 How the files reach shelfkeeper
+
+Shelfkeeper must see the downloaded files. Two common setups:
+
+- **Same machine.** qBittorrent saves to `/data/downloads/audiobooks` and shelfkeeper mounts that same folder.
+- **Remote seedbox plus a sync tool.** qBittorrent saves on a seedbox, and a sync tool such as Syncthing copies the folder to your server. Intake waits until the sync is complete before importing.
+
+`path_map` translates qBittorrent's path into the path inside the shelfkeeper container. For example, qBittorrent reports `/data/torrents/audiobooks/Some Book`, the sync tool puts it on your server at `/srv/synced/audiobooks/Some Book`, and you mount `/srv/synced` into the container at `/downloads`:
+
+```yaml
+# docker-compose.yml
+    volumes:
+      - ./config:/config
+      - /srv/audiobooks:/audiobooks          # the library: same container path as in ABS
+      - /srv/synced:/downloads               # where the downloads arrive
+```
+
+```yaml
+# config.yml
+    intake:
+      path_map:
+        /data/torrents: /downloads
+```
+
+### 7.2 qBittorrent access
+
+- **API key** (qBittorrent 5.2 and newer): **Tools → Options → WebUI**, create an API key, put `QBIT_API_KEY=...` in `.env`, and pass it through in `docker-compose.yml`.
+- **Older qBittorrent**: use `username` and `password` instead.
+
+```yaml
+    intake:
+      qbittorrent:
+        url: ${QBIT_URL}            # e.g. http://qbittorrent:8080
+        api_key: ${QBIT_API_KEY}
+      category: audiobooks          # the category to watch
+```
+
+### 7.3 Finding the author
+
+Intake reconciles three sources:
+
+| Source | What it gives | Setting |
+|---|---|---|
+| **MyAnonamouse** | The author and narrator lists and the series of the exact torrent | `mam: { mam_id: ${MAM_ID} }` (optional) |
+| **Audible** | Official author spelling and series, by ASIN or by title | `audible_region: us` (default; `null` turns it off) |
+| **The download** | An `.opf` or `metadata.json`, then the audio tags (album artist, then artist without the narrators) | always on |
+
+- **MyAnonamouse**: the torrent's MAM id is read from its comment (`MID=123456` or a `myanonamouse.net/t/123456` link). Create a `mam_id` session in MAM under **Preferences → Security**, for the IP address shelfkeeper connects from. Put it in `.env` as `MAM_ID=...`.
+- **Audible** is only trusted when the title matches and it shares an author with the other sources, so a wrong search result can't win.
+- **Choosing the folder:** if any source names an author folder that already exists, that folder is used. Otherwise a new folder gets Audible's spelling, then MAM's, then the files'. As a last resort, the download name is matched against your existing author folders.
+- If nothing works, the book goes to `unknown_author_folder` (default `_unorganized`) for you to sort.
+
+The **History** tab shows what each source said for every download.
+
+### 7.4 Where the book goes
+
+`<library>/<Author>/<download name>`, following the style your library already uses:
+
+- **Existing author folders are reused** when the name matches loosely: `J.N. Chaney`, `J. N. Chaney` and `jn chaney` are the same author, and so are `A, B` and `B, A`.
+- **New author folders copy your library's habits**, learned from the folders already there:
+  - several authors: `A, B` together or the first author only (`multi_author: auto | combined | first`);
+  - initials: `J.R.R.` or `J. R. R.` (`initials: auto | compact | spaced | keep`);
+  - characters that can't be used in folder names (`replace`, default `:` → `꞉` and `?` → `_`).
+- **Series folders**: if the author folder already has a folder for the book's series, the book goes inside it (`nest_series: true`).
+
+### 7.5 Copy, hardlink or move
+
+| `mode` | What happens |
+|---|---|
+| `copy` (default) | Copies the files. Seeding and syncing are not affected. |
+| `hardlink` | Links the files instead, which takes no extra space. Only possible when the download folder and the library are on the same file system; otherwise it copies and says so once in the log. |
+| `move` | Moves the files. A torrent client can no longer seed them. |
+
+Files are placed under a temporary `*.shelfkeeper-partial` name and the size is checked before the folder gets its real name, so ABS never sees half a book.
+
+### 7.6 Finishing the torrent, and reviews
+
+```yaml
+      after_import:
+        category: seeding                       # move the torrent to this category
+        tags: []                                # tags to add to every imported torrent
+        tracker_tags: { example-tracker.org: EX }   # add a tag when the tracker matches
+```
+
+After a book is safely in the library, the torrent gets its tags and moves to `category`. With qBittorrent's Automatic Torrent Management on, the category change also moves its files to that category's folder, which takes them out of the synced download folder. If qBittorrent can't be reached, this is retried on the next check.
+
+**Needs review.** Intake never overwrites anything. A download waits on the Dashboard under **Needs review** when:
+
+- the book is already in the library: the target folder exists, or a folder with the same name is anywhere in that author's folder;
+- the download has no audio files.
+
+Nothing is copied, and the torrent stays in its category, untouched. Choose one:
+
+| Button | Effect |
+|---|---|
+| **Keep library copy** | The book in the library is right. The torrent gets its tags and category (`after_import`). |
+| **Check again** | Look at it again on the next check, for example after you removed or renamed the library copy. |
+| **Ignore** | Leave the torrent alone and stop asking. |
+
+### 7.7 Timing and notifications
+
+- Intake checks every `interval_minutes` (default 10), and at the start of every scheduled run.
+- A download is only taken when it's finished in qBittorrent **and** complete in the download folder: total size reached, no temporary sync files, and nothing changed for `settle_minutes` (default 5).
+- Each download is handled once. This is remembered in `config/state/state.json` under `intake`.
+- `discord_webhook` (optional) posts a message for every import and every download that needs review.
+
+### 7.8 Trying it
+
+1. Uncomment the `intake:` section in the config and fill it in. Keep `dry_run: true`.
+2. On the Dashboard, tick only **intake** and click **Run**.
+3. The log shows each download and what would happen to it, for example:
+   ```
+   intake: 'Some Book' authors: Audible Jane Doe; MAM Jane Doe; files Jane Doe
+   [dry-run] intake: Some Book  ->  Jane Doe/Some Book  (author from Audible)
+   [dry-run] intake: qBittorrent: 'Some Book' tag EX, category -> seeding
+   ```
+4. When it's right, go live (section 5).
+
+## 8. Folder correction
+
+Renames book folders into one layout, by default `Author/Series/01 - Title`.
+
+1. Mount the library into shelfkeeper with **the same host folder and the same container path** as in your ABS container. If the paths differ, set `folders.path_map` (`ABS path: container path`).
+2. On the Dashboard, tick only **folders**, keep **Dry run**, and click **Run**. Read the `move A -> B` lines.
+3. When they look right, go live.
+
+How it works:
+- **Renamed, never copied.** Folders are renamed on the same disk. A renamed folder keeps its inode, and ABS uses that to recognise the book, so progress, bookmarks and collections stay. Moves across disks are refused.
+- **Nothing is merged.** If the target exists, the book is skipped and logged as a conflict. Loose single-file books in the library root are left alone. Empty folders left behind are removed.
+- **ABS catches up.** After moving, shelfkeeper starts a library scan and waits `scan_wait_seconds`.
+- **Undoable.** Every move is written to `config/state/moves.jsonl`, and **Undo last folder moves** reverses the most recent run's moves.
+- **Templates** use the overlay variables plus `{series_sequence_padded}` (`1` → `01`).
+- **Permissions.** The container's `user:` must be allowed to rename folders in the library.
+
+## 9. Collections
+
+- **`collections:`**: one collection per rule, built from a `filter` and a `sort`, with optional `limit`, `description` and `minimum_items`.
+- **`dynamic_collections:`**: one collection per author, series, narrator, decade, genre and so on, for groups with at least `min_items` books.
+- **`sync_mode: sync`** (default) makes the collection exactly match its filter; **`append`** only adds books.
+- **Ownership**: shelfkeeper remembers the collections it created. A collection that already existed with the same name is *adopted*: its books are synced but it's never deleted. Created collections removed from the config are deleted (`delete_removed_collections`).
+
+Filters, sort keys and template variables are listed at the end of `config/config.yml`.
+
+## 10. Covers and overlays
+
+**Custom covers**: put images in `config/assets/<Library name>/` (or `config/assets/`), named by ASIN, ISBN, ABS item id, `Author - Title` or `Title`. Overlays are drawn on custom covers too.
+
+**Overlays**: text badges (series number, NEW, runtime, ABRIDGED) or your own PNGs, placed on the cover. Each is drawn on the saved original, so they never stack.
+- If a book stops matching every overlay, its original cover is restored.
+- If you change a cover in ABS yourself, your new cover becomes the original.
+- Originals are kept in `config/state/originals/`.
+
+## 11. Undo and recovery
+
+| To | Do |
+|---|---|
+| Reverse the last folder moves | Dashboard: **Undo last folder moves** (live mode), or `docker compose run --rm shelfkeeper --undo-moves`. Repeat to go further back. |
+| Put every original cover back | Dashboard: **Restore original covers**, or `--reset-covers` |
+| Re-check a download intake already handled | Needs review: **Check again**; for other downloads, remove its entry from `intake` in `config/state/state.json` while the container is stopped |
+| Go back to the previous config | `config/config.yml.bak` |
+
+Back up the whole `config/` folder. It holds your rules, the state and the cover originals.
+
+## 12. Troubleshooting
+
+| Log message | Cause and fix |
+|---|---|
+| `config error: ...` | The config has a mistake. **Validate** on the Config tab shows where. |
+| `library 'X' not found in Audiobookshelf (have: ...)` | The name under `libraries:` must match ABS exactly, including capitals. |
+| `Audiobookshelf error: ... HTTP 401` | Wrong or expired `ABS_TOKEN`. |
+| `can't see '...' inside the container` | Folder correction: the library isn't mounted at the path ABS uses. Fix the volume or `folders.path_map`. |
+| `can't move ...: source and target are on different filesystems` | Folder correction only renames within one disk. Change the template so books stay on their disk. |
+| `intake: library folder '...' isn't visible in the container` | Mount the library, or set `intake.library_path`. |
+| `intake: qBittorrent unreachable` / `HTTP 403` | Check `QBIT_URL` and the API key (or username and password). |
+| `waiting for '...': not in the download folder yet` | The sync hasn't started yet, or `path_map` is wrong: check the path in the log. |
+| `waiting for '...': still syncing (...)` | Normal: it's imported once the sync is complete. |
+| `intake: MAM refused the mam_id session` | Create a new session in MAM (**Preferences → Security**) for the IP shelfkeeper uses. |
+| `intake: MAM has no torrent ...` | The id in the torrent comment wasn't found. Intake still uses Audible and the files. |
+| `can't hardlink into ..., copying instead` | The download and library are on different file systems; `mode: hardlink` copies there. |
+| `WEBUI_PASSWORD is not set` | Anyone on your network can use the web UI. Set it in `.env`. |
+| A web UI action says `a run is in progress` | Wait for the run to finish and try again. |
+
+Logs are in `config/logs/shelfkeeper.log`, and in `docker compose logs -f shelfkeeper`. Add `--debug` to a command-line run for more detail.
