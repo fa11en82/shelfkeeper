@@ -17,11 +17,12 @@ Each run goes in this order: **intake → metadata → folders → collections �
 1. In Audiobookshelf, create an API key: **Settings → API Keys**.
 2. On the Docker host:
    ```bash
-   git clone https://github.com/fa11en82/shelfkeeper.git && cd shelfkeeper
+   mkdir shelfkeeper && cd shelfkeeper
+   curl -fsSLO https://raw.githubusercontent.com/fa11en82/shelfkeeper/main/docker-compose.yml
    printf 'ABS_TOKEN=your-abs-api-key\nWEBUI_PASSWORD=choose-a-password\n' > .env
    ```
 3. In `docker-compose.yml`, set `ABS_URL`, `TZ` and `user:`.
-4. Start it: `docker compose up -d --build`.
+4. Start it: `docker compose up -d`.
 5. Open `http://<docker-host>:8585`, log in as `admin`, set your library name on the **Config** tab, and click **Run** with **Dry run** ticked.
 6. When the log looks right, set `dry_run: false`.
 
@@ -30,6 +31,16 @@ Each run goes in this order: **intake → metadata → folders → collections �
 - MyAnonamouse and Audible author matching;
 - reviews in the web UI;
 - undo, recovery and troubleshooting.
+
+## Image
+
+Published for amd64 and arm64:
+- Docker Hub: [`fa11en82/shelfkeeper`](https://hub.docker.com/r/fa11en82/shelfkeeper)
+- GitHub Container Registry: `ghcr.io/fa11en82/shelfkeeper`
+
+Tags: `latest`, the version (`1.1.0`) and `major.minor` (`1.1`). Update with `docker compose pull && docker compose up -d`.
+
+To build it yourself instead, clone the repo, swap `image:` for `build: .` in `docker-compose.yml`, and run `docker compose up -d --build`.
 
 ## Commands
 

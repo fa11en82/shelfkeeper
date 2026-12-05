@@ -1,7 +1,7 @@
 services:
   shelfkeeper:
-    build: .
-    image: shelfkeeper:latest
+    image: fa11en82/shelfkeeper:latest   # or ghcr.io/fa11en82/shelfkeeper:latest
+    # build: .                           # build from this folder instead (then: docker compose up -d --build)
     container_name: shelfkeeper
     user: "1000:1000"            # match the owner of ./config (and of the library, for folder correction)
     ports:
