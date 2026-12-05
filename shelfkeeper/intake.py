@@ -68,7 +68,7 @@ AUDIBLE_HOSTS = {"us": "api.audible.com", "uk": "api.audible.co.uk", "ca": "api.
                  "de": "api.audible.de", "fr": "api.audible.fr", "it": "api.audible.it", "es": "api.audible.es",
                  "jp": "api.audible.co.jp", "in": "api.audible.in"}
 QBIT_KEYS = {"url", "api_key", "username", "password", "verify_ssl"}
-FINAL = {"imported", "unorganized", "conflict"}
+FINAL = {"imported", "unorganized", "review", "kept", "ignored"}   # not looked at again by the check
 
 
 def check_config(ic, where, config_error):
@@ -755,9 +755,11 @@ def run_intake(api, library, lib_folders, ic, state, dry):
                     done[t["hash"]] = {"name": label, "status": "waiting", "detail": why, "at": time.time()}
             continue
         if not _audio_files(local):
-            log.info("[%s] intake: '%s' has no audio files, skipped", name, label)
+            log.info("[%s] intake: '%s' has no audio files: needs review", name, label)
             if not dry:
-                done[t["hash"]] = {"name": label, "status": "conflict", "detail": "no audio files", "at": time.time()}
+                done[t["hash"]] = {"name": label, "status": "review", "library": name,
+                                   "detail": "no audio files in the download", "at": time.time()}
+                notes.append(f"🔎 **{label}** has no audio files. Review it in shelfkeeper (Dashboard → Needs review).")
             continue
 
         mam = None
@@ -789,13 +791,14 @@ def run_intake(api, library, lib_folders, ic, state, dry):
         dup = None if unknown else style.existing_copy(folder, book)
         if os.path.exists(dest) or dup:
             rel = dup or rel
-            log.warning("[%s] intake: '%s' already exists, not imported", name, rel)
+            log.warning("[%s] intake: '%s' is already in the library at '%s': needs review "
+                        "(the torrent stays in '%s')", name, label, rel, ic["category"])
             if not dry:
-                done[t["hash"]] = {"name": label, "status": "conflict", "dest": rel,
+                done[t["hash"]] = {"name": label, "status": "review", "library": name, "dest": rel,
+                                   "would_go": os.path.join(*parts), "sources": details,
                                    "detail": "already in the library", "at": time.time()}
-            notes.append(f"⚠️ **{label}** not imported: `{rel}` already exists")
-            # the book is in the library already, so finish the torrent too
-            _after_import(qb, t, ic, done.get(t["hash"], {}), name, dry)
+                notes.append(f"🔎 **{label}** is already in the library at `{rel}`. Nothing was copied and the "
+                             f"torrent stays in `{ic['category']}`. Review it in shelfkeeper (Dashboard → Needs review).")
             continue
         if dry:
             log.info("[dry-run] [%s] intake: %s  ->  %s  (%s)", name, label, rel, how)
@@ -817,7 +820,7 @@ def run_intake(api, library, lib_folders, ic, state, dry):
             done[t["hash"]] = {"name": label, "status": "error", "detail": str(e)[:200], "at": time.time()}
             continue
         status = "unorganized" if unknown else "imported"
-        done[t["hash"]] = {"name": label, "status": status, "dest": rel, "author_source": source, "sources": details,
+        done[t["hash"]] = {"name": label, "status": status, "library": name, "dest": rel, "author_source": source, "sources": details,
                            "new_author": new_author, "at": time.time()}
         _after_import(qb, t, ic, done[t["hash"]], name)
         state.save()
@@ -829,6 +832,39 @@ def run_intake(api, library, lib_folders, ic, state, dry):
         api.scan_library(library["id"], name)
     _notify(None if dry else ic.get("discord_webhook"), notes)
     return imported
+
+
+def resolve(cfg, state, h, action):
+    """Settle a download that needs review. action: keep | retry | ignore.
+    keep   = the library copy is right: finish the torrent (after_import tags/category)
+    retry  = look at it again on the next check (e.g. after removing the library copy)
+    ignore = leave the torrent alone and don't ask again"""
+    done = state.data.setdefault("intake", {})
+    rec = done.get(h)
+    if not rec or rec.get("status") != "review":
+        raise IntakeError("that download isn't waiting for review")
+    if action == "retry":
+        del done[h]
+    elif action == "ignore":
+        rec.update(status="ignored", at=time.time())
+    elif action == "keep":
+        lib = cfg.libraries.get(rec.get("library") or "")
+        if not lib or not lib.intake:
+            raise IntakeError(f"library '{rec.get('library')}' has no intake config")
+        ic = {**DEFAULTS, **lib.intake}
+        qb = QBit(ic["qbittorrent"])
+        t = next((x for x in qb.torrents(ic["category"]) if x["hash"] == h), None)
+        if t is None:
+            raise IntakeError(f"the torrent is no longer in category '{ic['category']}'")
+        _after_import(qb, t, ic, rec, rec.get("library"))
+        if rec.get("after_import") == "pending":
+            raise IntakeError("qBittorrent couldn't be updated; try again")
+        rec.update(status="kept", at=time.time())
+    else:
+        raise IntakeError(f"unknown action '{action}'")
+    log.info("intake: '%s' reviewed: %s", rec.get("name"), {"keep": "kept the library copy, torrent finished",
+             "retry": "will be checked again", "ignore": "ignored"}[action])
+    state.save()
 
 
 def history(state_data):

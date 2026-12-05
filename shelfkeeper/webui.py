@@ -8,7 +8,7 @@ import time
 
 from flask import Flask, Response, jsonify, request, send_file
 
-from .intake import history as intake_history
+from .intake import history as intake_history, resolve as intake_resolve, IntakeError
 from . import __version__
 from .config import load
 from .items import ConfigError
@@ -140,6 +140,20 @@ def create_app(runner, config_path):
         os.replace(tmp, config_path)
         log.info("config saved from the web UI (previous version in config.yml.bak)")
         return jsonify(ok=True)
+
+    # ------------------------------------------------------------ intake --
+    @app.post("/api/intake/resolve")
+    def intake_resolve_ep():
+        body = request.get_json(silent=True) or {}
+        if not runner._lock.acquire(blocking=False):          # never edit state.json during a run
+            return jsonify(ok=False, error="a run is in progress; try again in a moment"), 409
+        try:
+            intake_resolve(load(config_path), State(state_dir), str(body.get("hash", "")), str(body.get("action", "")))
+            return jsonify(ok=True)
+        except (IntakeError, ConfigError) as e:
+            return jsonify(ok=False, error=str(e)), 400
+        finally:
+            runner._lock.release()
 
     # ----------------------------------------------------------- history --
     @app.get("/api/state")
