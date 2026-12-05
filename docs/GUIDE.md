@@ -95,6 +95,8 @@ Repeat until the log shows what you want.
 - **No match found**: books no metadata provider matched.
 - **Managed collections**: collections shelfkeeper created or adopted.
 
+**Settings**: **Appearance** sets the theme: **Light**, **Dark** or **Match system** (the default). The sun/moon button at the top right of every page switches between light and dark too. The choice is saved in your browser.
+
 The UI asks for the password whenever `WEBUI_PASSWORD` is set. Don't expose port 8585 to the internet. Put it behind your reverse proxy with authentication if you need remote access.
 
 ## 5. Going live
