@@ -9,14 +9,19 @@
       <stop offset="0" stop-color="#9a6438"/>
       <stop offset="1" stop-color="#6f4425"/>
     </linearGradient>
+    <radialGradient id="wall" cx="0.12" cy="0.95" r="1.15">
+      <stop offset="0" stop-color="#fbc98a"/>
+      <stop offset=".45" stop-color="#eeb37e"/>
+      <stop offset="1" stop-color="#cf8a5c"/>
+    </radialGradient>
     <clipPath id="glass"><rect x="66" y="40" width="124" height="128" rx="4"/></clipPath>
   </defs>
 
-  <!-- wall -->
-  <rect width="256" height="256" rx="52" fill="#f3ece0"/>
+  <!-- wall, lit by a fireplace off to the left -->
+  <rect width="256" height="256" rx="52" fill="url(#wall)"/>
 
   <!-- window -->
-  <rect x="58" y="32" width="140" height="144" rx="8" fill="#fbf8f2" stroke="#d8cdbb" stroke-width="2"/>
+  <rect x="58" y="32" width="140" height="144" rx="8" fill="#fdf1e2" stroke="#c9946a" stroke-width="2"/>
   <rect x="66" y="40" width="124" height="128" rx="4" fill="url(#sky)"/>
   <g clip-path="url(#glass)">
     <!-- sun, half behind the mountains -->
@@ -30,9 +35,9 @@
     <path d="M66 128 88 102l16 18 40-40 30 36 16-12v64H66z" fill="#5d8a76"/>
     <path d="M144 80l-8 8 4 0 4 4 4-4 4 0z" fill="#e8f1ec"/>
   </g>
-  <rect x="125" y="40" width="6" height="128" fill="#fbf8f2"/>
-  <rect x="66" y="101" width="124" height="6" fill="#fbf8f2"/>
-  <rect x="52" y="172" width="152" height="8" rx="3" fill="#e6dccb"/>
+  <rect x="125" y="40" width="6" height="128" fill="#fdf1e2"/>
+  <rect x="66" y="101" width="124" height="6" fill="#fdf1e2"/>
+  <rect x="52" y="172" width="152" height="8" rx="3" fill="#f3dcc0"/>
 
   <!-- books (bottoms on the shelf at y=200) -->
   <rect x="40" y="128" width="20" height="72" rx="3" fill="#a16207"/>
