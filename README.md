@@ -14,6 +14,38 @@ Kometa-style automation for **Audiobookshelf**, run as a Docker container on a s
 
 Each run goes in this order: **intake → metadata → folders → collections → covers**. Each step only runs if its section is in the config.
 
+## Automatic downloads (intake)
+
+Point intake at a qBittorrent category and new audiobooks arrive in your library on their own:
+
+1. **Wait until it's really done.** A download is only taken when qBittorrent says it's finished **and** the files are
+   complete on disk: full size, no temporary sync files, and nothing changed for 5 minutes. This makes it safe with a
+   remote seedbox and a sync tool such as Syncthing.
+2. **Find the author.** MyAnonamouse (optional), Audible and the book's own tags or `.opf` are compared, so a wrong
+   search result can't win.
+3. **File it the way your library already looks.** Existing author folders are reused even when spelled slightly
+   differently (`J.N. Chaney` = `J. N. Chaney`); new ones follow your library's habits for initials and co-authors; a
+   book goes inside its series folder when there is one.
+4. **Copy, hardlink or move** it in under a temporary name, check the size, then give it its real name, so ABS never
+   sees half a book. Then ABS scans.
+5. **Finish the torrent.** It gets your tags (also per tracker) and moves to another category, for example `seeding`.
+
+It checks every 10 minutes, whatever the main schedule. Nothing is ever overwritten: a book that's already in the
+library, or a download without audio, waits under **Needs review** on the Dashboard (keep the library copy, check
+again, or ignore). Every import and review can be posted to Discord, and the **History** tab shows what each source
+said about the author.
+
+```yaml
+    intake:
+      qbittorrent: { url: "${QBIT_URL}", api_key: "${QBIT_API_KEY}" }
+      category: audiobooks
+      path_map: { /data/torrents: /downloads }     # qBittorrent's path -> the path inside the container
+      mode: copy                                   # or hardlink / move
+      after_import: { category: seeding }
+```
+
+Setup, every option and how to try it safely: [guide, section 7](docs/GUIDE.md#7-intake-importing-downloads).
+
 ## Quick start
 
 1. In Audiobookshelf, create an API key: **Settings → API Keys**.
