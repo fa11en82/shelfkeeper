@@ -8,6 +8,7 @@ import time
 
 from flask import Flask, Response, jsonify, request, send_file
 
+from .intake import history as intake_history
 from . import __version__
 from .config import load
 from .items import ConfigError
@@ -58,6 +59,7 @@ def create_app(runner, config_path):
         except ConfigError as e:
             cfg = {"ok": False, "error": str(e)}
         return jsonify(version=__version__, running=runner.current, last=runner.last,
+                       last_intake=runner.last_intake,
                        next_run=runner.next_run, config=cfg, steps=list(STEPS), now=time.time())
 
     @app.post("/api/run")
@@ -174,6 +176,7 @@ def create_app(runner, config_path):
             unmatched=unmatched,
             moves=list(reversed(moves))[:300],
             moves_total=len(moves),
+            intake=intake_history(st)[:300],
         )
 
     return app

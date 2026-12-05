@@ -64,6 +64,7 @@ def main():
         sys.exit(0 if safe_run(args) != "config error" else 2)
 
     runner = Runner(args.config)
+    threading.Thread(target=runner.intake_forever, daemon=True, name="intake").start()
     if not args.web:
         runner.schedule_forever()
         return

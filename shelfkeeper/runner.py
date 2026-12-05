@@ -11,14 +11,15 @@ from .api import ABS, ABSError
 from .artwork import AssetIndex, process_covers, reset_covers
 from .collections import sync_collections
 from .config import load
-from .folders import run_folders, undo_moves
+from .folders import PathMap, run_folders, undo_moves
+from .intake import IntakeError, run_intake
 from .items import Book, ConfigError
 from .metadata import run_matching, run_cleanup
 from .state import State
 
 log = logging.getLogger("shelfkeeper")
 
-STEPS = ("metadata", "folders", "collections", "covers")
+STEPS = ("intake", "metadata", "folders", "collections", "covers")
 
 
 # ------------------------------------------------------------ log buffer --
@@ -64,7 +65,8 @@ def run_once(args):
         settings["dry_run"] = bool(args.dry_run)
     dry = settings["dry_run"]
     started = time.time()
-    log.info("=== run started%s ===", " (DRY RUN - nothing will be changed)" if dry else "")
+    quiet = set(args.only or []) == {"intake"}      # the frequent download check logs only what it does
+    (log.debug if quiet else log.info)("=== run started%s ===", " (DRY RUN - nothing will be changed)" if dry else "")
 
     api = ABS(cfg.url, cfg.token, timeout=settings["request_timeout"], dry_run=dry)
     state = State(os.path.join(cfg.config_dir, "state"))
@@ -105,6 +107,20 @@ def run_once(args):
             log.warning("library '%s' is not a book library, skipped", name)
             continue
         try:
+            # 0. intake: copy finished downloads into the library
+            if want("intake") and lib_cfg.intake:
+                pm = PathMap(lib_cfg.folders.get("path_map") if lib_cfg.folders else None)
+                lib_folders = [pm.local(f["fullPath"].rstrip("/"))
+                               for f in api.get_library(library["id"]).get("folders", [])]
+                try:
+                    if run_intake(api, library, lib_folders, lib_cfg.intake, state, dry) and not dry and not quiet:
+                        log.info("waiting 60s for the library scan")
+                        time.sleep(60)
+                except IntakeError as e:
+                    log.error("[%s] intake: %s", name, e)
+            if quiet:
+                continue
+
             def load_books():
                 bs = [Book.from_api(i) for i in api.items(library["id"])]
                 return [b for b in bs if not b.missing]
@@ -147,7 +163,7 @@ def run_once(args):
         finally:
             if not dry:
                 state.save()
-    log.info("=== run finished in %.1fs ===", time.time() - started)
+    (log.debug if quiet else log.info)("=== run finished in %.1fs ===", time.time() - started)
 
 
 def safe_run(args):
@@ -185,6 +201,7 @@ class Runner:
         self.current = None
         self.last = None
         self.next_run = None
+        self.last_intake = None
         self._times = ["03:00"]
 
     @property
@@ -207,8 +224,11 @@ class Runner:
         try:
             self.current = {"label": label, "started": time.time()}
             result = safe_run(make_args(self.config_path, **kw))
-            self.last = {"label": label, "started": self.current["started"],
-                         "finished": time.time(), "result": result}
+            rec = {"label": label, "started": self.current["started"], "finished": time.time(), "result": result}
+            if kw.get("only") == ["intake"]:
+                self.last_intake = rec
+            else:
+                self.last = rec
         finally:
             self.current = None
             self._lock.release()
@@ -219,6 +239,24 @@ class Runner:
         except ConfigError as e:
             log.debug("schedule: config error (%s); keeping %s", e, self._times)
         return self._times
+
+    def intake_forever(self):
+        """Check for finished downloads every intake.interval_minutes (skipped while a run is busy)."""
+        last = 0.0
+        while True:
+            time.sleep(30)
+            try:
+                libs = [l for l in load(self.config_path).libraries.values() if l.intake]
+            except ConfigError:
+                continue
+            if not libs:
+                continue
+            every = min(int(l.intake.get("interval_minutes", 10)) for l in libs) * 60
+            if every <= 0 or time.time() - last < every:
+                continue
+            if self._lock.acquire(blocking=False):
+                last = time.time()
+                self._go("intake", {"only": ["intake"]})
 
     def schedule_forever(self):
         try:
