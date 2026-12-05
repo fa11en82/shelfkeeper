@@ -1,0 +1,11 @@
+.git
+.github
+.env
+*.env
+docs
+config/state
+config/logs
+config/assets
+config/overlays
+config/*.bak
+**/__pycache__

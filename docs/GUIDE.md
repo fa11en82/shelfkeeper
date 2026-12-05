@@ -39,11 +39,12 @@ Nothing is changed until you switch off dry-run mode (step 5).
 
 ## 2. Install
 
-1. Get the code on the Docker host:
+1. On the Docker host, make a folder and download the compose file:
    ```bash
-   git clone https://github.com/fa11en82/shelfkeeper.git
-   cd shelfkeeper
+   mkdir shelfkeeper && cd shelfkeeper
+   curl -fsSLO https://raw.githubusercontent.com/fa11en82/shelfkeeper/main/docker-compose.yml
    ```
+   It uses the published image `fa11en82/shelfkeeper:latest` (Docker Hub, amd64 and arm64). To build from source instead, clone the repo and replace `image:` with `build: .`.
 2. Create a file named `.env` next to `docker-compose.yml`:
    ```
    ABS_TOKEN=paste-your-abs-api-key-here
@@ -57,8 +58,9 @@ Nothing is changed until you switch off dry-run mode (step 5).
    - `volumes:`: add the library (and, for intake, the download folder) when you need those features. See sections 7 and 8.
 4. Start it:
    ```bash
-   docker compose up -d --build
+   docker compose up -d
    ```
+   To update later: `docker compose pull && docker compose up -d`. Your `config/` folder is kept.
 5. Open `http://<docker-host>:8585` and log in as `admin` with your `WEBUI_PASSWORD`.
 
 On first start, shelfkeeper writes an example `config/config.yml` with `dry_run: true`.
