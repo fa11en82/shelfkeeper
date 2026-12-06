@@ -12,9 +12,9 @@ services:
       - ABS_TOKEN=${ABS_TOKEN}             # put ABS_TOKEN=... in a .env file next to this file
       - WEBUI_USER=admin
       - WEBUI_PASSWORD=${WEBUI_PASSWORD}   # put WEBUI_PASSWORD=... in .env too
-      # For intake (optional):
-      # - QBIT_URL=http://IP.ADDRESS:8080
-      # - QBIT_API_KEY=${QBIT_API_KEY}     # in .env
+      # For intake (optional), your download client:
+      # - CLIENT_URL=http://IP.ADDRESS:8080
+      # - CLIENT_API_KEY=${CLIENT_API_KEY} # in .env (or CLIENT_USER / CLIENT_PASSWORD)
       # - MAM_ID=${MAM_ID}                 # in .env, only for the MyAnonamouse lookup
     volumes:
       - ./config:/config

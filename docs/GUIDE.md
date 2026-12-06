@@ -32,7 +32,7 @@ Only for some features:
 | Feature | Also needs |
 |---|---|
 | Folder correction | The library folder mounted into shelfkeeper, at the same container path ABS uses |
-| Intake | qBittorrent 5.2+ with a WebUI API key, or a username and password, and the download folder and library mounted into shelfkeeper |
+| Intake | A download client shelfkeeper can reach (qBittorrent, Transmission, Deluge, rTorrent/ruTorrent, SABnzbd or NZBGet), or a watch folder, and the download folder and library mounted into shelfkeeper |
 | Intake: MyAnonamouse lookup | A MyAnonamouse `mam_id` session |
 
 Nothing is changed until you switch off dry-run mode (step 5).
@@ -128,16 +128,16 @@ metadata:
 
 ## 7. Intake: importing downloads
 
-Intake watches one qBittorrent category. When a download in it is finished and complete on disk, intake copies the book into your library, in the right author folder, then tells ABS to scan.
+Intake watches one category in your download client, or a watch folder. When a download in it is finished and complete on disk, intake copies the book into your library, in the right author folder, then tells ABS to scan.
 
 ### 7.1 How the files reach shelfkeeper
 
 Shelfkeeper must see the downloaded files. Two common setups:
 
-- **Same machine.** qBittorrent saves to `/data/downloads/audiobooks` and shelfkeeper mounts that same folder.
-- **Remote seedbox plus a sync tool.** qBittorrent saves on a seedbox, and a sync tool such as Syncthing copies the folder to your server. Intake waits until the sync is complete before importing.
+- **Same machine.** The client saves to `/data/downloads/audiobooks` and shelfkeeper mounts that same folder.
+- **Remote seedbox plus a sync tool.** The client saves on a seedbox, and a sync tool such as Syncthing copies the folder to your server. Intake waits until the sync is complete before importing.
 
-`path_map` translates qBittorrent's path into the path inside the shelfkeeper container. For example, qBittorrent reports `/data/torrents/audiobooks/Some Book`, the sync tool puts it on your server at `/srv/synced/audiobooks/Some Book`, and you mount `/srv/synced` into the container at `/downloads`:
+`path_map` translates the client's path into the path inside the shelfkeeper container. For example, the client reports `/data/torrents/audiobooks/Some Book`, the sync tool puts it on your server at `/srv/synced/audiobooks/Some Book`, and you mount `/srv/synced` into the container at `/downloads`:
 
 ```yaml
 # docker-compose.yml
@@ -154,18 +154,48 @@ Shelfkeeper must see the downloaded files. Two common setups:
         /data/torrents: /downloads
 ```
 
-### 7.2 qBittorrent access
+### 7.2 The download client
 
-- **API key** (qBittorrent 5.2 and newer): **Tools → Options → WebUI**, create an API key, put `QBIT_API_KEY=...` in `.env`, and pass it through in `docker-compose.yml`.
-- **Older qBittorrent**: use `username` and `password` instead.
+Set `client:` under `intake:`, with the `type` of client and how to reach it. Keep keys and passwords in `.env` and
+pass them through in `docker-compose.yml`.
+
+| `type` | Needs | Category is | `after_import` |
+|---|---|---|---|
+| `qbittorrent` | `url`; `api_key` (5.2+) or `username` + `password` | the category | `category` and `tags` |
+| `transmission` | `url` (e.g. `http://transmission:9091`); `username` + `password` if set | a label, or the last folder of the download directory | `category` swaps the label; `tags` add labels |
+| `deluge` | `url` of the web UI (e.g. `http://deluge:8112`), its `password` | a label (turn on the **Label** plugin) | `category` (no tags in Deluge) |
+| `rtorrent` | `url` of the XML-RPC endpoint (e.g. `https://host/RPC2`, as ruTorrent and Flood use); `username` + `password` if set | the ruTorrent label | `category` (no tags in rTorrent) |
+| `sabnzbd` | `url`, `api_key` (**Config → General**) | the category | none (finished jobs can't be changed) |
+| `nzbget` | `url` (e.g. `http://nzbget:6789`); `username` + `password` (**Settings → Security → ControlUsername / ControlPassword**) | the category | `category` |
+| `folder` | `path`: a folder inside the container | not used | none |
 
 ```yaml
     intake:
-      qbittorrent:
-        url: ${QBIT_URL}            # e.g. http://qbittorrent:8080
-        api_key: ${QBIT_API_KEY}
-      category: audiobooks          # the category to watch
+      client:
+        type: qbittorrent           # see the table
+        url: ${CLIENT_URL}          # e.g. http://qbittorrent:8080
+        api_key: ${CLIENT_API_KEY}  # qBittorrent 5.2+: Tools → Options → WebUI → API key
+        # username: ${CLIENT_USER}  # instead of api_key, or for clients that log in
+        # password: ${CLIENT_PASSWORD}
+        # verify_ssl: false         # only for a self-signed https certificate
+      category: audiobooks          # the category (or label) to watch
 ```
+
+Notes per client:
+
+- **qBittorrent**: the older form `qbittorrent: { url: ..., api_key: ... }` (without `client:`) still works.
+- **Transmission**: give the address without a path; shelfkeeper adds `/transmission/rpc`. Without labels, put the
+  audiobooks in their own download folder (e.g. `/downloads/audiobooks`) and set `category: audiobooks`.
+- **Deluge**: shelfkeeper talks to the web UI, which must be connected to the daemon (it connects to the first one if
+  it isn't).
+- **rTorrent**: needs an XML-RPC endpoint (`/RPC2`) your web server exposes; ruTorrent's labels are the categories.
+- **SABnzbd / NZBGet**: finished jobs come from the history. Usenet downloads are unpacked after downloading, so
+  readiness is judged by `settle_minutes` alone (no size check). SABnzbd refuses requests to hostnames it doesn't
+  know: add the name shelfkeeper uses (e.g. `sabnzbd`) under **Config → Special → host_whitelist**.
+- **Watch folder** (`type: folder`): for any other downloader (aria2, rqbit, JDownloader, a manual copy...). Every
+  file or folder that appears in `path` is a download; it's imported once nothing in it has changed for
+  `settle_minutes` and no temporary files (`.part`, `.!qB`, Syncthing's) are left. `path` is the folder **inside the
+  container**, so `path_map` isn't needed. With `mode: copy` the originals stay; use `mode: move` to empty the folder.
 
 ### 7.3 Finding the author
 
@@ -177,7 +207,7 @@ Intake reconciles three sources:
 | **Audible** | Official author spelling and series, by ASIN or by title | `audible_region: us` (default; `null` turns it off) |
 | **The download** | An `.opf` or `metadata.json`, then the audio tags (album artist, then artist without the narrators) | always on |
 
-- **MyAnonamouse**: the torrent's MAM id is read from its comment (`MID=123456` or a `myanonamouse.net/t/123456` link). Create a `mam_id` session in MAM under **Preferences → Security**, for the IP address shelfkeeper connects from. Put it in `.env` as `MAM_ID=...`.
+- **MyAnonamouse** (torrent clients): the torrent's MAM id is read from its comment (`MID=123456` or a `myanonamouse.net/t/123456` link). Create a `mam_id` session in MAM under **Preferences → Security**, for the IP address shelfkeeper connects from. Put it in `.env` as `MAM_ID=...`.
 - **Audible** is only trusted when the title matches and it shares an author with the other sources, so a wrong search result can't win.
 - **Choosing the folder:** if any source names an author folder that already exists, that folder is used. Otherwise a new folder gets Audible's spelling, then MAM's, then the files'. As a last resort, the download name is matched against your existing author folders.
 - If nothing works, the book goes to `unknown_author_folder` (default `_unorganized`) for you to sort.
@@ -201,38 +231,38 @@ The **History** tab shows what each source said for every download.
 |---|---|
 | `copy` (default) | Copies the files. Seeding and syncing are not affected. |
 | `hardlink` | Links the files instead, which takes no extra space. Only possible when the download folder and the library are on the same file system; otherwise it copies and says so once in the log. |
-| `move` | Moves the files. A torrent client can no longer seed them. |
+| `move` | Moves the files. A torrent client can no longer seed them. With a watch folder, this empties it. |
 
 Files are placed under a temporary `*.shelfkeeper-partial` name and the size is checked before the folder gets its real name, so ABS never sees half a book.
 
-### 7.6 Finishing the torrent, and reviews
+### 7.6 After the import, and reviews
 
 ```yaml
       after_import:
-        category: seeding                       # move the torrent to this category
-        tags: []                                # tags to add to every imported torrent
+        category: seeding                       # move the download to this category
+        tags: []                                # tags to add to every imported download
         tracker_tags: { example-tracker.org: EX }   # add a tag when the tracker matches
 ```
 
-After a book is safely in the library, the torrent gets its tags and moves to `category`. With qBittorrent's Automatic Torrent Management on, the category change also moves its files to that category's folder, which takes them out of the synced download folder. If qBittorrent can't be reached, this is retried on the next check.
+After a book is safely in the library, the download gets its tags and moves to `category`, as far as the client supports it (see the table in 7.2; what a client can't do is skipped with a note in the log). With qBittorrent's Automatic Torrent Management on, the category change also moves its files to that category's folder, which takes them out of the synced download folder. If the client can't be reached, this is retried on the next check.
 
 **Needs review.** Intake never overwrites anything. A download waits on the Dashboard under **Needs review** when:
 
 - the book is already in the library: the target folder exists, or a folder with the same name is anywhere in that author's folder;
 - the download has no audio files.
 
-Nothing is copied, and the torrent stays in its category, untouched. Choose one:
+Nothing is copied, and the download stays in its category, untouched. Choose one:
 
 | Button | Effect |
 |---|---|
-| **Keep library copy** | The book in the library is right. The torrent gets its tags and category (`after_import`). |
+| **Keep library copy** | The book in the library is right. The download gets its tags and category (`after_import`). |
 | **Check again** | Look at it again on the next check, for example after you removed or renamed the library copy. |
-| **Ignore** | Leave the torrent alone and stop asking. |
+| **Ignore** | Leave the download alone and stop asking. |
 
 ### 7.7 Timing and notifications
 
 - Intake checks every `interval_minutes` (default 10), and at the start of every scheduled run.
-- A download is only taken when it's finished in qBittorrent **and** complete in the download folder: total size reached, no temporary sync files, and nothing changed for `settle_minutes` (default 5).
+- A download is only taken when it's finished in the client **and** complete in the download folder: total size reached, no temporary sync files, and nothing changed for `settle_minutes` (default 5).
 - Each download is handled once. This is remembered in `config/state/state.json` under `intake`.
 - `discord_webhook` (optional) posts a message for every import and every download that needs review.
 
@@ -303,7 +333,8 @@ Back up the whole `config/` folder. It holds your rules, the state and the cover
 | `can't see '...' inside the container` | Folder correction: the library isn't mounted at the path ABS uses. Fix the volume or `folders.path_map`. |
 | `can't move ...: source and target are on different filesystems` | Folder correction only renames within one disk. Change the template so books stay on their disk. |
 | `intake: library folder '...' isn't visible in the container` | Mount the library, or set `intake.library_path`. |
-| `intake: qBittorrent unreachable` / `HTTP 403` | Check `QBIT_URL` and the API key (or username and password). |
+| `intake: <client> unreachable` / `refused the request (HTTP 401/403 ...)` | Check `client.url` and the API key or username and password. The client's own reason is shown in brackets (SABnzbd: `Hostname verification failed` → see 7.2). |
+| `intake: qBittorrent login failed` | Wrong username or password, or too many failed logins (qBittorrent then blocks the address for a while). |
 | `waiting for '...': not in the download folder yet` | The sync hasn't started yet, or `path_map` is wrong: check the path in the log. |
 | `waiting for '...': still syncing (...)` | Normal: it's imported once the sync is complete. |
 | `intake: MAM refused the mam_id session` | Create a new session in MAM (**Preferences → Security**) for the IP shelfkeeper uses. |
