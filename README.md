@@ -7,7 +7,7 @@ Kometa-style automation for **Audiobookshelf**, run as a Docker container on a s
 - **Collections**: rule-based (`Recently Added`, `Quick Listens`, genre + year, and so on) and automatic (one collection per series, author, narrator, decade, genre, and so on). Collections are kept in sync, sorted, and deleted when you remove them from the config.
 - **Artwork**: custom covers from an asset folder, plus Kometa-style overlays (series number, NEW, runtime, ABRIDGED banners, or your own PNG badges) drawn on the covers.
 - **Metadata**: matches books that are missing data using ABS's own providers (Audible, Google and others, tried in order), then applies cleanup rules: genre splitting, mapping and dropping, author and narrator spelling fixes, initials normalization, series renames, language codes, and title junk such as `(Unabridged)`.
-- **Intake**: watches a qBittorrent category and copies each finished download into the library. The author is confirmed with MyAnonamouse, Audible and the book's own tags, and the book goes into the right author folder, or a new one named the way the library already names its folders. Afterwards the torrent is tagged and moved to another category. Books that are already in the library wait for your review instead.
+- **Intake**: watches a category in your download client (qBittorrent, Transmission, Deluge, rTorrent/ruTorrent, SABnzbd, NZBGet) or a plain watch folder, and copies each finished download into the library. The author is confirmed with MyAnonamouse, Audible and the book's own tags, and the book goes into the right author folder, or a new one named the way the library already names its folders. Afterwards the download is tagged and moved to another category, where the client supports that. Books that are already in the library wait for your review instead.
 - **Folder correction**: renames book folders into one layout (default `Author/Series/01 - Title`). Every move is logged and can be undone.
 - **Web UI** on port 8585: status, run buttons (all or chosen steps, dry run or live), a live log, a config editor that checks the config before saving, downloads waiting for your review, and a history of imports, folder moves, unmatched books and managed collections.
 - **Safe by default**: starts in dry-run mode. Every cover is backed up before it's changed, `--reset-covers` puts them all back, and `--undo-moves` reverses the last folder moves.
@@ -16,9 +16,11 @@ Each run goes in this order: **intake → metadata → folders → collections �
 
 ## Automatic downloads (intake)
 
-Point intake at a qBittorrent category and new audiobooks arrive in your library on their own:
+Point intake at a category in your download client and new audiobooks arrive in your library on their own. Works with
+**qBittorrent, Transmission, Deluge, rTorrent/ruTorrent, SABnzbd and NZBGet**, and with any other downloader through a
+watch folder.
 
-1. **Wait until it's really done.** A download is only taken when qBittorrent says it's finished **and** the files are
+1. **Wait until it's really done.** A download is only taken when the client says it's finished **and** the files are
    complete on disk: full size, no temporary sync files, and nothing changed for 5 minutes. This makes it safe with a
    remote seedbox and a sync tool such as Syncthing.
 2. **Find the author.** MyAnonamouse (optional), Audible and the book's own tags or `.opf` are compared, so a wrong
@@ -28,7 +30,8 @@ Point intake at a qBittorrent category and new audiobooks arrive in your library
    book goes inside its series folder when there is one.
 4. **Copy, hardlink or move** it in under a temporary name, check the size, then give it its real name, so ABS never
    sees half a book. Then ABS scans.
-5. **Finish the torrent.** It gets your tags (also per tracker) and moves to another category, for example `seeding`.
+5. **Finish the download.** It gets your tags (also per tracker) and moves to another category, for example `seeding`,
+   as far as the client supports that.
 
 It checks every 10 minutes, whatever the main schedule. Nothing is ever overwritten: a book that's already in the
 library, or a download without audio, waits under **Needs review** on the Dashboard (keep the library copy, check
@@ -37,9 +40,10 @@ said about the author.
 
 ```yaml
     intake:
-      qbittorrent: { url: "${QBIT_URL}", api_key: "${QBIT_API_KEY}" }
+      client: { type: qbittorrent, url: "${CLIENT_URL}", api_key: "${CLIENT_API_KEY}" }
+      # or type: transmission / deluge / rtorrent / sabnzbd / nzbget / folder (see the guide)
       category: audiobooks
-      path_map: { /data/torrents: /downloads }     # qBittorrent's path -> the path inside the container
+      path_map: { /data/torrents: /downloads }     # the client's path -> the path inside the container
       mode: copy                                   # or hardlink / move
       after_import: { category: seeding }
 ```

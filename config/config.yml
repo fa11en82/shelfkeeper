@@ -17,18 +17,20 @@ libraries:
   Audiobooks:                       # must match the library name in ABS exactly
 
     # --------------------------------------------------------------- intake
-    # Copies finished downloads from one qBittorrent category into this library,
+    # Copies finished downloads from one download-client category into this library,
     # into the right author folder (or a new one named the way your library already
     # names them). Needs the download folder and the library mounted into this
     # container (see docker-compose.yml). Uncomment to use it.
     # intake:
-    #   qbittorrent:
-    #     url: ${QBIT_URL}                  # e.g. http://qbittorrent:8080
-    #     api_key: ${QBIT_API_KEY}          # qBittorrent 5.2+: Tools > Options > WebUI > API key
-    #     # username: ${QBIT_USER}         # older qBittorrent: log in instead
-    #     # password: ${QBIT_PASSWORD}
-    #   category: audiobooks              # the qBittorrent category to watch
-    #   path_map:                         # qBittorrent's path : the same folder in this container
+    #   client:
+    #     type: qbittorrent                 # qbittorrent | transmission | deluge | rtorrent | sabnzbd | nzbget | folder
+    #     url: ${CLIENT_URL}                # e.g. http://qbittorrent:8080 (folder: use path: instead)
+    #     api_key: ${CLIENT_API_KEY}        # qBittorrent 5.2+ (Tools > Options > WebUI > API key), SABnzbd
+    #     # username: ${CLIENT_USER}       # older qBittorrent, Transmission, rTorrent, NZBGet
+    #     # password: ${CLIENT_PASSWORD}   # those, and Deluge (web UI password)
+    #     # path: /downloads/audiobooks    # type: folder only: the watch folder inside this container
+    #   category: audiobooks              # the category (Transmission/Deluge/rTorrent: label) to watch
+    #   path_map:                         # the client's path : the same folder in this container
     #     /downloads/audiobooks: /downloads/audiobooks
     #   # library_path: /audiobooks       # default: the library's first folder in ABS
     #   interval_minutes: 10              # how often to check (scheduled runs check too)
@@ -37,9 +39,9 @@ libraries:
     #                                     #   different file systems) | move (stops seeding)
     #   after_import:                     # once the book is copied into the library (a book that was
     #                                     #   already there waits on the Dashboard for your review):
-    #     category: seeding               # move the torrent to this category (with Automatic Torrent
-    #                                     #   Management its files move to that category's folder)
-    #     tags: []                        # tags to add
+    #     category: seeding               # move the download to this category (qBittorrent with Automatic
+    #                                     #   Torrent Management also moves its files to that category's folder)
+    #     tags: []                        # tags to add (qBittorrent; Transmission labels)
     #     tracker_tags: { example-tracker.org: EX }   # tag by tracker domain
     #   unknown_author_folder: _unorganized   # where books go when no author is found
     #   multi_author: auto                # auto | combined ("A, B") | first (first author's folder)

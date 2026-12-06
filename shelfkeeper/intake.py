@@ -1,6 +1,8 @@
-"""Intake: put finished audiobook downloads from qBittorrent into the library.
+"""Intake: put finished audiobook downloads into the library.
 
-Watches one qBittorrent category. When a torrent there has finished and its files are
+Watches one category of a download client (qBittorrent, Transmission, Deluge, rTorrent,
+SABnzbd, NZBGet; see clients.py) or a plain watch folder. When a download there has
+finished and its files are
 complete in the download folder this container can see (for example after a sync tool
 has copied them from a seedbox), the book is copied into
 
@@ -16,7 +18,7 @@ using the naming style the library already has:
   * books whose author can't be worked out go to an "unknown" folder (default "_unorganized").
 
 The author is reconciled from three sources: MyAnonamouse (the torrent's own entry, when
-the torrent comment carries its id and a mam_id is set), Audible's public catalog (looked
+the torrent comment carries its id and a mam_id is set; torrent clients only), Audible's public catalog (looked
 up by ASIN or title, and accepted only when it agrees with the other sources), and the
 download itself (.opf / metadata.json, audio tags). An author folder that already exists
 for any of them wins; otherwise a new folder takes the most trusted spelling
@@ -40,6 +42,8 @@ from difflib import SequenceMatcher
 
 import requests
 
+from . import clients
+from .clients import IntakeError
 from .folders import PathMap
 
 log = logging.getLogger("shelfkeeper.intake")
@@ -62,12 +66,11 @@ DEFAULTS = {
     "max_per_run": 20,
     "replace": {":": "꞉", "?": "_", "*": "_", '"': "'", "<": "_", ">": "_", "|": "_", "\\": "-", "/": "-"},
 }
-INTAKE_KEYS = set(DEFAULTS) | {"qbittorrent", "path_map", "library_path", "discord_webhook", "mam", "after_import"}
+INTAKE_KEYS = set(DEFAULTS) | {"client", "qbittorrent", "path_map", "library_path", "discord_webhook", "mam", "after_import"}
 AFTER_KEYS = {"category", "tags", "tracker_tags"}
 AUDIBLE_HOSTS = {"us": "api.audible.com", "uk": "api.audible.co.uk", "ca": "api.audible.ca", "au": "api.audible.com.au",
                  "de": "api.audible.de", "fr": "api.audible.fr", "it": "api.audible.it", "es": "api.audible.es",
                  "jp": "api.audible.co.jp", "in": "api.audible.in"}
-QBIT_KEYS = {"url", "api_key", "username", "password", "verify_ssl"}
 FINAL = {"imported", "unorganized", "review", "kept", "ignored"}   # not looked at again by the check
 
 
@@ -78,16 +81,17 @@ def check_config(ic, where, config_error):
     extra = set(ic) - INTAKE_KEYS
     if extra:
         raise config_error(f"{where}: unknown key(s) {sorted(extra)}; allowed: {sorted(INTAKE_KEYS)}")
-    q = ic.get("qbittorrent")
-    if not isinstance(q, dict) or not q.get("url"):
-        raise config_error(f"{where}.qbittorrent.url is required")
-    extra = set(q) - QBIT_KEYS
-    if extra:
-        raise config_error(f"{where}.qbittorrent: unknown key(s) {sorted(extra)}; allowed: {sorted(QBIT_KEYS)}")
-    if not q.get("api_key") and not (q.get("username") and q.get("password")):
-        raise config_error(f"{where}.qbittorrent: set api_key (qBittorrent 5.2+) or username and password")
+    if ("client" in ic) == ("qbittorrent" in ic):
+        raise config_error(f"{where}: set client (type: {' | '.join(clients.TYPES)}, ...); "
+                           "qbittorrent: {...} still works for qBittorrent")
+    if "qbittorrent" in ic:
+        if not isinstance(ic["qbittorrent"], dict) or "type" in ic["qbittorrent"]:
+            raise config_error(f"{where}.qbittorrent: expected url and api_key (or username and password)")
+        clients.check_client({"type": "qbittorrent", **ic["qbittorrent"]}, f"{where}.qbittorrent", config_error)
+    else:
+        clients.check_client(ic["client"], f"{where}.client", config_error)
     if ic.get("path_map") is not None and not isinstance(ic["path_map"], dict):
-        raise config_error(f"{where}.path_map: expected 'qBittorrent path: container path' pairs")
+        raise config_error(f"{where}.path_map: expected 'download client path: container path' pairs")
     ai = ic.get("after_import")
     if ai is not None:
         if not isinstance(ai, dict) or set(ai) - AFTER_KEYS:
@@ -110,56 +114,9 @@ def check_config(ic, where, config_error):
         raise config_error(f"{where}.replace: expected 'character: replacement' pairs")
 
 
-# ----------------------------------------------------------- qBittorrent --
-class QBit:
-    def __init__(self, q, timeout=30):
-        self.base = q["url"].rstrip("/")
-        self.s = requests.Session()
-        self.s.verify = bool(q.get("verify_ssl", True))
-        self.s.headers["Referer"] = self.base       # qBittorrent's CSRF check
-        self.timeout = timeout
-        if q.get("api_key"):
-            self.s.headers["Authorization"] = f"Bearer {q['api_key']}"
-        else:
-            r = self.s.post(self.base + "/api/v2/auth/login", timeout=timeout,
-                            data={"username": q["username"], "password": q["password"]})
-            if r.status_code != 200 or r.text.strip() != "Ok.":
-                raise IntakeError(f"qBittorrent login failed (HTTP {r.status_code}: {r.text[:80]})")
-
-    def comment(self, h):
-        try:
-            r = self.s.get(self.base + "/api/v2/torrents/properties", params={"hash": h}, timeout=self.timeout)
-            return (r.json().get("comment") or "") if r.status_code == 200 else ""
-        except (requests.RequestException, ValueError):
-            return ""
-
-    def _post(self, path, data):
-        try:
-            r = self.s.post(self.base + path, data=data, timeout=self.timeout)
-        except requests.RequestException as e:
-            raise IntakeError(f"qBittorrent unreachable: {e}") from e
-        if r.status_code != 200:
-            raise IntakeError(f"qBittorrent {path}: HTTP {r.status_code} {r.text[:80]}")
-
-    def set_category(self, h, category):
-        self._post("/api/v2/torrents/setCategory", {"hashes": h, "category": category})
-
-    def add_tags(self, h, tags):
-        self._post("/api/v2/torrents/addTags", {"hashes": h, "tags": ",".join(tags)})
-
-    def torrents(self, category):
-        try:
-            r = self.s.get(self.base + "/api/v2/torrents/info", params={"category": category},
-                           timeout=self.timeout)
-        except requests.RequestException as e:
-            raise IntakeError(f"qBittorrent unreachable: {e}") from e
-        if r.status_code != 200:
-            raise IntakeError(f"qBittorrent: HTTP {r.status_code} {r.text[:80]}")
-        return r.json()
-
-
-class IntakeError(Exception):
-    pass
+def client_config(ic):
+    """intake.client, or the older intake.qbittorrent written as a client."""
+    return ic["client"] if "client" in ic else {"type": "qbittorrent", **ic["qbittorrent"]}
 
 
 # ------------------------------------------------------- MyAnonamouse --
@@ -625,7 +582,7 @@ def _ready(local, t, settle):
         st = os.stat(f)
         size += st.st_size
         newest = max(newest, st.st_mtime)
-    want = int(t.get("size") or t.get("total_size") or 0)
+    want = int(t.get("size") or 0)
     if size < want:
         return False, f"still syncing ({size / 2**20:.0f} of {want / 2**20:.0f} MB)"
     if time.time() - newest < settle * 60:
@@ -672,35 +629,34 @@ def _copy(src, dst, link=False):
         raise
 
 
-def _after_import(qb, t, ic, rec, lib, dry=False):
-    """Once the book is safely in the library: tag the torrent and move it to the after-import category.
-    With Automatic Torrent Management that moves its files out of the download/sync folder."""
+def _after_import(dc, t, ic, rec, lib, dry=False):
+    """Once the book is safely in the library: tag the download and move it to the after-import category
+    (as far as the client supports that). With qBittorrent's Automatic Torrent Management that moves its
+    files out of the download/sync folder."""
     ai = ic.get("after_import") or {}
     if not ai:
         return
     tags = list(ai.get("tags") or [])
     tracker = t.get("tracker") or ""
     tags += [tag for dom, tag in (ai.get("tracker_tags") or {}).items() if dom.lower() in tracker.lower()]
-    have = {x.strip() for x in (t.get("tags") or "").split(",") if x.strip()}
+    have = set(t.get("tags") or [])
     tags = [x for x in dict.fromkeys(tags) if x not in have]
     if dry:
         if tags or ai.get("category"):
-            log.info("[dry-run] [%s] intake: qBittorrent: '%s'%s%s", lib, t.get("name"),
+            log.info("[dry-run] [%s] intake: %s: '%s'%s%s", lib, dc.label, t.get("name"),
                      f" tag {', '.join(tags)}" if tags else "", f", category -> {ai['category']}" if ai.get("category") else "")
         return
     try:
-        if tags:
-            qb.add_tags(t["hash"], tags)
-        if ai.get("category") and t.get("category") != ai["category"]:
-            qb.set_category(t["hash"], ai["category"])
+        cat = ai.get("category") if t.get("category") != ai.get("category") else None
+        dc.finish(t, tags, cat)
         rec["after_import"] = "done"
-        if tags or ai.get("category"):
-            log.info("[%s] intake: qBittorrent: '%s'%s%s", lib, t.get("name"),
-                     f" tagged {', '.join(tags)}" if tags else "",
-                     f", category -> {ai['category']}" if ai.get("category") else "")
+        if (tags and dc.can_tag) or (cat and dc.can_categorize):
+            log.info("[%s] intake: %s: '%s'%s%s", lib, dc.label, t.get("name"),
+                     f" tagged {', '.join(tags)}" if tags and dc.can_tag else "",
+                     f", category -> {cat}" if cat and dc.can_categorize else "")
     except IntakeError as e:
         rec["after_import"] = "pending"
-        log.warning("[%s] intake: qBittorrent update for '%s' failed (retried next check): %s", lib, t.get("name"), e)
+        log.warning("[%s] intake: %s update for '%s' failed (retried next check): %s", lib, dc.label, t.get("name"), e)
 
 
 def _notify(url, lines):
@@ -724,12 +680,12 @@ def run_intake(api, library, lib_folders, ic, state, dry):
         raise IntakeError(f"library folder '{root}' isn't visible in the container "
                           f"(mount it, or set intake.library_path)")
     done = state.data.setdefault("intake", {})
-    qb = QBit(ic["qbittorrent"])
-    torrents = qb.torrents(ic["category"])
-    for t in torrents:                         # imported earlier, but the qBittorrent update failed then
-        if done.get(t["hash"], {}).get("after_import") == "pending" and not dry:
-            _after_import(qb, t, ic, done[t["hash"]], name)
-    todo = [t for t in torrents if done.get(t["hash"], {}).get("status") not in FINAL]
+    dc = clients.make(client_config(ic))
+    downloads = dc.items(ic["category"])
+    for t in downloads:                        # imported earlier, but updating the client failed then
+        if done.get(t["id"], {}).get("after_import") == "pending" and not dry:
+            _after_import(dc, t, ic, done[t["id"]], name)
+    todo = [t for t in downloads if done.get(t["id"], {}).get("status") not in FINAL]
     if not todo:
         log.debug("[%s] intake: nothing new in category '%s'", name, ic["category"])
         return 0
@@ -742,31 +698,32 @@ def run_intake(api, library, lib_folders, ic, state, dry):
         if imported >= ic["max_per_run"]:
             log.info("[%s] intake: max_per_run reached; the rest next time", name)
             break
-        label = t.get("name") or t["hash"]
-        if t.get("progress", 0) < 1 or t.get("amount_left", 0) > 0:
-            continue                                         # still downloading on qBittorrent
-        local = pm.local(t.get("content_path") or os.path.join(t.get("save_path", ""), label))
+        label = t.get("name") or t["id"]
+        h = t["id"]
+        if not t["done"]:
+            continue                                         # still downloading
+        local = pm.local(t["path"])
         ok, why = _ready(local, t, ic["settle_minutes"])
         if not ok:
-            prev = done.get(t["hash"], {})
+            prev = done.get(h, {})
             if prev.get("detail") != why:
                 log.info("[%s] intake: waiting for '%s': %s", name, label, why)
                 if not dry:
-                    done[t["hash"]] = {"name": label, "status": "waiting", "detail": why, "at": time.time()}
+                    done[h] = {"name": label, "status": "waiting", "detail": why, "at": time.time()}
             continue
         if not _audio_files(local):
             log.info("[%s] intake: '%s' has no audio files: needs review", name, label)
             if not dry:
-                done[t["hash"]] = {"name": label, "status": "review", "library": name,
+                done[h] = {"name": label, "status": "review", "library": name,
                                    "detail": "no audio files in the download", "at": time.time()}
                 notes.append(f"🔎 **{label}** has no audio files. Review it in shelfkeeper (Dashboard → Needs review).")
             continue
 
         mam = None
-        tid = MAM.torrent_id(qb.comment(t["hash"])) if mam_c else None
+        tid = MAM.torrent_id(dc.comment(t)) if mam_c and t["infohash"] else None
         if tid:
             try:
-                mam = mam_c.lookup(tid, t["hash"])
+                mam = mam_c.lookup(tid, t["infohash"])
                 if mam is None:
                     log.warning("[%s] intake: MAM has no torrent %s for '%s'", name, tid, label)
             except IntakeError as e:
@@ -792,17 +749,17 @@ def run_intake(api, library, lib_folders, ic, state, dry):
         if os.path.exists(dest) or dup:
             rel = dup or rel
             log.warning("[%s] intake: '%s' is already in the library at '%s': needs review "
-                        "(the torrent stays in '%s')", name, label, rel, ic["category"])
+                        "(the download stays in '%s')", name, label, rel, ic["category"])
             if not dry:
-                done[t["hash"]] = {"name": label, "status": "review", "library": name, "dest": rel,
+                done[h] = {"name": label, "status": "review", "library": name, "dest": rel,
                                    "would_go": os.path.join(*parts), "sources": details,
                                    "detail": "already in the library", "at": time.time()}
                 notes.append(f"🔎 **{label}** is already in the library at `{rel}`. Nothing was copied and the "
-                             f"torrent stays in `{ic['category']}`. Review it in shelfkeeper (Dashboard → Needs review).")
+                             f"download stays in `{ic['category']}`. Review it in shelfkeeper (Dashboard → Needs review).")
             continue
         if dry:
             log.info("[dry-run] [%s] intake: %s  ->  %s  (%s)", name, label, rel, how)
-            _after_import(qb, t, ic, {}, name, dry)
+            _after_import(dc, t, ic, {}, name, dry)
             imported += 1
             continue
         try:
@@ -817,12 +774,12 @@ def run_intake(api, library, lib_folders, ic, state, dry):
                 _copy(local, dest, link=ic["mode"] == "hardlink")
         except (OSError, IntakeError) as e:
             log.error("[%s] intake: '%s' failed: %s", name, label, e)
-            done[t["hash"]] = {"name": label, "status": "error", "detail": str(e)[:200], "at": time.time()}
+            done[h] = {"name": label, "status": "error", "detail": str(e)[:200], "at": time.time()}
             continue
         status = "unorganized" if unknown else "imported"
-        done[t["hash"]] = {"name": label, "status": status, "library": name, "dest": rel, "author_source": source, "sources": details,
+        done[h] = {"name": label, "status": status, "library": name, "dest": rel, "author_source": source, "sources": details,
                            "new_author": new_author, "at": time.time()}
-        _after_import(qb, t, ic, done[t["hash"]], name)
+        _after_import(dc, t, ic, done[h], name)
         state.save()
         log.info("[%s] intake: %s  ->  %s  (%s)", name, label, rel, how)
         notes.append(("📥" if not unknown else "❓") + f" **{label}** → `{rel}`"
@@ -836,9 +793,9 @@ def run_intake(api, library, lib_folders, ic, state, dry):
 
 def resolve(cfg, state, h, action):
     """Settle a download that needs review. action: keep | retry | ignore.
-    keep   = the library copy is right: finish the torrent (after_import tags/category)
+    keep   = the library copy is right: finish the download (after_import tags/category)
     retry  = look at it again on the next check (e.g. after removing the library copy)
-    ignore = leave the torrent alone and don't ask again"""
+    ignore = leave the download alone and don't ask again"""
     done = state.data.setdefault("intake", {})
     rec = done.get(h)
     if not rec or rec.get("status") != "review":
@@ -852,17 +809,17 @@ def resolve(cfg, state, h, action):
         if not lib or not lib.intake:
             raise IntakeError(f"library '{rec.get('library')}' has no intake config")
         ic = {**DEFAULTS, **lib.intake}
-        qb = QBit(ic["qbittorrent"])
-        t = next((x for x in qb.torrents(ic["category"]) if x["hash"] == h), None)
+        dc = clients.make(client_config(ic))
+        t = next((x for x in dc.items(ic["category"]) if x["id"] == h), None)
         if t is None:
-            raise IntakeError(f"the torrent is no longer in category '{ic['category']}'")
-        _after_import(qb, t, ic, rec, rec.get("library"))
+            raise IntakeError(f"the download is no longer in category '{ic['category']}'")
+        _after_import(dc, t, ic, rec, rec.get("library"))
         if rec.get("after_import") == "pending":
-            raise IntakeError("qBittorrent couldn't be updated; try again")
+            raise IntakeError(f"{dc.label} couldn't be updated; try again")
         rec.update(status="kept", at=time.time())
     else:
         raise IntakeError(f"unknown action '{action}'")
-    log.info("intake: '%s' reviewed: %s", rec.get("name"), {"keep": "kept the library copy, torrent finished",
+    log.info("intake: '%s' reviewed: %s", rec.get("name"), {"keep": "kept the library copy, download finished",
              "retry": "will be checked again", "ignore": "ignored"}[action])
     state.save()
 

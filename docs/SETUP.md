@@ -11,7 +11,7 @@ The [guide](GUIDE.md) explains every feature and option in detail; this page lin
 2. [Install shelfkeeper](#2-install-shelfkeeper)
 3. [First dry run](#3-first-dry-run)
 4. [Give shelfkeeper the library folder](#4-give-shelfkeeper-the-library-folder) (folder correction and intake)
-5. [Set up qBittorrent and the download folder](#5-set-up-qbittorrent-and-the-download-folder) (intake)
+5. [Set up the download client and the download folder](#5-set-up-the-download-client-and-the-download-folder) (intake)
 6. [Turn on intake](#6-turn-on-intake) (intake)
 7. [Go live](#7-go-live)
 8. [Keep it running](#8-keep-it-running)
@@ -38,10 +38,10 @@ For intake, also:
 
 | What | Where to find it | Example |
 |---|---|---|
-| qBittorrent WebUI address | The URL you open qBittorrent with | `http://<qbittorrent-host>:8080` |
-| qBittorrent API key | Step 5.1 | |
-| The category to watch | Step 5.1 | `audiobooks` |
-| That category's save path, as qBittorrent sees it | qBittorrent: right-click the category → **Edit category** | `/data/torrents/audiobooks` |
+| Download client and its address | The URL you open its web UI with (qBittorrent, Transmission, Deluge, ruTorrent, SABnzbd, NZBGet) | `http://<client-host>:8080` |
+| Its API key or login | Step 5.1 | |
+| The category (or label) to watch | Step 5.1 | `audiobooks` |
+| That category's save path, as the client sees it | qBittorrent: right-click the category → **Edit category**; other clients: their category/label settings | `/data/torrents/audiobooks` |
 | Where those files appear on the shelfkeeper host | The same folder (same machine) or the sync tool's folder (seedbox) | `/srv/synced/audiobooks` |
 
 ## 2. Install shelfkeeper
@@ -109,9 +109,10 @@ locations with its own paths.
 
 Folder correction itself (the layout template and undo): [guide, section 8](GUIDE.md#8-folder-correction).
 
-## 5. Set up qBittorrent and the download folder
+## 5. Set up the download client and the download folder
 
-*Intake only.*
+*Intake only.* The steps below use qBittorrent. For the other clients see [Other download clients](#other-download-clients)
+right after them; the rest of the setup is the same.
 
 ### 5.1 qBittorrent
 
@@ -123,25 +124,40 @@ Folder correction itself (the layout template and undo): [guide, section 8](GUID
    category, which takes them out of the folder being watched or synced.
 3. **API key** (qBittorrent 5.2 or newer): **Tools → Options → WebUI**, create an API key, and add it to `.env`:
    ```bash
-   echo 'QBIT_API_KEY=paste-the-key' >> .env
+   echo 'CLIENT_API_KEY=paste-the-key' >> .env
    ```
-   Older qBittorrent: put `QBIT_USER=...` and `QBIT_PASSWORD=...` in `.env` instead, and use `username:` /
+   Older qBittorrent: put `CLIENT_USER=...` and `CLIENT_PASSWORD=...` in `.env` instead, and use `username:` /
    `password:` in step 6.
-4. In `docker-compose.yml`, uncomment `QBIT_URL=` (set it to the qBittorrent address) and `QBIT_API_KEY=`.
+4. In `docker-compose.yml`, uncomment `CLIENT_URL=` (set it to the qBittorrent address) and `CLIENT_API_KEY=`.
 
 **Check:** from the shelfkeeper host, `curl -s <qBittorrent address>/api/v2/app/version -H "Authorization: Bearer <key>"`
 prints a version number. `Forbidden` means a wrong key, or the WebUI only accepts its own subnet.
+
+#### Other download clients
+
+Do the same three things in your client: a category (or label) for audiobooks, ideally a second one for after the
+import, and a way for shelfkeeper to log in. Then use `client:` in step 6 instead of `qbittorrent:`, with the `type`
+and keys from the [guide, 7.2](GUIDE.md#72-the-download-client):
+
+| Client | Category | Login |
+|---|---|---|
+| Transmission | a label (Transmission 3+), or a download folder of its own | the RPC username and password, if set |
+| Deluge | a label (**Preferences → Plugins → Label**) | the web UI password |
+| rTorrent / ruTorrent | a ruTorrent label | the XML-RPC address (`/RPC2`), and its username and password if set |
+| SABnzbd | a category (**Config → Categories**) | the API key (**Config → General**); add shelfkeeper's hostname to **Config → Special → host_whitelist** |
+| NZBGet | a category (**Settings → Categories**) | **Settings → Security → ControlUsername / ControlPassword** |
+| Anything else | a folder the downloader saves finished books to | none: use `type: folder` with that folder |
 
 ### 5.2 Getting the files to shelfkeeper
 
 Pick the one that matches your setup.
 
-**qBittorrent on the same machine.** Mount the category's save path into shelfkeeper:
+**Client on the same machine.** Mount the category's save path into shelfkeeper:
 ```yaml
       - /srv/media/downloads/audiobooks:/downloads/audiobooks
 ```
 
-**qBittorrent on a remote seedbox.** Use a sync tool to bring the category folder home, then mount that.
+**Client on a remote seedbox.** Use a sync tool to bring the category folder home, then mount that.
 With Syncthing:
 1. On the seedbox, share the category's save path (for example `/data/torrents/audiobooks`) as a folder.
 2. On the home server, accept it into a local folder (for example `/srv/synced/audiobooks`). **Receive Only** is the
@@ -162,24 +178,25 @@ Apply it: `docker compose up -d`.
 1. On the **Config** tab, uncomment the `intake:` section under your library and fill it in. The minimum:
    ```yaml
        intake:
-         qbittorrent:
-           url: ${QBIT_URL}
-           api_key: ${QBIT_API_KEY}
+         client:
+           type: qbittorrent                    # or transmission / deluge / rtorrent / sabnzbd / nzbget / folder
+           url: ${CLIENT_URL}
+           api_key: ${CLIENT_API_KEY}             # or username + password, depending on the client
          category: audiobooks
-         path_map:                              # qBittorrent's path : the same folder in this container
+         path_map:                              # the client's path : the same folder in this container
            /data/torrents/audiobooks: /downloads/audiobooks
          mode: copy                             # hardlink only with one shared mount (step 4)
          after_import:
            category: seeding
    ```
-   `path_map` is what links the two worlds: the left side is the save path **as qBittorrent reports it** (step 1),
-   the right side is where you mounted it in step 5.2. When qBittorrent runs in the same container setup and the
-   paths already match, map the folder to itself.
+   `path_map` is what links the two worlds: the left side is the save path **as the client reports it** (step 1),
+   the right side is where you mounted it in step 5.2. When the client runs in the same container setup and the
+   paths already match, map the folder to itself. (`type: folder` needs no `path_map`.)
 2. Optional extras, each explained in the guide:
    - **MyAnonamouse author lookup** ([7.3](GUIDE.md#73-finding-the-author)): add `MAM_ID=...` to `.env` and
      `docker-compose.yml`, then `mam: { mam_id: ${MAM_ID} }` under `intake:`;
    - **Discord messages** for every import and review: `discord_webhook: ${DISCORD_WEBHOOK}`, with the URL in `.env`;
-   - **Tags** on imported torrents, also per tracker ([7.6](GUIDE.md#76-finishing-the-torrent-and-reviews)).
+   - **Tags** on imported downloads, also per tracker ([7.6](GUIDE.md#76-after-the-import-and-reviews)).
 3. **Validate**, **Save**, then `docker compose up -d` if you changed `.env` or `docker-compose.yml`.
 4. On the Dashboard, tick only **intake**, keep **Dry run** ticked, and click **Run**.
 
@@ -191,7 +208,7 @@ would go:
 [dry-run] [Audiobooks] intake: qBittorrent: 'Some Book', category -> seeding
 ```
 - `waiting for '...': not in the download folder yet` → the sync hasn't started, or the left side of `path_map` doesn't
-  match qBittorrent's path. The log shows the path it looked for.
+  match the client's path. The log shows the path it looked for.
 - A book that is already in your library appears under **Needs review** instead. That's intended: intake never
   overwrites.
 
