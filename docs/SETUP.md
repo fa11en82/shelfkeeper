@@ -80,10 +80,10 @@ You need Docker with the Compose plugin (`docker compose version` prints a versi
 5. On the **Dashboard**, keep **Dry run** ticked and click **Run**.
 
 **Check:** the log ends without errors and lists `[dry-run] ...` lines for what it would do. If it says
-`library 'X' not found`, the name doesn't match ABS exactly. Other messages: [troubleshooting](GUIDE.md#12-troubleshooting).
+`library 'X' not found`, the name doesn't match ABS exactly. Other messages: [troubleshooting](GUIDE.md#13-troubleshooting).
 
 Change the config and run again until the log shows what you want. Details per feature:
-[metadata](GUIDE.md#6-metadata), [collections](GUIDE.md#9-collections), [covers and overlays](GUIDE.md#10-covers-and-overlays).
+[metadata](GUIDE.md#6-metadata), [collections](GUIDE.md#10-collections), [covers and overlays](GUIDE.md#11-covers-and-overlays).
 
 ## 4. Give shelfkeeper the library folder
 
@@ -196,7 +196,7 @@ Apply it: `docker compose up -d`.
    - **MyAnonamouse author lookup** ([7.3](GUIDE.md#73-finding-the-author)): add `MAM_ID=...` to `.env` and
      `docker-compose.yml`, then `mam: { mam_id: ${MAM_ID} }` under `intake:`;
    - **Messages** for every import and review, on Discord, ntfy, Pushover or through Apprise: see
-     [notifications](GUIDE.md#13-notifications);
+     [notifications](GUIDE.md#14-notifications);
    - **Tags** on imported downloads, also per tracker ([7.6](GUIDE.md#76-after-the-import-and-reviews)).
 3. **Validate**, **Save**, then `docker compose up -d` if you changed `.env` or `docker-compose.yml`.
 4. On the Dashboard, tick only **intake**, keep **Dry run** ticked, and click **Run**.
@@ -224,7 +224,7 @@ would go:
 - Intake: the book appears in ABS in the right author folder, the torrent is in the `seeding` category in qBittorrent,
   and the **History** tab lists the import.
 - Something wrong? **Undo last folder moves** and **Restore original covers** are on the Dashboard; the rest is in
-  [undo and recovery](GUIDE.md#11-undo-and-recovery).
+  [undo and recovery](GUIDE.md#12-undo-and-recovery).
 
 ## 8. Keep it running
 
@@ -234,5 +234,5 @@ would go:
 - **Logs:** the **Log** panel, `config/logs/shelfkeeper.log`, or `docker compose logs -f shelfkeeper`.
 - **Remote access:** don't open port 8585 to the internet. Use a VPN, or a reverse proxy with its own login.
 - **Needs review** on the Dashboard is the only place that waits for you. With
-  [notifications](GUIDE.md#13-notifications) set, you get a message when something lands there, and when a run
+  [notifications](GUIDE.md#14-notifications) set, you get a message when something lands there, and when a run
   logs an error.

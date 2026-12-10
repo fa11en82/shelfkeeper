@@ -9,6 +9,7 @@ from .items import validate_filter, parse_sort, ConfigError, GROUP_TYPES, _as_li
 from .metadata import MISSING_CHECKS
 from .intake import check_config as _check_intake
 from .notify import check_config as _check_notify
+from .files import check_config as _check_files
 
 ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 
@@ -38,7 +39,7 @@ CLEANUP_KEYS = {"enabled", "filter", "genre_map", "drop_genres", "split_genres",
                 "strip_title_patterns"}
 FOLDER_KEYS = {"enabled", "filter", "template", "template_no_sequence", "template_no_series",
                "path_map", "max_moves_per_run", "scan_wait_seconds"}
-LIBRARY_KEYS = {"collections", "dynamic_collections", "overlays", "assets", "metadata", "folders", "intake"}
+LIBRARY_KEYS = {"collections", "dynamic_collections", "overlays", "assets", "metadata", "folders", "files", "intake"}
 
 
 def _check_metadata(m, where):
@@ -83,6 +84,7 @@ class LibraryConfig:
     assets: bool = True
     metadata: dict = field(default_factory=dict)
     folders: dict = field(default_factory=dict)
+    files: dict = field(default_factory=dict)
     intake: dict = field(default_factory=dict)
 
 
@@ -159,6 +161,8 @@ def load(path):
             _check_metadata(lc["metadata"], f"libraries.{lib_name}.metadata")
         if lc.get("folders"):
             _check_folders(lc["folders"], f"libraries.{lib_name}.folders")
+        if lc.get("files"):
+            _check_files(lc["files"], f"libraries.{lib_name}.files")
         if lc.get("intake"):
             _check_intake(lc["intake"], f"libraries.{lib_name}.intake", ConfigError)
         cols = lc.get("collections") or {}
@@ -193,6 +197,7 @@ def load(path):
             assets=bool(lc.get("assets", True)),
             metadata=lc.get("metadata") or {},
             folders=lc.get("folders") or {},
+            files=lc.get("files") or {},
             intake=lc.get("intake") or {},
         )
     if not libraries:

@@ -12,11 +12,12 @@ How each feature works and every option. Setting up for the first time? Follow t
 6. [Metadata](#6-metadata)
 7. [Intake: importing downloads](#7-intake-importing-downloads)
 8. [Folder correction](#8-folder-correction)
-9. [Collections](#9-collections)
-10. [Covers and overlays](#10-covers-and-overlays)
-11. [Undo and recovery](#11-undo-and-recovery)
-12. [Troubleshooting](#12-troubleshooting)
-13. [Notifications](#13-notifications)
+9. [Audio files: embed metadata](#9-audio-files-embed-metadata)
+10. [Collections](#10-collections)
+11. [Covers and overlays](#11-covers-and-overlays)
+12. [Undo and recovery](#12-undo-and-recovery)
+13. [Troubleshooting](#13-troubleshooting)
+14. [Notifications](#14-notifications)
 
 ---
 
@@ -108,7 +109,7 @@ The UI asks for the password whenever `WEBUI_PASSWORD` is set. Don't expose port
 2. Scheduled runs (`settings.schedule`, default `03:00`) now make real changes. With `run_on_start: true`, a run also happens when the container starts.
 3. To try one live run first, untick **Dry run** on the Dashboard and click **Run**.
 
-Each run goes through the steps in this order: **intake → metadata → folders → collections → covers**. A step runs only if its section is in the config. Intake also runs on its own every few minutes (see 7).
+Each run goes through the steps in this order: **intake → metadata → folders → files → collections → covers**. A step runs only if its section is in the config. Intake also runs on its own every few minutes (see 7).
 
 ## 6. Metadata
 
@@ -267,7 +268,7 @@ Nothing is copied, and the download stays in its category, untouched. Choose one
 - Intake checks every `interval_minutes` (default 10), and at the start of every scheduled run.
 - A download is only taken when it's finished in the client **and** complete in the download folder: total size reached, no temporary sync files, and nothing changed for `settle_minutes` (default 5).
 - Each download is handled once. This is remembered in `config/state/state.json` under `intake`.
-- Messages for imports and reviews: see [Notifications](#13-notifications). The older `discord_webhook` under `intake:` still works and posts both.
+- Messages for imports and reviews: see [Notifications](#14-notifications). The older `discord_webhook` under `intake:` still works and posts both.
 
 ### 7.8 Trying it
 
@@ -297,7 +298,30 @@ How it works:
 - **Templates** use the overlay variables plus `{series_sequence_padded}` (`1` → `01`).
 - **Permissions.** The container's `user:` must be allowed to rename folders in the library.
 
-## 9. Collections
+## 9. Audio files: embed metadata
+
+Writes the library's metadata (title, authors, narrators, series, genres, description, cover and so on) into the tags of the audio files themselves, so other players and a rebuilt library see the same details. shelfkeeper asks Audiobookshelf to do it with its own **Embed metadata** tool (an item's **Manage** menu), so ABS's bundled ffmpeg does the writing.
+
+```yaml
+    files:
+      embed_metadata:
+        backup: true          # ABS keeps a copy of each original file in its metadata/cache/items folder
+        chapters: false       # true = also write ABS's chapters into the files
+        embed_existing: false # true = also do every book on the first run, max_per_run at a time
+        max_per_run: 50
+        # filter: { genre: Fantasy }
+```
+
+`embed_metadata: true` uses those defaults.
+
+How it works:
+- **Only changed books.** shelfkeeper remembers a fingerprint of each book's metadata. The first run only notes how every book is now. After that, a book is embedded again whenever its metadata changes, for example after a match or a cleanup rule in the same run. To do the whole library once, set `embed_existing: true` before the first run.
+- **In the background.** ABS queues the books and writes the files after the run; watch its **Tasks** panel. A book ABS is already busy with is tried again next run.
+- **Needs an admin key.** ABS only lets admins use its tools, so `ABS_TOKEN` must belong to an admin user.
+- **Backups take space.** With `backup: true`, ABS keeps the original files in its cache until you purge it (**Settings → Purge cache**). Turn it off once you trust it.
+- **Dry run** lists the books it would embed.
+
+## 10. Collections
 
 - **`collections:`**: one collection per rule, built from a `filter` and a `sort`, with optional `limit`, `description` and `minimum_items`.
 - **`dynamic_collections:`**: one collection per author, series, narrator, decade, genre and so on, for groups with at least `min_items` books.
@@ -306,7 +330,7 @@ How it works:
 
 Filters, sort keys and template variables are listed at the end of `config/config.yml`.
 
-## 10. Covers and overlays
+## 11. Covers and overlays
 
 **Custom covers**: put images in `config/assets/<Library name>/` (or `config/assets/`), named by ASIN, ISBN, ABS item id, `Author - Title` or `Title`. Overlays are drawn on custom covers too.
 
@@ -315,7 +339,7 @@ Filters, sort keys and template variables are listed at the end of `config/confi
 - If you change a cover in ABS yourself, your new cover becomes the original.
 - Originals are kept in `config/state/originals/`.
 
-## 11. Undo and recovery
+## 12. Undo and recovery
 
 | To | Do |
 |---|---|
@@ -326,7 +350,7 @@ Filters, sort keys and template variables are listed at the end of `config/confi
 
 Back up the whole `config/` folder. It holds your rules, the state and the cover originals.
 
-## 12. Troubleshooting
+## 13. Troubleshooting
 
 | Log message | Cause and fix |
 |---|---|
@@ -345,9 +369,10 @@ Back up the whole `config/` folder. It holds your rules, the state and the cover
 | `can't hardlink into ..., copying instead` | The download and library are on different file systems; `mode: hardlink` copies there. |
 | `WEBUI_PASSWORD is not set` | Anyone on your network can use the web UI. Set it in `.env`. |
 | A web UI action says `a run is in progress` | Wait for the run to finish and try again. |
+| `embed metadata into '...' failed: ... HTTP 403` | `ABS_TOKEN` isn't an admin's API key. ABS only lets admins embed metadata. |
 | `notification to <target> failed: HTTP 401/403` | Wrong token or key for that target. `ConnectionError`: the URL isn't reachable from the container. |
 
-## 13. Notifications
+## 14. Notifications
 
 shelfkeeper can tell you when something happens. Add targets under `settings:`; each one picks its events.
 

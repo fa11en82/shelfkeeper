@@ -11,6 +11,7 @@ from .api import ABS, ABSError
 from .artwork import AssetIndex, process_covers, reset_covers
 from .collections import sync_collections
 from .config import load
+from .files import run_embed
 from .folders import PathMap, run_folders, undo_moves
 from .intake import IntakeError, run_intake
 from .items import Book, ConfigError
@@ -20,7 +21,7 @@ from .state import State
 
 log = logging.getLogger("shelfkeeper")
 
-STEPS = ("intake", "metadata", "folders", "collections", "covers")
+STEPS = ("intake", "metadata", "folders", "files", "collections", "covers")
 
 
 # ------------------------------------------------------------ log buffer --
@@ -151,11 +152,15 @@ def run_once(args, info=None):
                     time.sleep(wait)
                     books = load_books()
 
-            # 3. collections
+            # 3. files: write the metadata into the audio files' tags
+            if want("files") and lib_cfg.files:
+                run_embed(api, library, books, lib_cfg.files.get("embed_metadata"), state, dry)
+
+            # 4. collections
             if want("collections"):
                 sync_collections(api, library, books, lib_cfg, state, settings)
 
-            # 4. artwork
+            # 5. artwork
             if want("covers"):
                 assets = None
                 if lib_cfg.assets:

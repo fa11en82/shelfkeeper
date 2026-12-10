@@ -87,6 +87,7 @@ class Book:
     rel_path: str = ""
     folder_id: str = ""
     is_file: bool = False
+    num_tracks: int = 0
 
     @classmethod
     def from_api(cls, item):
@@ -127,6 +128,7 @@ class Book:
             rel_path=item.get("relPath") or "",
             folder_id=item.get("folderId") or "",
             is_file=bool(item.get("isFile")),
+            num_tracks=int(media.get("numTracks") or len(media.get("tracks") or media.get("audioFiles") or [])),
         )
 
     # values used by filters / dynamic grouping

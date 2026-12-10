@@ -143,6 +143,17 @@ class ABS:
             return
         self._req("PATCH", f"/api/items/{item_id}/media", json=body)
 
+    # ---- audio file tools (need an admin API key) ----------------------
+    def embed_metadata(self, item_ids, backup=True, chapters=False):
+        """Queue ABS's "Embed metadata" for these books. ABS writes the files in the background."""
+        if self._write(f"embed metadata into {len(item_ids)} book(s)"):
+            return
+        params = {"backup": "1" if backup else "0", "forceEmbedChapters": "1" if chapters else "0"}
+        if len(item_ids) == 1:
+            self._req("POST", f"/api/tools/item/{item_ids[0]}/embed-metadata", params=params)
+        else:
+            self._req("POST", "/api/tools/batch/embed-metadata", params=params, json={"libraryItemIds": item_ids})
+
     def scan_library(self, library_id, name):
         if self._write(f"scan library '{name}'"):
             return
