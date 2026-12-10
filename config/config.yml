@@ -20,6 +20,10 @@ settings:
   #     events: [import, review, error]   # also: run (a summary after each run)
   #   - type: ntfy
   #     topic: my-shelfkeeper
+  # prowlarr:                       # optional: search your indexers for missing books (History tab)
+  #   url: ${PROWLARR_URL}          # e.g. http://prowlarr:9696
+  #   api_key: ${PROWLARR_API_KEY}  # Prowlarr: Settings > General > API Key
+  #   # indexers: [MyAnonamouse]    # only these, best first (default: all of them)
 
 libraries:
   Audiobooks:                       # must match the library name in ABS exactly
@@ -134,6 +138,16 @@ libraries:
     #   refresh_days: 7
     #   include_unreleased: true
     #   # ignore_series: [Some Series]
+
+    # --------------------------------------------------------------- search
+    # How Prowlarr search results are scored (needs settings.prowlarr and intake:
+    # a grab goes to intake's client, in intake's category). These are the defaults.
+    # search:
+    #   prefer_formats: [m4b, mp3]
+    #   prefer_protocol: torrent        # torrent | usenet
+    #   min_seeders: 1
+    #   reject_words: [abridged, epub, mobi, azw3, pdf]
+    #   min_size_mb: 15
 
     # ---------------------------------------------------------- collections
     collections:

@@ -5,11 +5,15 @@ import logging
 import os
 import re
 import shutil
+import threading
 import time
+import uuid
 
 from flask import Flask, Response, jsonify, request, send_file
 
-from .intake import history as intake_history, resolve as intake_resolve, IntakeError
+from .intake import history as intake_history, resolve as intake_resolve, IntakeError, client_config, \
+    DEFAULTS as INTAKE_DEFAULTS
+from . import clients, prowlarr
 from . import bulk
 from .series import report_rows as missing_rows
 from . import __version__
@@ -267,6 +271,106 @@ def create_app(runner, config_path):
         finally:
             runner._lock.release()
 
+    # ---------------------------------------------------------- prowlarr --
+    searches = {}                       # search id -> {"at", "library", "book", "releases"} (links stay here)
+    searches_lock = threading.Lock()
+
+    def _prowlarr(cfg):
+        pc = cfg.settings.get("prowlarr")
+        if not pc:
+            raise prowlarr.ProwlarrError("Prowlarr isn't set up: add settings.prowlarr (url, api_key) on the Config tab")
+        return prowlarr.Prowlarr(pc)
+
+    def _intake_of(cfg, lib):
+        lc = cfg.libraries.get(lib)
+        if lc is None:
+            raise prowlarr.ProwlarrError(f"no library '{lib}' in the config")
+        if not lc.intake:
+            raise prowlarr.ProwlarrError(f"library '{lib}' has no intake: section, so there's no download client to send to")
+        return lc, {**INTAKE_DEFAULTS, **lc.intake}
+
+    @app.post("/api/prowlarr/test")
+    def prowlarr_test():
+        try:
+            st = _prowlarr(load(config_path)).status()
+        except (ConfigError, prowlarr.ProwlarrError) as e:
+            return jsonify(ok=False, error=str(e)), 400
+        on = [i["name"] for i in st["indexers"] if i["enabled"]]
+        log.info("prowlarr: connected to Prowlarr %s, %d indexer(s) enabled", st["version"], len(on))
+        return jsonify(ok=True, version=st["version"], indexers=st["indexers"])
+
+    @app.post("/api/prowlarr/search")
+    def prowlarr_search():
+        body = request.get_json(silent=True) or {}
+        lib = str(body.get("library") or "")
+        b = body.get("book") or {}
+        book = {"asin": str(b.get("asin") or ""), "title": str(b.get("title") or "").strip(),
+                "authors": prowlarr.book_authors(b), "series": str(b.get("series") or ""),
+                "sequence": str(b.get("sequence") or "")}
+        if not book["title"]:
+            return jsonify(ok=False, error="give the book's title"), 400
+        query = str(body.get("query") or "").strip() or prowlarr.query_for(book)
+        try:
+            cfg = load(config_path)
+            pr = _prowlarr(cfg)
+            lc, ic = _intake_of(cfg, lib)
+            ctype = client_config(ic)["type"]
+            found = pr.search(query)
+        except (ConfigError, prowlarr.ProwlarrError) as e:
+            return jsonify(ok=False, error=str(e)), 400
+        ranked = prowlarr.rank(found, book, lc.search, ctype, pr.indexer_names)
+        sid = uuid.uuid4().hex
+        with searches_lock:
+            for k in [k for k, v in searches.items() if time.time() - v["at"] > 3600]:
+                del searches[k]
+            searches[sid] = {"at": time.time(), "library": lib, "book": book,
+                             "releases": {r["guid"]: r for r in ranked}}
+        log.info("prowlarr: '%s': %d release(s), %d usable", query, len(ranked),
+                 sum(1 for r in ranked if not r["rejected"]))
+        return jsonify(ok=True, search_id=sid, query=query, client=ctype,
+                       results=[prowlarr.public(r) for r in ranked])
+
+    @app.post("/api/prowlarr/grab")
+    def prowlarr_grab():
+        body = request.get_json(silent=True) or {}
+        with searches_lock:
+            srch = searches.get(str(body.get("search_id") or ""))
+        rel = (srch or {}).get("releases", {}).get(str(body.get("guid") or ""))
+        if not rel:
+            return jsonify(ok=False, error="that search has expired; search again"), 400
+        if not runner._lock.acquire(blocking=False):          # never edit state.json during a run
+            return jsonify(ok=False, error="a run is in progress; try again in a moment"), 409
+        try:
+            cfg = load(config_path)
+            lib, book = srch["library"], srch["book"]
+            _, ic = _intake_of(cfg, lib)
+            cc = client_config(ic)
+            if cfg.settings.get("dry_run"):
+                log.info("[dry-run] prowlarr: would send '%s' (%s) to %s for '%s'", rel["title"], rel["indexer"],
+                         cc["type"], book["title"])
+                return jsonify(ok=True, dry_run=True,
+                               message="Dry run is on (settings.dry_run): logged what would be sent, nothing was sent")
+            pr = _prowlarr(cfg)
+            dc = None if cc["type"] == "folder" else clients.make(cc)
+            did, how = prowlarr.send(pr, dc, cc["type"], rel, ic["category"], rel["title"])
+            state = State(state_dir)
+            grabs = state.data.setdefault("grabs", {})
+            rec = prowlarr.grab_record(lib, book, rel, "prowlarr" if cc["type"] == "folder" else "shelfkeeper")
+            grabs[did or f"prowlarr:{rel['guid']}"] = rec
+            state.save()
+            via = "token " + request.environ["shelfkeeper.token"] if request.environ.get("shelfkeeper.token") else "web UI"
+            log.info("[%s] prowlarr: '%s' -> %s, %s (for '%s'%s; %s)", lib, rel["title"], rel["indexer"], how,
+                     book["title"], f", {book['asin']}" if book["asin"] else "", via)
+            n = Notifier(cfg.settings.get("notifications") or [])
+            n.send("grab", [f"⬇️ **{book['title']}**" + (f" ({book['series']} #{book['sequence']})" if book["series"] and book["sequence"] else "")
+                            + f": `{rel['title']}` from {rel['indexer']}"], title=f"shelfkeeper: {lib}: sent to download")
+            return jsonify(ok=True, id=did, message=how[:1].upper() + how[1:])
+        except (ConfigError, prowlarr.ProwlarrError, IntakeError) as e:
+            log.warning("prowlarr: grab of '%s' failed: %s", rel["title"], e)
+            return jsonify(ok=False, error=str(e)), 400
+        finally:
+            runner._lock.release()
+
     # ------------------------------------------------------- bulk import --
     @app.get("/api/import")
     def import_state():
@@ -334,7 +438,23 @@ def create_app(runner, config_path):
             moves=list(reversed(moves))[:300],
             moves_total=len(moves),
             intake=intake_history(st)[:300],
-            missing=missing_rows(st),
+            missing=_with_grabs(missing_rows(st), st.get("grabs") or {}),
+            grabs=sorted(({"id": k, **v} for k, v in (st.get("grabs") or {}).items()),
+                         key=lambda g: -(g.get("at") or 0))[:300],
         )
 
     return app
+
+
+def _with_grabs(rows, grabs):
+    """Mark the missing books that were sent to the download client."""
+    by_asin = {}
+    for g in grabs.values():
+        if g.get("asin") and (g.get("at") or 0) >= (by_asin.get(g["asin"]) or {}).get("at", 0):
+            by_asin[g["asin"]] = g
+    for r in rows:
+        for m in r["missing"]:
+            g = by_asin.get(m.get("asin"))
+            if g:
+                m["grab"] = {"status": g.get("status"), "at": g.get("at"), "release": g.get("release")}
+    return rows
