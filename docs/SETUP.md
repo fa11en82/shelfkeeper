@@ -195,7 +195,8 @@ Apply it: `docker compose up -d`.
 2. Optional extras, each explained in the guide:
    - **MyAnonamouse author lookup** ([7.3](GUIDE.md#73-finding-the-author)): add `MAM_ID=...` to `.env` and
      `docker-compose.yml`, then `mam: { mam_id: ${MAM_ID} }` under `intake:`;
-   - **Discord messages** for every import and review: `discord_webhook: ${DISCORD_WEBHOOK}`, with the URL in `.env`;
+   - **Messages** for every import and review, on Discord, ntfy, Pushover or through Apprise: see
+     [notifications](GUIDE.md#13-notifications);
    - **Tags** on imported downloads, also per tracker ([7.6](GUIDE.md#76-after-the-import-and-reviews)).
 3. **Validate**, **Save**, then `docker compose up -d` if you changed `.env` or `docker-compose.yml`.
 4. On the Dashboard, tick only **intake**, keep **Dry run** ticked, and click **Run**.
@@ -232,5 +233,6 @@ would go:
   original covers) and `.env`. Keep `.env` private: it holds your API keys.
 - **Logs:** the **Log** panel, `config/logs/shelfkeeper.log`, or `docker compose logs -f shelfkeeper`.
 - **Remote access:** don't open port 8585 to the internet. Use a VPN, or a reverse proxy with its own login.
-- **Needs review** on the Dashboard is the only place that waits for you. With `discord_webhook` set, you get a
-  message when something lands there.
+- **Needs review** on the Dashboard is the only place that waits for you. With
+  [notifications](GUIDE.md#13-notifications) set, you get a message when something lands there, and when a run
+  logs an error.

@@ -8,6 +8,7 @@ import yaml
 from .items import validate_filter, parse_sort, ConfigError, GROUP_TYPES, _as_list
 from .metadata import MISSING_CHECKS
 from .intake import check_config as _check_intake
+from .notify import check_config as _check_notify
 
 ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 
@@ -19,6 +20,7 @@ DEFAULT_SETTINGS = {
     "delete_below_minimum": True,         # delete our collections that fall under minimum_items
     "asset_directory": "/config/assets",
     "request_timeout": 60,
+    "notifications": [],            # see notify.py and the guide
 }
 
 COLLECTION_KEYS = {"filter", "sort", "limit", "description", "minimum_items", "sync_mode"}
@@ -147,6 +149,7 @@ def load(path):
     for t in settings["schedule"]:
         if not re.fullmatch(r"\d{1,2}:\d{2}", str(t)):
             raise ConfigError(f"settings.schedule: '{t}' is not HH:MM")
+    _check_notify(settings.get("notifications"), "settings.notifications", ConfigError)
 
     libraries = {}
     for lib_name, lc in (raw.get("libraries") or {}).items():

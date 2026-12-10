@@ -12,6 +12,12 @@ settings:
   delete_removed_collections: true  # delete collections shelfkeeper made that you remove from this file
   delete_below_minimum: true
   asset_directory: /config/assets   # custom covers: assets/<Library name>/<ASIN or "Author - Title">.jpg
+  # notifications:                  # optional; types: discord ntfy pushover apprise webhook (see the guide, 13)
+  #   - type: discord
+  #     webhook: ${DISCORD_WEBHOOK}
+  #     events: [import, review, error]   # also: run (a summary after each run)
+  #   - type: ntfy
+  #     topic: my-shelfkeeper
 
 libraries:
   Audiobooks:                       # must match the library name in ABS exactly
@@ -52,7 +58,7 @@ libraries:
     #   #   mam_id: ${MAM_ID}             # (torrent comment must hold its id). MAM: Preferences > Security
     #   max_per_run: 20
     #   # replace: { ":": "꞉", "?": "_" } # characters not allowed in folder names (these are the defaults)
-    #   # discord_webhook: ${DISCORD_WEBHOOK}   # optional: a message for every import
+    #   # discord_webhook: ${DISCORD_WEBHOOK}   # older way to get import messages; see settings.notifications
 
     # ------------------------------------------------------------- metadata
     # Runs first. Matching uses ABS's own providers (same as the Match button);

@@ -15,6 +15,7 @@ from .folders import PathMap, run_folders, undo_moves
 from .intake import IntakeError, run_intake
 from .items import Book, ConfigError
 from .metadata import run_matching, run_cleanup
+from .notify import ErrorCollector, Notifier
 from .state import State
 
 log = logging.getLogger("shelfkeeper")
@@ -58,7 +59,9 @@ def make_args(config, **kw):
 
 
 # -------------------------------------------------------------- one run --
-def run_once(args):
+def run_once(args, info=None):
+    """One run. `info` (a dict) gets the run's notifier and whether it was the quiet intake check."""
+    info = {} if info is None else info
     cfg = load(args.config)
     settings = cfg.settings
     if args.dry_run is not None:
@@ -66,6 +69,8 @@ def run_once(args):
     dry = settings["dry_run"]
     started = time.time()
     quiet = set(args.only or []) == {"intake"}      # the frequent download check logs only what it does
+    notifier = Notifier(settings.get("notifications"), dry)
+    info.update(notifier=notifier, quiet=quiet, dry=dry)
     (log.debug if quiet else log.info)("=== run started%s ===", " (DRY RUN - nothing will be changed)" if dry else "")
 
     api = ABS(cfg.url, cfg.token, timeout=settings["request_timeout"], dry_run=dry)
@@ -113,7 +118,7 @@ def run_once(args):
                 lib_folders = [pm.local(f["fullPath"].rstrip("/"))
                                for f in api.get_library(library["id"]).get("folders", [])]
                 try:
-                    if run_intake(api, library, lib_folders, lib_cfg.intake, state, dry) and not dry and not quiet:
+                    if run_intake(api, library, lib_folders, lib_cfg.intake, state, dry, notifier) and not dry and not quiet:
                         log.info("waiting 60s for the library scan")
                         time.sleep(60)
                 except IntakeError as e:
@@ -166,19 +171,45 @@ def run_once(args):
     (log.debug if quiet else log.info)("=== run finished in %.1fs ===", time.time() - started)
 
 
-def safe_run(args):
-    """Run and never raise. Returns 'ok', 'config error' or 'error'."""
+_last_notifier = None    # from the last config that loaded: still tells you when the config breaks
+
+
+def safe_run(args, label="run"):
+    """Run and never raise. Returns 'ok', 'config error' or 'error'.
+    Sends the 'error' notification if anything was logged as an error, and the 'run' summary."""
+    global _last_notifier
+    info = {}
+    errors = ErrorCollector()
+    logging.getLogger().addHandler(errors)
+    started = time.time()
+    result = "error"
     try:
-        run_once(args)
-        return "ok"
+        run_once(args, info)
+        result = "ok"
     except ConfigError as e:
         log.error("config error: %s", e)
-        return "config error"
+        result = "config error"
     except ABSError as e:
         log.error("Audiobookshelf error: %s", e)
     except Exception:  # noqa: BLE001
         log.exception("unexpected error")
-    return "error"
+    finally:
+        logging.getLogger().removeHandler(errors)
+    notifier = info.get("notifier")
+    if notifier is not None and not notifier.dry:
+        _last_notifier = notifier
+    notifier = notifier or _last_notifier
+    if notifier is None or info.get("dry"):
+        return result
+    if errors.lines:
+        shown = [f"`{x[:300]}`" for x in errors.lines[:10]]
+        if len(errors.lines) > 10:
+            shown.append(f"... and {len(errors.lines) - 10} more (see the log)")
+        notifier.send("error", [f"**{label}** logged {len(errors.lines)} error(s):"] + shown)
+    if not info.get("quiet"):
+        notifier.send("run", [f"**{label}** finished in {time.time() - started:.0f}s: {result}"
+                              + (f", {len(errors.lines)} error(s)" if errors.lines else "")])
+    return result
 
 
 def next_run(times):
@@ -223,7 +254,7 @@ class Runner:
     def _go(self, label, kw):
         try:
             self.current = {"label": label, "started": time.time()}
-            result = safe_run(make_args(self.config_path, **kw))
+            result = safe_run(make_args(self.config_path, **kw), label)
             rec = {"label": label, "started": self.current["started"], "finished": time.time(), "result": result}
             if kw.get("only") == ["intake"]:
                 self.last_intake = rec
