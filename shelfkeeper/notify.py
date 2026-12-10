@@ -5,6 +5,7 @@ Each target in settings.notifications picks the events it wants:
   review  a download is waiting for review on the Dashboard
   error   a run logged errors (or a download failed to import)
   run     a run finished (a short summary; off unless asked for)
+  missing a book you don't have yet appeared in one of your series (libraries.<name>.missing)
 """
 import logging
 import re
@@ -13,9 +14,10 @@ import requests
 
 log = logging.getLogger("shelfkeeper.notify")
 
-EVENTS = ("import", "review", "error", "run")
-DEFAULT_EVENTS = ("import", "review", "error")
-TITLES = {"import": "Imported", "review": "Needs review", "error": "Errors", "run": "Run finished"}
+EVENTS = ("import", "review", "error", "run", "missing")
+DEFAULT_EVENTS = ("import", "review", "error", "missing")
+TITLES = {"import": "Imported", "review": "Needs review", "error": "Errors", "run": "Run finished",
+          "missing": "New in your series"}
 
 TYPES = {
     "discord": ({"webhook"}, {"username"}),
@@ -141,7 +143,8 @@ class Notifier:
             body["priority"] = int(t["priority"])
         elif event == "error":
             body["priority"] = 4
-        tags = t.get("tags") or {"import": ["books"], "review": ["mag"], "error": ["warning"], "run": []}[event]
+        tags = t.get("tags") or {"import": ["books"], "review": ["mag"], "error": ["warning"], "run": [],
+                               "missing": ["new"]}.get(event, [])
         if tags:
             body["tags"] = tags if isinstance(tags, list) else [tags]
         headers = {}

@@ -18,6 +18,7 @@ How each feature works and every option. Setting up for the first time? Follow t
 12. [Undo and recovery](#12-undo-and-recovery)
 13. [Troubleshooting](#13-troubleshooting)
 14. [Notifications](#14-notifications)
+15. [Missing books in your series](#15-missing-books-in-your-series)
 
 ---
 
@@ -111,7 +112,7 @@ The UI asks for the password whenever `WEBUI_PASSWORD` is set. Don't expose port
 2. Scheduled runs (`settings.schedule`, default `03:00`) now make real changes. With `run_on_start: true`, a run also happens when the container starts.
 3. To try one live run first, untick **Dry run** on the Dashboard and click **Run**.
 
-Each run goes through the steps in this order: **intake → metadata → folders → files → collections → covers**. A step runs only if its section is in the config. Intake also runs on its own every few minutes (see 7).
+Each run goes through the steps in this order: **intake → metadata → folders → files → collections → covers → missing**. A step runs only if its section is in the config. Intake also runs on its own every few minutes (see 7).
 
 ## 6. Metadata
 
@@ -429,8 +430,9 @@ shelfkeeper can tell you when something happens. Add targets under `settings:`; 
 | `review` | A download is waiting under **Needs review** on the Dashboard. |
 | `error` | A run, or the intake check, logged an error. The message holds the first 10 error lines. A config that stops loading is reported too, to the targets of the last config that worked. |
 | `run` | A run finished, with how long it took and its result. Not sent for the 10-minute intake check. |
+| `missing` | A book you don't have appeared in one of your series (see 15). Not sent for what the first check finds. |
 
-Without `events:`, a target gets `import`, `review` and `error`. Dry runs send nothing.
+Without `events:`, a target gets `import`, `review`, `error` and `missing`. Dry runs send nothing.
 
 ```yaml
 settings:
@@ -442,7 +444,7 @@ settings:
       # url: https://ntfy.example.com
       # token: ${NTFY_TOKEN}          # or username: / password:
       # priority: 3                   # 1-5; errors default to 4
-      events: [import, review, error, run]
+      events: [import, review, error, run, missing]
     - type: pushover
       app_token: ${PUSHOVER_APP_TOKEN}
       user_key: ${PUSHOVER_USER_KEY}
@@ -464,3 +466,26 @@ settings:
 - To check your targets, save the config and click **Send test notification** on the Settings tab.
 
 Logs are in `config/logs/shelfkeeper.log`, and in `docker compose logs -f shelfkeeper`. Add `--debug` to a command-line run for more detail.
+
+## 15. Missing books in your series
+
+Lists the books of your series that aren't in the library yet, including ones that are announced but not out, using Audible's public catalog. It's the last step of a run, and the list is on the **History** tab, with a link to each book on Audible.
+
+```yaml
+    missing:
+      audible_region: us        # the Audible store to ask: us uk ca au de fr it es jp in
+      refresh_days: 7           # check each series again after this many days
+      max_lookups_per_run: 50   # series per run; the rest follow on later runs
+      include_unreleased: true  # also list books with a release date in the future
+      language: english         # only list books in this language (Audible's name for it); off when left out
+      ignore_series: [Star Wars]
+      # filter: { genre: Fantasy }   # only series of these books
+```
+
+`missing: true` uses those defaults.
+
+How it works:
+- For each series, a book that has an **ASIN** leads to Audible's series. A series where no book has an ASIN can't be checked. Matching (section 6) fills ASINs in.
+- Only numbered books count. Box sets (`1-3`) and unnumbered extras are skipped, and a number you already have counts as owned, whichever edition.
+- New books that turn up later are sent as a `missing` notification (section 14), so you hear about new releases in series you collect.
+- Each series costs two or three catalog calls, so the first check of a big library is spread over several runs.

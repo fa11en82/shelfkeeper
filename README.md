@@ -10,12 +10,13 @@ Kometa-style automation for **Audiobookshelf**, run as a Docker container on a s
 - **Intake**: watches a category in your download client (qBittorrent, Transmission, Deluge, rTorrent/ruTorrent, SABnzbd, NZBGet) or a plain watch folder, and copies each finished download into the library. The author is confirmed with MyAnonamouse, Audible and the book's own tags, and the book goes into the right author folder, or a new one named the way the library already names its folders. Afterwards the download is tagged and moved to another category, where the client supports that. Books that are already in the library wait for your review instead.
 - **Audio files**: merges books made of many files into one `.m4b` with chapters (checked against the originals), and writes the library's metadata into the files' own tags whenever a book's metadata changes. Both use ABS's own tools, which keep backups.
 - **Bulk import**: scan a folder of audiobooks, see where each would go, and import the ones you tick (Import tab).
+- **Missing books**: lists the books of your series that you don't have yet, coming ones included, from Audible's catalog, and can tell you when a new one appears.
 - **Folder correction**: renames book folders into one layout (default `Author/Series/01 - Title`). Every move is logged and can be undone.
 - **Web UI** on port 8585: status, run buttons (all or chosen steps, dry run or live), bulk import, a live log, a config editor that checks the config before saving, downloads waiting for your review, and a history of imports, folder moves, unmatched books and managed collections.
 - **Notifications** to Discord, ntfy, Pushover, Apprise (Slack, Telegram, email and more) or your own webhook, for imports, downloads that need review, errors and finished runs.
 - **Safe by default**: starts in dry-run mode. Every cover is backed up before it's changed, `--reset-covers` puts them all back, and `--undo-moves` reverses the last folder moves.
 
-Each run goes in this order: **intake → metadata → folders → files → collections → covers**. Each step only runs if its section is in the config.
+Each run goes in this order: **intake → metadata → folders → files → collections → covers → missing**. Each step only runs if its section is in the config.
 
 ## Automatic downloads (intake)
 
@@ -90,7 +91,7 @@ To build it yourself instead, clone the repo, swap `image:` for `build: .` in `d
 ```bash
 docker compose run --rm shelfkeeper --run                     # run once now
 docker compose run --rm shelfkeeper --run --dry-run           # preview only
-docker compose run --rm shelfkeeper --run --only intake       # or metadata / folders / files / collections / covers (repeatable)
+docker compose run --rm shelfkeeper --run --only intake       # or metadata / folders / files / collections / covers / missing (repeatable)
 docker compose run --rm shelfkeeper --run --library "Audiobooks"
 docker compose run --rm shelfkeeper --reset-covers            # restore every original cover
 docker compose run --rm shelfkeeper --undo-moves              # move back the last run's folder moves

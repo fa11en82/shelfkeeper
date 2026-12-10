@@ -10,6 +10,7 @@ from flask import Flask, Response, jsonify, request, send_file
 
 from .intake import history as intake_history, resolve as intake_resolve, IntakeError
 from . import bulk
+from .series import report_rows as missing_rows
 from . import __version__
 from .config import load
 from .items import ConfigError
@@ -244,6 +245,7 @@ def create_app(runner, config_path):
             moves=list(reversed(moves))[:300],
             moves_total=len(moves),
             intake=intake_history(st)[:300],
+            missing=missing_rows(st),
         )
 
     return app
