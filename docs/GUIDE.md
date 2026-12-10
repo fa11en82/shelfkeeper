@@ -90,6 +90,8 @@ Repeat until the log shows what you want.
 
 **Config**: edit `config.yml` in the browser. Ctrl+S saves. A saved config applies on the next run, and schedule changes apply straight away.
 
+**Import**: bulk import from a folder (see 7.9).
+
 **History**
 - Counters for collections, covers, matches, folder moves and imported downloads.
 - **Downloads (intake)**: every download intake looked at, what it decided and where the book went.
@@ -282,6 +284,19 @@ Nothing is copied, and the download stays in its category, untouched. Choose one
    ```
 4. When it's right, go live (section 5).
 
+### 7.9 Bulk import
+
+For a folder of audiobooks that's already on disk (an old collection, a friend's drive) rather than in a download client.
+
+1. Mount the folder into the container, next to the library (folder correction's mount), for example `- /mnt/old-audiobooks:/import` in `docker-compose.yml`.
+2. On the **Import** tab, pick the library, type the folder (`/import`) and click **Scan**.
+3. Each book gets a row: where it would go and why (the same author matching and folder naming as intake, using the library's `intake:` settings, or intake's defaults when the library has none; MyAnonamouse isn't used). Books already in the library can't be ticked.
+4. Tick the books you want, pick **Copy**, **Hardlink** or **Move**, and click **Import ticked books**. **Dry run** (ticked at first) only writes to the log. When it's done, ABS scans the library.
+
+What counts as a book: a folder with audio files in it, or a folder whose audio is only in disc folders (`CD1`, `Disc 2`, `Part 3`). Loose audio files right in the scanned folder are a book each. Up to 1000 books per scan.
+
+Imports show on the **History** tab with the intake ones, and are sent as `import` notifications. The scan and import run like a run, so they wait for any run in progress, and runs wait for them.
+
 ## 8. Folder correction
 
 Renames book folders into one layout, by default `Author/Series/01 - Title`.
@@ -401,6 +416,7 @@ Back up the whole `config/` folder. It holds your rules, the state and the cover
 | `embed metadata into '...' failed: ... HTTP 403` | `ABS_TOKEN` isn't an admin's API key. ABS only lets admins use its file tools. |
 | `merge m4b: '...': the merged file is ... min long` | The merge lost audio. Play the book, and if it's wrong, put the originals back from ABS's `metadata/cache/items/<id>` folder. |
 | `merge m4b: '...': still running after ... minutes` | Raise `timeout_minutes`. ABS keeps going; the next run checks the book again. |
+| `bulk import: ... that folder is inside the library already` | Scan a folder outside the library. To tidy books that are already in the library, use folder correction. |
 | `notification to <target> failed: HTTP 401/403` | Wrong token or key for that target. `ConnectionError`: the URL isn't reachable from the container. |
 
 ## 14. Notifications

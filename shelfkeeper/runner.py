@@ -219,6 +219,33 @@ def safe_run(args, label="run"):
     return result
 
 
+def safe_job(config_path, label, fn):
+    """Run fn(cfg, api, state, notifier) like a run: never raises, errors are notified. Returns the result."""
+    errors = ErrorCollector()
+    logging.getLogger().addHandler(errors)
+    result, notifier = "error", None
+    try:
+        cfg = load(config_path)
+        notifier = Notifier(cfg.settings.get("notifications"))
+        api = ABS(cfg.url, cfg.token, timeout=cfg.settings["request_timeout"])
+        state = State(os.path.join(cfg.config_dir, "state"))
+        fn(cfg, api, state, notifier)
+        result = "ok"
+    except ConfigError as e:
+        log.error("config error: %s", e)
+        result = "config error"
+    except (ABSError, IntakeError) as e:
+        log.error("%s: %s", label, e)
+    except Exception:  # noqa: BLE001
+        log.exception("%s: unexpected error", label)
+    finally:
+        logging.getLogger().removeHandler(errors)
+    if notifier is not None and errors.lines:
+        notifier.send("error", [f"**{label}** logged {len(errors.lines)} error(s):"]
+                      + [f"`{x[:300]}`" for x in errors.lines[:10]])
+    return result
+
+
 def next_run(times):
     now = dt.datetime.now()
     candidates = []
@@ -251,6 +278,23 @@ class Runner:
         if not self._lock.acquire(blocking=False):
             return False
         threading.Thread(target=self._go, args=(label, kw), daemon=True).start()
+        return True
+
+    def start_job(self, label, fn):
+        """Run fn(cfg, api, state, notifier) in the background under the run lock. False if busy."""
+        if not self._lock.acquire(blocking=False):
+            return False
+
+        def go():
+            try:
+                self.current = {"label": label, "started": time.time()}
+                result = safe_job(self.config_path, label, fn)
+                self.last = {"label": label, "started": self.current["started"], "finished": time.time(),
+                             "result": result}
+            finally:
+                self.current = None
+                self._lock.release()
+        threading.Thread(target=go, daemon=True).start()
         return True
 
     def run_now(self, label, **kw):

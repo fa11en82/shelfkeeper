@@ -558,6 +558,39 @@ def identify(path, name, style, ic, mam=None, aud=None):
     return None, "unknown", [], series, details
 
 
+def plan_book(local, label, style, ic, mam=None, aud=None):
+    """Where a download or folder would go in the library (style.root), and why."""
+    folder, source, authors, series, details = identify(local, label, style, ic, mam, aud)
+    unknown = folder is None
+    if unknown:
+        folder = style.clean(ic["unknown_author_folder"])
+    book = style.clean(os.path.splitext(label)[0] if os.path.isfile(local) else os.path.basename(local))
+    parts = [folder]
+    sub = None if unknown or not ic["nest_series"] else style.series_folder(folder, series)
+    if sub:
+        parts.append(sub)
+    parts.append(book)
+    new_author = not unknown and not os.path.isdir(os.path.join(style.root, folder))
+    how = ("author not found" if unknown else f"author from {source}") + \
+        (", new author folder" if new_author else "") + (", series folder" if sub else "")
+    return {"parts": parts, "dest": os.path.join(style.root, *parts), "rel": os.path.join(*parts),
+            "unknown": unknown, "source": source, "authors": authors, "series": series, "details": details,
+            "new_author": new_author, "how": how, "dup": None if unknown else style.existing_copy(folder, book)}
+
+
+def place(local, dest, mode):
+    """Put a file or folder at dest: copy | hardlink | move. Never half there under its real name."""
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    if mode == "move":
+        try:
+            os.rename(local, dest)
+        except OSError:
+            _copy(local, dest)
+            shutil.rmtree(local) if os.path.isdir(local) else os.remove(local)
+    else:
+        _copy(local, dest, link=mode == "hardlink")
+
+
 # ------------------------------------------------------------- the step --
 def _walk_files(path):
     if os.path.isfile(path):
@@ -721,24 +754,12 @@ def run_intake(api, library, lib_folders, ic, state, dry, notifier=None):
                     log.warning("[%s] intake: MAM has no torrent %s for '%s'", name, tid, label)
             except IntakeError as e:
                 log.warning("[%s] intake: %s", name, e)
-        folder, source, authors, series, details = identify(local, label, style, ic, mam, aud)
+        p = plan_book(local, label, style, ic, mam, aud)
+        details, unknown, source, new_author = p["details"], p["unknown"], p["source"], p["new_author"]
         if details:
             log.info("[%s] intake: '%s' authors: %s", name, label,
                      "; ".join(f"{k} {', '.join(v) if isinstance(v, list) else v}" for k, v in details.items()))
-        unknown = folder is None
-        if unknown:
-            folder = style.clean(ic["unknown_author_folder"])
-        book = style.clean(os.path.splitext(label)[0] if os.path.isfile(local) else os.path.basename(local))
-        parts = [folder]
-        sub = None if unknown or not ic["nest_series"] else style.series_folder(folder, series)
-        if sub:
-            parts.append(sub)
-        parts.append(book)
-        dest = os.path.join(root, *parts)
-        rel = os.path.join(*parts)
-        new_author = not unknown and not os.path.isdir(os.path.join(root, folder))
-        how = ("author not found" if unknown else f"author from {source}") + (", new author folder" if new_author else "") + (", series folder" if sub else "")
-        dup = None if unknown else style.existing_copy(folder, book)
+        parts, dest, rel, how, dup = p["parts"], p["dest"], p["rel"], p["how"], p["dup"]
         if os.path.exists(dest) or dup:
             rel = dup or rel
             log.warning("[%s] intake: '%s' is already in the library at '%s': needs review "
@@ -756,15 +777,7 @@ def run_intake(api, library, lib_folders, ic, state, dry, notifier=None):
             imported += 1
             continue
         try:
-            os.makedirs(os.path.dirname(dest), exist_ok=True)
-            if ic["mode"] == "move":
-                try:
-                    os.rename(local, dest)
-                except OSError:
-                    _copy(local, dest)
-                    shutil.rmtree(local) if os.path.isdir(local) else os.remove(local)
-            else:
-                _copy(local, dest, link=ic["mode"] == "hardlink")
+            place(local, dest, ic["mode"])
         except (OSError, IntakeError) as e:
             log.error("[%s] intake: '%s' failed: %s", name, label, e)
             done[h] = {"name": label, "status": "error", "detail": str(e)[:200], "at": time.time()}

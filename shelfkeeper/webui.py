@@ -9,6 +9,7 @@ import time
 from flask import Flask, Response, jsonify, request, send_file
 
 from .intake import history as intake_history, resolve as intake_resolve, IntakeError
+from . import bulk
 from . import __version__
 from .config import load
 from .items import ConfigError
@@ -175,6 +176,37 @@ def create_app(runner, config_path):
             return jsonify(ok=False, error=str(e)), 400
         finally:
             runner._lock.release()
+
+    # ------------------------------------------------------- bulk import --
+    @app.get("/api/import")
+    def import_state():
+        return jsonify(scan=bulk.BULK.snapshot(), error=bulk.BULK.error, busy=runner.busy)
+
+    @app.post("/api/import/scan")
+    def import_scan():
+        body = request.get_json(silent=True) or {}
+        lib, path = str(body.get("library") or ""), str(body.get("path") or "").strip()
+        if not lib or not path:
+            return jsonify(ok=False, error="pick a library and a folder"), 400
+        if not runner.start_job(f"bulk import: scan {path}",
+                                lambda cfg, api, state, n: bulk.scan_job(api, cfg, lib, path)):
+            return jsonify(ok=False, error="a run is in progress; try again when it's done"), 409
+        return jsonify(ok=True)
+
+    @app.post("/api/import/run")
+    def import_run():
+        body = request.get_json(silent=True) or {}
+        ids = [str(x) for x in body.get("ids") or []]
+        mode = str(body.get("mode") or "copy")
+        dry = bool(body.get("dry_run", True))
+        if not ids:
+            return jsonify(ok=False, error="tick the books to import"), 400
+        if mode not in bulk.MODES:
+            return jsonify(ok=False, error="unknown mode"), 400
+        label = f"bulk import: {len(ids)} books ({mode})" + (" (dry run)" if dry else "")
+        if not runner.start_job(label, lambda cfg, api, state, n: bulk.run_import(api, cfg, state, ids, mode, dry, n)):
+            return jsonify(ok=False, error="a run is in progress; try again when it's done"), 409
+        return jsonify(ok=True)
 
     # ----------------------------------------------------------- history --
     @app.get("/api/state")

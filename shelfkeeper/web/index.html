@@ -72,7 +72,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
 .steps { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .steps label, .switch { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
   border: 1px solid var(--line); border-radius: 8px; cursor: pointer; user-select: none; }
-select, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+select, textarea, input[type=text] { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
   border-radius: 8px; padding: 6px 10px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
 .btn { font: inherit; font-weight: 600; border-radius: 8px; padding: 8px 16px; cursor: pointer;
@@ -123,6 +123,7 @@ td.path { font: 12.5px/1.45 var(--mono); }
   <nav>
     <button data-tab="dash" class="on">Dashboard</button>
     <button data-tab="config">Config</button>
+    <button data-tab="import">Import</button>
     <button data-tab="history">History</button>
     <button data-tab="settings">Settings</button>
   </nav>
@@ -165,7 +166,7 @@ td.path { font: 12.5px/1.45 var(--mono); }
         <div class="actions">
           <button class="btn primary" id="runBtn">Run</button>
         </div>
-        <p class="hint">A dry run only writes to the log. Steps run in order: intake, metadata, folders, collections, covers. Intake also checks for finished downloads on its own every few minutes.</p>
+        <p class="hint">A dry run only writes to the log. Steps run in order: intake, metadata, folders, files, collections, covers. Intake also checks for finished downloads on its own every few minutes.</p>
       </div>
 
       <div class="card">
@@ -220,6 +221,40 @@ td.path { font: 12.5px/1.45 var(--mono); }
       <p class="hint">Set up under <code>settings.notifications</code> on the Config tab (Discord, ntfy, Pushover, Apprise or a webhook). Save the config first, then send a test to every target.</p>
       <button class="btn" id="notifyTestBtn">Send test notification</button>
       <span class="msg" id="notifyMsg"></span>
+    </div>
+  </section>
+
+  <!-- IMPORT -->
+  <section id="tab-import" class="hidden">
+    <div class="card">
+      <h2>Bulk import</h2>
+      <p class="hint" style="margin-top:0">Scan a folder of audiobooks that's mounted in this container (for example an old collection). Each book's author is matched the same way as intake, and you pick which books to put in the library. Nothing in the library is ever overwritten.</p>
+      <div class="actions">
+        <select id="impLib"></select>
+        <input type="text" id="impPath" placeholder="/import" style="flex:1; min-width:220px">
+        <button class="btn primary" id="impScanBtn">Scan</button>
+        <span id="impMsg" class="msg"></span>
+      </div>
+    </div>
+    <div class="card hidden" id="impResult" style="margin-top:16px">
+      <div class="loghead">
+        <h2 id="impTitle">Books found</h2>
+        <span class="hint" style="margin:0" id="impCounts"></span>
+      </div>
+      <div class="scroll" style="max-height:560px"><table><thead><tr>
+        <th><input type="checkbox" id="impAll" title="Tick every book that can be imported"></th>
+        <th>Book</th><th>Goes to</th><th>Why</th></tr></thead>
+        <tbody id="impBody"></tbody></table></div>
+      <div class="actions">
+        <div class="seg" role="radiogroup" aria-label="How">
+          <label><input type="radio" name="impMode" value="copy" checked> Copy</label>
+          <label><input type="radio" name="impMode" value="hardlink"> Hardlink</label>
+          <label><input type="radio" name="impMode" value="move"> Move</label>
+        </div>
+        <label class="switch"><input type="checkbox" id="impDry" checked> Dry run</label>
+        <button class="btn primary" id="impRunBtn">Import ticked books</button>
+      </div>
+      <p class="hint">Books marked <b>author not found</b> go to the unknown-author folder (<code>intake.unknown_author_folder</code>) for you to sort. Hardlink copies when the folder and the library are on different disks. Move takes the books out of the scanned folder. Progress shows in the log on the Dashboard.</p>
     </div>
   </section>
 
@@ -302,8 +337,9 @@ async function api(path, opts = {}) {
 // ---------------------------------------------------------------- tabs
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("on", x === b));
-  ["dash", "config", "history", "settings"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+  ["dash", "config", "import", "history", "settings"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
   if (b.dataset.tab === "config" && !cfgLoaded) loadConfig();
+  if (b.dataset.tab === "import") loadImport();
   if (b.dataset.tab === "history") loadHistory();
 }));
 
@@ -336,6 +372,7 @@ async function refreshStatus() {
     libsKey = c.libraries.join("|");
     $("lib").innerHTML = `<option value="">All libraries</option>` +
       c.libraries.map((l) => `<option>${esc(l)}</option>`).join("");
+    $("impLib").innerHTML = c.libraries.map((l) => `<option>${esc(l)}</option>`).join("");
   }
   const busy = !!s.running;
   ["runBtn", "undoBtn", "resetBtn"].forEach((id) => $(id).disabled = busy);
@@ -466,6 +503,59 @@ async function loadHistory() {
     : empty(2, "No collections yet");
 }
 
+// --------------------------------------------------------- bulk import
+let impRowsKey = "", impBusy = false, impAt = null;
+function impMsg(text, ok) { const m = $("impMsg"); m.textContent = text; m.className = "msg " + (ok ? "ok" : "bad"); }
+const IMP_STATUS = { ready: "", unknown: "", exists: "already in the library", error: "error",
+  imported: "imported", "would import": "dry run: would import" };
+async function loadImport() {
+  let d;
+  try { d = await api("/api/import"); } catch (e) { return; }
+  impBusy = d.busy;
+  $("impScanBtn").disabled = d.busy; $("impRunBtn").disabled = d.busy;
+  if (d.error && !d.busy) impMsg(d.error, false);
+  else if (!d.busy && $("impMsg").textContent.startsWith("Scanning")) impMsg("", true);
+  const sc = d.scan;
+  $("impResult").classList.toggle("hidden", !sc);
+  if (!sc) return;
+  const key = JSON.stringify(sc.rows.map((r) => [r.id, r.status, r.detail]));
+  if (key === impRowsKey) return;
+  const ticked = new Set([...document.querySelectorAll(".impPick:checked")].map((c) => c.value));
+  const fresh = sc.at !== impAt;          // a new scan: tick every ready book
+  impAt = sc.at; impRowsKey = key;
+  if (!$("impPath").value) $("impPath").value = sc.path;
+  $("impTitle").textContent = `Books found in ${sc.path}`;
+  const n = (st) => sc.rows.filter((r) => r.status === st).length;
+  $("impCounts").textContent = `${sc.rows.length} books: ${n("ready")} ready, ${n("unknown")} author not found, ` +
+    `${n("exists")} already in the library` + (n("imported") ? `, ${n("imported")} imported` : "") + (n("error") ? `, ${n("error")} errors` : "");
+  const pickable = (r) => r.status === "ready" || r.status === "unknown";
+  $("impBody").innerHTML = sc.rows.length ? sc.rows.map((r) => {
+    const on = pickable(r) && (fresh ? r.status === "ready" : ticked.has(r.id));
+    const src = r.sources ? Object.entries(r.sources).map(([k, v]) => `${esc(k)}: ${esc(Array.isArray(v) ? v.join(", ") : v)}`).join("; ") : "";
+    return `<tr><td>${pickable(r) ? `<input type="checkbox" class="impPick" value="${esc(r.id)}"${on ? " checked" : ""}>` : ""}</td>` +
+      `<td class="path">${esc(r.path)}<div class="hint" style="margin:0">${r.files} audio file${r.files === 1 ? "" : "s"}</div></td>` +
+      `<td class="path">${esc(r.dest || "")}</td>` +
+      `<td>${esc(r.how || "")}${IMP_STATUS[r.status] ? `<div style="color:${r.status === "imported" ? "var(--good)" : r.status === "error" ? "var(--bad)" : "var(--warn)"}">${esc(IMP_STATUS[r.status])}${r.detail && r.detail !== IMP_STATUS[r.status] ? ": " + esc(r.detail) : ""}</div>` : ""}` +
+      `${src ? `<div class="hint" style="margin:0">${src}</div>` : ""}</td></tr>`;
+  }).join("") : `<tr><td colspan="4" class="empty">No audiobooks found in that folder</td></tr>`;
+}
+$("impAll").addEventListener("change", (e) => document.querySelectorAll(".impPick").forEach((c) => c.checked = e.target.checked));
+$("impScanBtn").addEventListener("click", async () => {
+  const d = await api("/api/import/scan", { method: "POST", body: JSON.stringify({ library: $("impLib").value, path: $("impPath").value }) });
+  if (d.ok) { impMsg("Scanning… matching authors can take a while for big folders", true); impRowsKey = ""; }
+  else impMsg(d.error, false);
+  loadImport();
+});
+$("impRunBtn").addEventListener("click", async () => {
+  const ids = [...document.querySelectorAll(".impPick:checked")].map((c) => c.value);
+  const mode = document.querySelector('input[name="impMode"]:checked').value, dry = $("impDry").checked;
+  if (!ids.length) { impMsg("Tick the books to import", false); return; }
+  if (!dry && !confirm(`${mode === "move" ? "Move" : mode === "hardlink" ? "Hardlink" : "Copy"} ${ids.length} books into the library?`)) return;
+  const d = await api("/api/import/run", { method: "POST", body: JSON.stringify({ ids, mode, dry_run: dry }) });
+  impMsg(d.ok ? (dry ? "Dry run started: see the log" : `Importing ${ids.length} books…`) : d.error, d.ok);
+  loadImport();
+});
+
 // -------------------------------------------------------- notifications
 $("notifyTestBtn").addEventListener("click", async () => {
   const m = $("notifyMsg"), b = $("notifyTestBtn");
@@ -481,6 +571,7 @@ $("notifyTestBtn").addEventListener("click", async () => {
 refreshStatus(); pollLog();
 setInterval(refreshStatus, 3000);
 setInterval(pollLog, 1500);
+setInterval(() => { if (!$("tab-import").classList.contains("hidden") || impBusy) loadImport(); }, 2000);
 </script>
 </body>
 </html>

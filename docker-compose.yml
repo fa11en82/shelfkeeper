@@ -23,4 +23,6 @@ services:
       # - /mnt/media/audiobooks:/audiobooks
       # Needed only for intake: the folder your downloads land in, e.g.
       # - /mnt/media/downloads/audiobooks:/downloads/audiobooks
+      # Needed only for bulk import (Import tab): a folder of audiobooks to bring in, e.g.
+      # - /mnt/old-audiobooks:/import
     restart: unless-stopped
