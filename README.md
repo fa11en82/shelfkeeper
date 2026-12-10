@@ -14,6 +14,7 @@ Kometa-style automation for **Audiobookshelf**, run as a Docker container on a s
 - **Folder correction**: renames book folders into one layout (default `Author/Series/01 - Title`). Every move is logged and can be undone.
 - **Web UI** on port 8585: status, run buttons (all or chosen steps, dry run or live), scheduled jobs you can run now or pause, bulk import, a live log you can filter and search, a config editor that checks the config before saving, downloads waiting for your review, and a history of imports, folder moves, unmatched books and managed collections.
 - **Notifications** to Discord, ntfy, Pushover, Apprise (Slack, Telegram, email and more) or your own webhook, for imports, downloads that need review, errors and finished runs.
+- **API tokens** for scripts and home automation: everything the web UI does, over a small JSON API.
 - **Safe by default**: starts in dry-run mode. Every cover is backed up before it's changed, `--reset-covers` puts them all back, and `--undo-moves` reverses the last folder moves.
 
 Each run goes in this order: **intake → metadata → folders → files → collections → covers → missing**. Each step only runs if its section is in the config.

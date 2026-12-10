@@ -19,6 +19,7 @@ How each feature works and every option. Setting up for the first time? Follow t
 13. [Troubleshooting](#13-troubleshooting)
 14. [Notifications](#14-notifications)
 15. [Missing books in your series](#15-missing-books-in-your-series)
+16. [API for scripts](#16-api-for-scripts)
 
 ---
 
@@ -103,7 +104,8 @@ Repeat until the log shows what you want.
 
 **Settings**
 - **Appearance** sets the theme: **Light**, **Dark** or **Match system** (the default). The sun/moon button at the top right of every page switches between light and dark too. The choice is saved in your browser.
-- **Notifications**: **Send test notification** sends one message to every target in `settings.notifications` (see 13).
+- **Notifications**: **Send test notification** sends one message to every target in `settings.notifications` (see 14).
+- **API tokens**: create and revoke tokens for scripts (see 16).
 
 The UI asks for the password whenever `WEBUI_PASSWORD` is set. Don't expose port 8585 to the internet. Put it behind your reverse proxy with authentication if you need remote access.
 
@@ -500,3 +502,31 @@ How it works:
 - Only numbered books count. Box sets (`1-3`) and unnumbered extras are skipped, and a number you already have counts as owned, whichever edition.
 - New books that turn up later are sent as a `missing` notification (section 14), so you hear about new releases in series you collect.
 - Each series costs two or three catalog calls, so the first check of a big library is spread over several runs.
+
+## 16. API for scripts
+
+Everything the web UI does goes through a small JSON API under `/api/`, so scripts, cron jobs and home automation can use it too.
+
+1. On the **Settings** tab, under **API tokens**, give the token a name and click **Create token**. Tick **Read-only** for anything that only needs to look. Copy the token: it's shown once. Only a hash of it is kept (`config/state/tokens.json`).
+2. Send it as a bearer token:
+   ```bash
+   curl -H "Authorization: Bearer sk_..." http://shelfkeeper:8585/api/status
+   curl -X POST -H "Authorization: Bearer sk_..." -H "Content-Type: application/json" \
+        -d '{"only": ["missing"], "dry_run": false}' http://shelfkeeper:8585/api/run
+   ```
+
+A token works only on `/api/` and can't create or revoke tokens. A read-only token can only `GET`. Runs started with a token show up as `api (<name>): ...`. Revoke a token on the Settings tab and it stops working at once. Without `WEBUI_PASSWORD` the API is open to anyone who can reach port 8585, token or not.
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/status` | Version, current and last run, next scheduled run, config state. |
+| `POST /api/run` | Start a run. Body: `only` (list of steps), `library`, `dry_run`; or `action`: `undo_moves` / `reset_covers`. 409 while a run is going. |
+| `GET /api/jobs` | Scheduled jobs with next and last run. |
+| `POST /api/jobs/<id>/run`, `/pause`, `/resume` | Run a job now, or pause or resume its schedule. Ids: `run`, a step name, `intake`. |
+| `GET /api/state` | History: imports, folder moves, unmatched books, collections, missing books. |
+| `GET /api/logs?after=<seq>` | Recent log lines after a sequence number. |
+| `GET /api/logs/search?q=&level=&limit=` | Search the log files. `level`: `WARNING` or `ERROR`. |
+| `GET /api/config`, `PUT /api/config`, `POST /api/config/validate` | Read, save (checked first) or check `config.yml` as `{"text": "..."}`. |
+| `POST /api/intake/resolve` | Settle a download that needs review: `{"hash": ..., "action": "keep" / "retry" / "ignore"}`. |
+| `GET /api/import`, `POST /api/import/scan`, `POST /api/import/run` | Bulk import: the last scan, scan `{"library", "path"}`, import `{"ids", "mode", "dry_run"}`. |
+| `POST /api/notify/test` | Send a test message to every notification target. |

@@ -241,8 +241,25 @@ td a { color: inherit; text-decoration-color: var(--accent); text-underline-offs
     <div class="card" style="max-width:520px; margin-top:16px">
       <h2>Notifications</h2>
       <p class="hint">Set up under <code>settings.notifications</code> on the Config tab (Discord, ntfy, Pushover, Apprise or a webhook). Save the config first, then send a test to every target.</p>
-      <button class="btn" id="notifyTestBtn">Send test notification</button>
-      <span class="msg" id="notifyMsg"></span>
+      <div class="actions"><button class="btn" id="notifyTestBtn">Send test notification</button>
+        <span class="msg" id="notifyMsg"></span></div>
+    </div>
+    <div class="card" style="max-width:760px; margin-top:16px">
+      <h2>API tokens</h2>
+      <p class="hint" style="margin-top:0">For scripts and other apps: send <code>Authorization: Bearer &lt;token&gt;</code> to the <code>/api/</code> endpoints instead of the password. A read-only token can only read. The guide lists the endpoints.</p>
+      <div class="actions">
+        <input type="text" id="tokName" placeholder="Name, e.g. home-assistant" style="min-width:220px">
+        <label class="switch"><input type="checkbox" id="tokRO"> Read-only</label>
+        <button class="btn primary" id="tokCreateBtn">Create token</button>
+      </div>
+      <div id="tokNew" class="hidden" style="margin-top:12px">
+        <p class="hint" style="margin:0 0 6px">Copy it now: it won't be shown again.</p>
+        <div class="actions" style="margin:0"><input type="text" id="tokValue" readonly style="flex:1; font-family:var(--mono)">
+          <button class="btn" id="tokCopyBtn">Copy</button></div>
+      </div>
+      <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Name</th><th>Access</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+        <tbody id="tokBody"></tbody></table></div>
+      <p class="hint hidden" id="tokWarn" style="color:var(--warn)">WEBUI_PASSWORD isn't set, so the API is open to your whole network with or without a token.</p>
     </div>
   </section>
 
@@ -368,6 +385,7 @@ document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click
   ["dash", "config", "import", "history", "settings"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
   if (b.dataset.tab === "config" && !cfgLoaded) loadConfig();
   if (b.dataset.tab === "import") loadImport();
+  if (b.dataset.tab === "settings") { loadTokens(); $("tokNew").classList.add("hidden"); }
   if (b.dataset.tab === "history") loadHistory();
 }));
 
@@ -642,6 +660,37 @@ $("impRunBtn").addEventListener("click", async () => {
   const d = await api("/api/import/run", { method: "POST", body: JSON.stringify({ ids, mode, dry_run: dry }) });
   impMsg(d.ok ? (dry ? "Dry run started: see the log" : `Importing ${ids.length} books…`) : d.error, d.ok);
   loadImport();
+});
+
+// ---------------------------------------------------------- API tokens
+async function loadTokens() {
+  let d;
+  try { d = await api("/api/tokens"); } catch (e) { return; }
+  $("tokWarn").classList.toggle("hidden", d.password_set);
+  $("tokBody").innerHTML = d.tokens.length ? d.tokens.map((t) =>
+    `<tr><td>${esc(t.name)}<div class="hint" style="margin:0;font-family:var(--mono)">sk_…${esc(t.hint)}</div></td>` +
+    `<td>${t.read_only ? "read-only" : "full"}</td><td>${when(t.created)}</td><td>${t.last_used ? when(t.last_used) : "never"}</td>` +
+    `<td style="text-align:right"><button class="btn danger" data-tok="${esc(t.id)}" data-name="${esc(t.name)}">Revoke</button></td></tr>`).join("")
+    : `<tr><td colspan="5" class="empty">No tokens yet</td></tr>`;
+}
+$("tokCreateBtn").addEventListener("click", async () => {
+  const d = await api("/api/tokens", { method: "POST", body: JSON.stringify({ name: $("tokName").value, read_only: $("tokRO").checked }) });
+  if (!d.ok) return alert(d.error);
+  $("tokValue").value = d.token; $("tokNew").classList.remove("hidden"); $("tokName").value = "";
+  loadTokens();
+});
+$("tokCopyBtn").addEventListener("click", async () => {
+  $("tokValue").select();
+  try { await navigator.clipboard.writeText($("tokValue").value); $("tokCopyBtn").textContent = "Copied"; }
+  catch (e) { document.execCommand("copy"); }
+  setTimeout(() => { $("tokCopyBtn").textContent = "Copy"; }, 1500);
+});
+$("tokBody").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-tok]");
+  if (!b || !confirm(`Revoke the token '${b.dataset.name}'? Scripts using it stop working.`)) return;
+  const d = await api(`/api/tokens/${encodeURIComponent(b.dataset.tok)}`, { method: "DELETE" });
+  if (!d.ok) alert(d.error);
+  loadTokens();
 });
 
 // -------------------------------------------------------- notifications
