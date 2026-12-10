@@ -114,6 +114,12 @@ td a { color: inherit; text-decoration-color: var(--accent); text-underline-offs
 .empty { color: var(--muted); padding: 12px 8px; }
 .scroll { max-height: 460px; overflow: auto; }
 .hidden { display: none !important; }
+dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 12px;
+  padding: 20px; width: min(1100px, 96vw); max-height: 88vh; }
+dialog::backdrop { background: rgba(0, 0, 0, .45); }
+dialog h2 { font-size: 16px; margin: 0 0 4px; }
+tr.rej td { color: var(--muted); }
+.score { font-weight: 650; font-variant-numeric: tabular-nums; }
 @media (max-width: 640px) {
   header { padding: 12px 16px; } nav { margin-left: 0; width: 100%; }
   main { padding: 16px; } #log { height: 320px; }
@@ -244,6 +250,12 @@ td a { color: inherit; text-decoration-color: var(--accent); text-underline-offs
       <div class="actions"><button class="btn" id="notifyTestBtn">Send test notification</button>
         <span class="msg" id="notifyMsg"></span></div>
     </div>
+    <div class="card" style="max-width:520px; margin-top:16px">
+      <h2>Prowlarr</h2>
+      <p class="hint">Set up under <code>settings.prowlarr</code> (url and api_key) on the Config tab. Books you search for are sent to the library's intake download client, in its category.</p>
+      <div class="actions"><button class="btn" id="prowlarrTestBtn">Test connection</button>
+        <span class="msg" id="prowlarrMsg"></span></div>
+    </div>
     <div class="card" style="max-width:760px; margin-top:16px">
       <h2>API tokens</h2>
       <p class="hint" style="margin-top:0">For scripts and other apps: send <code>Authorization: Bearer &lt;token&gt;</code> to the <code>/api/</code> endpoints instead of the password. A read-only token can only read. The guide lists the endpoints.</p>
@@ -322,7 +334,12 @@ td a { color: inherit; text-decoration-color: var(--accent); text-underline-offs
         <h2>Missing from your series</h2>
         <div class="scroll"><table><thead><tr><th>Series</th><th>You have</th><th>Missing</th><th>Checked</th></tr></thead>
           <tbody id="missingBody"></tbody></table></div>
-        <p class="hint">From Audible's catalog, for libraries with a <code>missing:</code> section (see the guide). Each series is checked again every few days.</p>
+        <p class="hint">From Audible's catalog, for libraries with a <code>missing:</code> section (see the guide). Each series is checked again every few days. <b>Search</b> looks for a book on your Prowlarr indexers (<code>settings.prowlarr</code>).</p>
+      </div>
+      <div class="card hidden" style="grid-column: 1 / -1" id="grabsCard">
+        <h2>Sent to download (Prowlarr)</h2>
+        <div class="scroll"><table><thead><tr><th>When</th><th>Book</th><th>Release</th><th>Status</th></tr></thead>
+          <tbody id="grabsBody"></tbody></table></div>
       </div>
       <div class="card">
         <h2>No match found</h2>
@@ -337,6 +354,19 @@ td a { color: inherit; text-decoration-color: var(--accent); text-underline-offs
     </div>
   </section>
 </main>
+
+<dialog id="srch">
+  <div class="loghead"><h2 id="srchTitle">Search</h2><button class="btn" id="srchClose">Close</button></div>
+  <div class="actions" style="margin-top:0">
+    <input type="text" id="srchQ" style="flex:1; min-width:240px" aria-label="Search for">
+    <button class="btn primary" id="srchGo">Search</button>
+    <span class="msg" id="srchMsg"></span>
+  </div>
+  <div class="scroll" style="max-height:62vh; margin-top:12px"><table><thead><tr>
+    <th>Score</th><th>Release</th><th>Indexer</th><th>Size</th><th>Peers</th><th></th></tr></thead>
+    <tbody id="srchBody"></tbody></table></div>
+  <p class="hint">Grab sends the release to the library's intake download client, in the intake category, and intake files it as this book once it finishes. Greyed-out releases were ruled out (the reason is shown) but can still be grabbed.</p>
+</dialog>
 
 <script>
 // ---------------------------------------------------------------- theme --
@@ -598,16 +628,77 @@ async function loadHistory() {
   $("unmatchedBody").innerHTML = d.unmatched.length ? d.unmatched.map((u) =>
     `<tr><td>${esc(u.title)}<div class="hint" style="margin:0">${esc(u.author)}</div></td><td>${when(u.at)}</td></tr>`).join("")
     : empty(2, "Nothing unmatched");
-  $("missingBody").innerHTML = d.missing && d.missing.length ? d.missing.map((r) =>
+  missingRows = d.missing || [];
+  $("missingBody").innerHTML = missingRows.length ? missingRows.map((r, i) =>
     `<tr><td>${esc(r.series)}<div class="hint" style="margin:0">${esc(r.library)}</div></td><td>${r.owned}</td><td>` +
-    r.missing.map((m) => `<div>#${esc(m.sequence)} <a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title)}</a>` +
-      (m.upcoming ? ` <span class="pill dry" style="font-size:12px">out ${esc(m.release_date)}</span>` : "") + `</div>`).join("") +
+    r.missing.map((m, j) => `<div style="margin-bottom:4px">#${esc(m.sequence)} <a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title)}</a>` +
+      (m.upcoming ? ` <span class="pill dry" style="font-size:12px">out ${esc(m.release_date)}</span>` : "") +
+      (m.grab ? ` <span class="pill ${m.grab.status === "imported" ? "ok" : "run"}" style="font-size:12px" title="${esc(m.grab.release)}">${m.grab.status === "imported" ? "imported" : "sent " + esc(when(m.grab.at))}</span>` : "") +
+      ` <button class="btn" style="padding:2px 10px;font-size:13px" data-srch="${i}:${j}">Search</button></div>`).join("") +
     `</td><td>${when(r.checked)}</td></tr>`).join("")
     : empty(4, "Nothing missing, or no library has a missing: section");
+  const grabs = d.grabs || [];
+  $("grabsCard").classList.toggle("hidden", !grabs.length);
+  $("grabsBody").innerHTML = grabs.map((g) =>
+    `<tr><td>${when(g.at)}</td><td>${esc(g.title)}${g.series ? `<div class="hint" style="margin:0">${esc(g.series)}${g.sequence ? " #" + esc(g.sequence) : ""} · ${esc(g.library)}</div>` : ""}</td>` +
+    `<td class="path">${esc(g.release)}<div class="hint" style="margin:0">${esc(g.indexer)} · ${esc(g.protocol)}</div></td>` +
+    `<td>${g.status === "imported" ? `imported to <span class="path">${esc(g.dest || "")}</span>` : g.via === "prowlarr" ? "sent by Prowlarr" : "downloading"}</td></tr>`).join("");
   $("colsBody").innerHTML = d.collections.length ? d.collections.map((c) =>
     `<tr><td>${esc(c.name)}</td><td>${c.owner}</td></tr>`).join("")
     : empty(2, "No collections yet");
 }
+
+// -------------------------------------------------------------- search
+let missingRows = [], srchBook = null, srchLib = "", srchId = "";
+const mb = (n) => n ? (n >= 2 ** 30 ? (n / 2 ** 30).toFixed(1) + " GB" : Math.round(n / 2 ** 20) + " MB") : "–";
+function srchMsg(text, ok) { const m = $("srchMsg"); m.textContent = text; m.className = "msg " + (ok ? "ok" : "bad"); }
+$("missingBody").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-srch]");
+  if (!b) return;
+  const [i, j] = b.dataset.srch.split(":").map(Number);
+  const r = missingRows[i], m = r.missing[j];
+  srchLib = r.library;
+  srchBook = { asin: m.asin, title: m.title, authors: m.authors || [], series: r.series, sequence: m.sequence };
+  $("srchTitle").textContent = `${m.title} (${r.series} #${m.sequence})`;
+  $("srchQ").value = ""; $("srchBody").innerHTML = "";
+  $("srch").showModal();
+  runSearch();
+});
+$("srchClose").addEventListener("click", () => $("srch").close());
+$("srchGo").addEventListener("click", () => runSearch($("srchQ").value));
+$("srchQ").addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch($("srchQ").value); });
+async function runSearch(query) {
+  $("srchGo").disabled = true;
+  srchMsg("Searching your indexers… this can take a minute", true);
+  $("srchBody").innerHTML = "";
+  try {
+    const d = await api("/api/prowlarr/search", { method: "POST", body: JSON.stringify({ library: srchLib, book: srchBook, query: query || "" }) });
+    if (!d.ok) { srchMsg(d.error, false); return; }
+    srchId = d.search_id; $("srchQ").value = d.query;
+    const usable = d.results.filter((r) => !r.rejected).length;
+    srchMsg(`${d.results.length} release(s), ${usable} usable`, true);
+    $("srchBody").innerHTML = d.results.length ? d.results.map((r) =>
+      `<tr class="${r.rejected ? "rej" : ""}"><td class="score">${r.rejected ? "–" : r.score}</td>` +
+      `<td class="path">${r.info_url ? `<a href="${esc(r.info_url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title)}` +
+      `<div class="hint" style="margin:0">${r.rejected ? "ruled out: " + esc(r.rejected) : "matches " + esc(r.reasons.join(", "))}</div></td>` +
+      `<td>${esc(r.indexer)}<div class="hint" style="margin:0">${esc(r.protocol)}</div></td><td>${mb(r.size)}</td>` +
+      `<td>${r.protocol === "torrent" ? `${r.seeders ?? "?"} / ${r.leechers ?? "?"}` : r.grabs != null ? r.grabs + " grabs" : "–"}</td>` +
+      `<td><button class="btn${r.rejected ? "" : " primary"}" data-guid="${esc(r.guid)}">Grab</button></td></tr>`).join("")
+      : `<tr><td colspan="6" class="empty">Nothing found. Try a shorter search, such as the title alone.</td></tr>`;
+  } catch (e) { srchMsg(e.message, false); }
+  finally { $("srchGo").disabled = false; }
+}
+$("srchBody").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-guid]");
+  if (!b) return;
+  b.disabled = true;
+  srchMsg("Sending…", true);
+  try {
+    const d = await api("/api/prowlarr/grab", { method: "POST", body: JSON.stringify({ search_id: srchId, guid: b.dataset.guid }) });
+    if (d.ok) { srchMsg(d.message || "Sent", true); b.textContent = d.dry_run ? "Dry run" : "Sent"; loadHistory(); }
+    else { srchMsg(d.error, false); b.disabled = false; }
+  } catch (err) { srchMsg(err.message, false); b.disabled = false; }
+});
 
 // --------------------------------------------------------- bulk import
 let impRowsKey = "", impBusy = false, impAt = null;
@@ -694,6 +785,18 @@ $("tokBody").addEventListener("click", async (e) => {
 });
 
 // -------------------------------------------------------- notifications
+$("prowlarrTestBtn").addEventListener("click", async () => {
+  const m = $("prowlarrMsg"), b = $("prowlarrTestBtn");
+  b.disabled = true; m.className = "msg"; m.textContent = "Connecting…";
+  try {
+    const d = await api("/api/prowlarr/test", { method: "POST" });
+    if (d.ok) {
+      const on = d.indexers.filter((i) => i.enabled).map((i) => i.name);
+      m.className = "msg ok"; m.textContent = `Connected to Prowlarr ${d.version}. Indexers: ${on.join(", ") || "none enabled"}`;
+    } else { m.className = "msg bad"; m.textContent = d.error; }
+  } catch (e) { m.className = "msg bad"; m.textContent = e.message; }
+  b.disabled = false;
+});
 $("notifyTestBtn").addEventListener("click", async () => {
   const m = $("notifyMsg"), b = $("notifyTestBtn");
   b.disabled = true; m.textContent = "Sending…"; m.className = "msg";

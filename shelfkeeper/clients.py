@@ -14,7 +14,11 @@ Every client gives intake the same thing, a list of downloads in one category:
 
 and can finish a download after the import (`finish`): add tags and move it to another
 category, where the client supports that. What a client can't do is skipped with a note.
+
+Torrent and Usenet clients can also take a new download (`add`, used by Prowlarr grabs): a
+.torrent file or magnet link, or an .nzb file, put straight into the intake category.
 """
+import base64
 import json
 import logging
 import os
@@ -108,6 +112,12 @@ class Client:
     def _finish(self, item, tags, category):
         pass
 
+    def add(self, kind, payload, category, name):
+        """Add a download in category. kind: torrent (bytes) | magnet (uri) | nzb (bytes).
+        Returns its id as items() gives it, or None when the client doesn't say (then the caller
+        works it out from the .torrent). Raises IntakeError."""
+        raise IntakeError(f"{self.label} can't take new downloads")
+
     # ---- HTTP helpers
     def _session(self, c):
         s = requests.Session()
@@ -178,6 +188,20 @@ class QBittorrent(Client):
         except (requests.RequestException, ValueError):
             return ""
 
+    def add(self, kind, payload, category, name):
+        if kind == "nzb":
+            raise IntakeError("qBittorrent can't take an .nzb")
+        data = {"category": category}
+        files = None
+        if kind == "magnet":
+            data["urls"] = payload
+        else:
+            files = {"torrents": (f"{name or 'release'}.torrent", payload, "application/x-bittorrent")}
+        r = self._req("POST", self.base + "/api/v2/torrents/add", "add", data=data, files=files)
+        if r.text.strip() == "Fails.":
+            raise IntakeError("qBittorrent refused the torrent (already added, or not a valid torrent)")
+        return None
+
     def _finish(self, item, tags, category):
         if tags:
             self._req("POST", self.base + "/api/v2/torrents/addTags", "addTags", data={"hashes": item["id"], "tags": ",".join(tags)})
@@ -240,6 +264,20 @@ class Transmission(Client):
     def comment(self, item):
         return (self._cache.get(item["id"]) or {}).get("comment") or ""
 
+    def add(self, kind, payload, category, name):
+        if kind == "nzb":
+            raise IntakeError("Transmission can't take an .nzb")
+        args = {"filename": payload} if kind == "magnet" else {"metainfo": base64.b64encode(payload).decode()}
+        res = self._call("torrent-add", args)
+        t = res.get("torrent-added") or res.get("torrent-duplicate")
+        if not t:
+            raise IntakeError("Transmission didn't add the torrent")
+        if res.get("torrent-duplicate"):
+            log.info("intake: Transmission already has '%s'; its labels are left as they are", t.get("name"))
+        else:
+            self._call("torrent-set", {"ids": [t["hashString"]], "labels": [category]})
+        return t["hashString"].lower()
+
     def _finish(self, item, tags, category):
         t = self._cache.get(item["id"]) or {}
         labels = list(t.get("labels") or [])
@@ -297,6 +335,26 @@ class Deluge(Client):
     def comment(self, item):
         return (self._cache.get(item["id"]) or {}).get("comment") or ""
 
+    def add(self, kind, payload, category, name):
+        if kind == "nzb":
+            raise IntakeError("Deluge can't take an .nzb")
+        if kind == "magnet":
+            h = self._call("core.add_torrent_magnet", [payload, {}])
+        else:
+            h = self._call("core.add_torrent_file", [f"{name or 'release'}.torrent", base64.b64encode(payload).decode(), {}])
+        if not h:
+            raise IntakeError("Deluge didn't add the torrent (already added?)")
+        try:
+            self._call("label.add", [category])
+        except IntakeError:
+            pass
+        try:
+            self._call("label.set_torrent", [h, category])
+        except IntakeError as e:
+            raise IntakeError(f"Deluge added the torrent but couldn't label it '{category}' "
+                              f"(is the Label plugin on?): {e}") from None
+        return h.lower()
+
     def _finish(self, item, tags, category):
         try:
             self._call("label.add", [category])
@@ -349,6 +407,16 @@ class RTorrent(Client):
         c2 = self._cache.get(item["id"]) or ""
         return urllib.parse.unquote(c2[10:]) if c2.startswith("VRS24mrker") else c2
 
+    def add(self, kind, payload, category, name):
+        if kind == "nzb":
+            raise IntakeError("rTorrent can't take an .nzb")
+        label = "d.custom1.set=" + urllib.parse.quote(category, safe=" ")
+        if kind == "magnet":
+            self._do(self.rpc.load.start, "", payload, label)
+        else:
+            self._do(self.rpc.load.raw_start, "", xmlrpc.client.Binary(payload), label)
+        return None
+
     def _finish(self, item, tags, category):
         self._do(self.rpc.d.custom1.set, item["infohash"].upper(), urllib.parse.quote(category, safe=" "))
 
@@ -381,6 +449,22 @@ class SABnzbd(Client):
                              j.get("storage") or "", 0, j.get("category")))
         return out
 
+    def add(self, kind, payload, category, name):
+        if kind != "nzb":
+            raise IntakeError("SABnzbd can only take an .nzb")
+        r = self._req("POST", self.url, "addfile",
+                      params={"mode": "addfile", "output": "json", "apikey": self.key, "cat": category,
+                              "nzbname": name or ""},
+                      files={"name": (f"{name or 'release'}.nzb", payload, "application/x-nzb")})
+        try:
+            d = r.json()
+        except ValueError:
+            raise IntakeError("SABnzbd: unexpected reply (check the url)") from None
+        ids = d.get("nzo_ids") or []
+        if not d.get("status") or not ids:
+            raise IntakeError(f"SABnzbd refused the .nzb: {d.get('error') or d}")
+        return f"sabnzbd:{ids[0]}"
+
 
 # ------------------------------------------------------------------ NZBGet --
 class NZBGet(Client):
@@ -411,6 +495,16 @@ class NZBGet(Client):
                              str(j.get("Status", "")).startswith("SUCCESS"), j.get("FinalDir") or j.get("DestDir") or "",
                              0, j.get("Category")))
         return out
+
+    def add(self, kind, payload, category, name):
+        if kind != "nzb":
+            raise IntakeError("NZBGet can only take an .nzb")
+        # append(NZBFilename, Content, Category, Priority, AddToTop, AddPaused, DupeKey, DupeScore, DupeMode, PPParameters)
+        nid = self._call("append", [f"{name or 'release'}.nzb", base64.b64encode(payload).decode(), category,
+                                    0, False, False, "", 0, "SCORE", []])
+        if not nid or int(nid) <= 0:
+            raise IntakeError("NZBGet refused the .nzb")
+        return f"nzbget:{int(nid)}"
 
     def _finish(self, item, tags, category):
         if not self._call("editqueue", ["HistorySetCategory", category, [int(item["id"].split(":", 1)[1])]]):

@@ -20,6 +20,7 @@ How each feature works and every option. Setting up for the first time? Follow t
 14. [Notifications](#14-notifications)
 15. [Missing books in your series](#15-missing-books-in-your-series)
 16. [API for scripts](#16-api-for-scripts)
+17. [Prowlarr: search and download missing books](#17-prowlarr-search-and-download-missing-books)
 
 ---
 
@@ -444,8 +445,9 @@ shelfkeeper can tell you when something happens. Add targets under `settings:`; 
 | `error` | A run, or the intake check, logged an error. The message holds the first 10 error lines. A config that stops loading is reported too, to the targets of the last config that worked. |
 | `run` | A run finished, with how long it took and its result. Not sent for the 10-minute intake check. |
 | `missing` | A book you don't have appeared in one of your series (see 15). Not sent for what the first check finds. |
+| `grab` | A release was sent to the download client from a Prowlarr search (see 17). |
 
-Without `events:`, a target gets `import`, `review`, `error` and `missing`. Dry runs send nothing.
+Without `events:`, a target gets `import`, `review`, `error`, `missing` and `grab`. Dry runs send nothing.
 
 ```yaml
 settings:
@@ -530,3 +532,46 @@ A token works only on `/api/` and can't create or revoke tokens. A read-only tok
 | `POST /api/intake/resolve` | Settle a download that needs review: `{"hash": ..., "action": "keep" / "retry" / "ignore"}`. |
 | `GET /api/import`, `POST /api/import/scan`, `POST /api/import/run` | Bulk import: the last scan, scan `{"library", "path"}`, import `{"ids", "mode", "dry_run"}`. |
 | `POST /api/notify/test` | Send a test message to every notification target. |
+| `POST /api/prowlarr/test` | Check the Prowlarr connection; lists its indexers. |
+| `POST /api/prowlarr/search` | Search Prowlarr for a book: `{"library", "book": {"title", "authors", "asin", "series", "sequence"}, "query"}` (query optional). Returns scored `results` and a `search_id`. |
+| `POST /api/prowlarr/grab` | Send one result to intake's client: `{"search_id", "guid"}`. Searches are kept for an hour. |
+
+## 17. Prowlarr: search and download missing books
+
+With [Prowlarr](https://prowlarr.com) connected, each book under **Missing from your series** (History tab) has a **Search** button. It asks your Prowlarr indexers for the book, scores what they find, and **Grab** sends the release you pick to the library's intake download client, in the intake category. When the download finishes, intake files it as that book.
+
+```yaml
+settings:
+  prowlarr:
+    url: ${PROWLARR_URL}            # e.g. http://prowlarr:9696
+    api_key: ${PROWLARR_API_KEY}    # Prowlarr: Settings > General > API Key
+    # indexers: [MyAnonamouse, AudioBookBay]   # only these, best first (default: every indexer)
+    # categories: [3030]            # Newznab categories to search (3030 = audiobooks)
+    # timeout: 90                   # seconds to wait for all indexers
+
+libraries:
+  Audiobooks:
+    intake: { ... }                 # needed: grabs go to this client and category
+    search:                         # optional; these are the defaults
+      prefer_formats: [m4b, mp3]
+      prefer_protocol: torrent      # torrent | usenet
+      min_seeders: 1
+      reject_words: [abridged, epub, mobi, azw3, pdf]
+      min_size_mb: 15
+```
+
+Click **Test connection** under **Prowlarr** on the Settings tab to check it.
+
+How a result is scored (0 to 100):
+- It's **ruled out** when its name doesn't contain the book's title, it has a reject word, it's smaller than `min_size_mb`, a torrent has fewer than `min_seeders` seeders, or it's the wrong kind for your client (a torrent for SABnzbd or NZBGet, an .nzb for a torrent client). Ruled-out results are greyed out with the reason, and you can still grab them.
+- Points for: the title (40), the author's last name (20), the series number (10, or 5 for the series name), a preferred format (15 for the first, 8 for the second), the preferred protocol (5), seeders (up to 10), and the indexer's place in `indexers` (up to 5).
+
+The search box shows what was searched (title and author's last name). Edit it and search again when nothing turns up.
+
+What a grab does:
+- **Torrent clients** (qBittorrent, Transmission, Deluge, rTorrent) get the .torrent file or magnet link, and **SABnzbd and NZBGet** get the .nzb, fetched through Prowlarr. The download is put straight into intake's category (Transmission and Deluge: label).
+- shelfkeeper remembers the download (info hash or job id) with the book's ASIN, title and authors (`state.json`, under `grabs`). When intake imports it, the ASIN leads the Audible lookup, so the book lands in the right author and series folder even when the download's name is unclear.
+- With a **watch folder** (`type: folder`), Prowlarr's own grab sends it to the download client set up in Prowlarr instead, so make that client save into the watch folder.
+- With `dry_run: true`, Grab only logs what it would send.
+- Each grab is listed under **Sent to download** on the History tab, and sent as a `grab` notification (section 14).
+

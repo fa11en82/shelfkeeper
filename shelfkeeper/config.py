@@ -11,6 +11,7 @@ from .intake import check_config as _check_intake
 from .notify import check_config as _check_notify
 from .files import check_config as _check_files
 from .series import check_config as _check_missing
+from .prowlarr import check_config as _check_prowlarr, check_search as _check_search
 
 ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 
@@ -24,6 +25,7 @@ DEFAULT_SETTINGS = {
     "request_timeout": 60,
     "notifications": [],            # see notify.py and the guide
     "step_schedules": {},           # step: [HH:MM, ...] -> that step runs on its own times, not in the main run
+    "prowlarr": None,               # url, api_key: search indexers and send books to intake's client
 }
 SCHEDULABLE_STEPS = ("metadata", "folders", "files", "collections", "covers", "missing")
 
@@ -42,7 +44,8 @@ CLEANUP_KEYS = {"enabled", "filter", "genre_map", "drop_genres", "split_genres",
                 "strip_title_patterns"}
 FOLDER_KEYS = {"enabled", "filter", "template", "template_no_sequence", "template_no_series",
                "path_map", "max_moves_per_run", "scan_wait_seconds"}
-LIBRARY_KEYS = {"collections", "dynamic_collections", "overlays", "assets", "metadata", "folders", "files", "intake", "missing"}
+LIBRARY_KEYS = {"collections", "dynamic_collections", "overlays", "assets", "metadata", "folders", "files", "intake", "missing",
+                "search"}
 
 
 def _check_metadata(m, where):
@@ -90,6 +93,7 @@ class LibraryConfig:
     files: dict = field(default_factory=dict)
     missing: object = None
     intake: dict = field(default_factory=dict)
+    search: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -156,6 +160,7 @@ def load(path):
         if not re.fullmatch(r"\d{1,2}:\d{2}", str(t)):
             raise ConfigError(f"settings.schedule: '{t}' is not HH:MM")
     _check_notify(settings.get("notifications"), "settings.notifications", ConfigError)
+    _check_prowlarr(settings.get("prowlarr"), "settings.prowlarr", ConfigError)
     own = settings.get("step_schedules") or {}
     if not isinstance(own, dict):
         raise ConfigError("settings.step_schedules: expected 'step: [HH:MM, ...]' pairs")
@@ -186,6 +191,8 @@ def load(path):
             _check_missing(lc["missing"], f"libraries.{lib_name}.missing")
         if lc.get("intake"):
             _check_intake(lc["intake"], f"libraries.{lib_name}.intake", ConfigError)
+        if lc.get("search") is not None:
+            _check_search(lc["search"], f"libraries.{lib_name}.search", ConfigError)
         cols = lc.get("collections") or {}
         for cname, c in cols.items():
             c = c or {}
@@ -221,6 +228,7 @@ def load(path):
             files=lc.get("files") or {},
             missing=lc.get("missing") or None,
             intake=lc.get("intake") or {},
+            search=lc.get("search") or {},
         )
     if not libraries:
         raise ConfigError("no libraries configured")

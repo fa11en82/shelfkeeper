@@ -517,11 +517,15 @@ def audible_match(aud, titles, authors=(), asins=()):
     return None
 
 
-def identify(path, name, style, ic, mam=None, aud=None):
-    """Reconcile the author from MAM, Audible and the files.
+def identify(path, name, style, ic, mam=None, aud=None, grab=None):
+    """Reconcile the author from MAM, Audible and the files. grab: the book a Prowlarr grab was for
+    (its ASIN and title lead the Audible lookup; its authors are the last resort).
     -> (author folder or None, source, authors, series, details)"""
     found = {}                                          # source -> authors, in order of trust
     series, titles, asins = None, [], []
+    if grab:
+        asins.append(grab.get("asin"))
+        titles.append(grab.get("title"))
     if mam:
         found["MAM"] = mam["authors"]
         series = mam["series"]
@@ -536,6 +540,9 @@ def identify(path, name, style, ic, mam=None, aud=None):
     if tag_authors:
         found.setdefault("files", tag_authors)
     series = series or s_
+    if grab and grab.get("authors"):
+        found.setdefault("grab", list(grab["authors"]))
+        series = series or grab.get("series") or None
     titles += [album] + title_candidates(name)
     known = next((v for v in found.values() if v), [])
     a = audible_match(aud, titles, known, asins)
@@ -543,6 +550,8 @@ def identify(path, name, style, ic, mam=None, aud=None):
         found = {"Audible": a["authors"], **found}
         series = a["series"] or series
     details = {k: v for k, v in found.items() if v}
+    if grab:
+        details["Grabbed as"] = grab.get("title") + (f" ({grab['asin']})" if grab.get("asin") else "")
     if a:
         details["Audible ASIN"] = a["asin"]
     # an author folder that already exists wins, whichever trusted source names it
@@ -558,9 +567,9 @@ def identify(path, name, style, ic, mam=None, aud=None):
     return None, "unknown", [], series, details
 
 
-def plan_book(local, label, style, ic, mam=None, aud=None):
+def plan_book(local, label, style, ic, mam=None, aud=None, grab=None):
     """Where a download or folder would go in the library (style.root), and why."""
-    folder, source, authors, series, details = identify(local, label, style, ic, mam, aud)
+    folder, source, authors, series, details = identify(local, label, style, ic, mam, aud, grab)
     unknown = folder is None
     if unknown:
         folder = style.clean(ic["unknown_author_folder"])
@@ -705,6 +714,7 @@ def run_intake(api, library, lib_folders, ic, state, dry, notifier=None):
         raise IntakeError(f"library folder '{root}' isn't visible in the container "
                           f"(mount it, or set intake.library_path)")
     done = state.data.setdefault("intake", {})
+    grabs = state.data.get("grabs") or {}              # download id -> the book a Prowlarr grab was for
     dc = clients.make(client_config(ic))
     downloads = dc.items(ic["category"])
     for t in downloads:                        # imported earlier, but updating the client failed then
@@ -754,7 +764,8 @@ def run_intake(api, library, lib_folders, ic, state, dry, notifier=None):
                     log.warning("[%s] intake: MAM has no torrent %s for '%s'", name, tid, label)
             except IntakeError as e:
                 log.warning("[%s] intake: %s", name, e)
-        p = plan_book(local, label, style, ic, mam, aud)
+        grab = grabs.get(h)
+        p = plan_book(local, label, style, ic, mam, aud, grab)
         details, unknown, source, new_author = p["details"], p["unknown"], p["source"], p["new_author"]
         if details:
             log.info("[%s] intake: '%s' authors: %s", name, label,
@@ -785,6 +796,8 @@ def run_intake(api, library, lib_folders, ic, state, dry, notifier=None):
         status = "unorganized" if unknown else "imported"
         done[h] = {"name": label, "status": status, "library": name, "dest": rel, "author_source": source, "sources": details,
                            "new_author": new_author, "at": time.time()}
+        if grab:
+            grab.update(status="imported", dest=rel, imported_at=time.time())
         _after_import(dc, t, ic, done[h], name)
         state.save()
         log.info("[%s] intake: %s  ->  %s  (%s)", name, label, rel, how)

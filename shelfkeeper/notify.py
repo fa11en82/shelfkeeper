@@ -6,6 +6,7 @@ Each target in settings.notifications picks the events it wants:
   error   a run logged errors (or a download failed to import)
   run     a run finished (a short summary; off unless asked for)
   missing a book you don't have yet appeared in one of your series (libraries.<name>.missing)
+  grab    a release was sent to the download client from a Prowlarr search
 """
 import logging
 import re
@@ -14,10 +15,10 @@ import requests
 
 log = logging.getLogger("shelfkeeper.notify")
 
-EVENTS = ("import", "review", "error", "run", "missing")
-DEFAULT_EVENTS = ("import", "review", "error", "missing")
+EVENTS = ("import", "review", "error", "run", "missing", "grab")
+DEFAULT_EVENTS = ("import", "review", "error", "missing", "grab")
 TITLES = {"import": "Imported", "review": "Needs review", "error": "Errors", "run": "Run finished",
-          "missing": "New in your series"}
+          "missing": "New in your series", "grab": "Sent to download"}
 
 TYPES = {
     "discord": ({"webhook"}, {"username"}),
