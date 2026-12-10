@@ -18,6 +18,7 @@ from .items import ConfigError
 from .notify import EVENTS, Notifier
 from .runner import LOG_BUFFER, STEPS
 from .state import State
+from .tokens import Tokens
 
 log = logging.getLogger("shelfkeeper.web")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -30,8 +31,24 @@ def create_app(runner, config_path):
     user = os.environ.get("WEBUI_USER", "admin")
     password = os.environ.get("WEBUI_PASSWORD", "")
 
+    tokens = Tokens(state_dir)
+
     @app.before_request
     def guard():
+        request.environ["shelfkeeper.token"] = None
+        auth = request.headers.get("Authorization", "")
+        if auth.lower().startswith("bearer "):
+            # scripts: an API token instead of the password. Browsers never send this on their own,
+            # so the X-Shelfkeeper header isn't needed.
+            if not request.path.startswith("/api/") or request.path.startswith("/api/tokens"):
+                return jsonify(error="API tokens can't be used here"), 403
+            t = tokens.check(auth[7:].strip())
+            if t is None:
+                return jsonify(error="invalid API token"), 401
+            if t.get("read_only") and request.method != "GET":
+                return jsonify(error="this API token is read-only"), 403
+            request.environ["shelfkeeper.token"] = t["name"]
+            return None
         if password:
             a = request.authorization
             ok = a is not None and hmac.compare_digest(a.username or "", user) \
@@ -92,9 +109,30 @@ def create_app(runner, config_path):
             label = "manual: " + (", ".join(only) if only and len(only) < len(STEPS) else "all steps")
         if kw["dry_run"]:
             label += " (dry run)"
+        if request.environ.get("shelfkeeper.token"):
+            label = f"api ({request.environ['shelfkeeper.token']}): " + label.removeprefix("manual: ")
         if not runner.start(label, **kw):
             return jsonify(error="a run is already in progress"), 409
         return jsonify(started=label)
+
+    # ------------------------------------------------------------ tokens --
+    @app.get("/api/tokens")
+    def token_list():
+        return jsonify(tokens=tokens.list(), password_set=bool(password))
+
+    @app.post("/api/tokens")
+    def token_create():
+        body = request.get_json(silent=True) or {}
+        token, rec = tokens.create(str(body.get("name") or ""), bool(body.get("read_only")))
+        log.info("API token '%s' created%s", rec["name"], " (read-only)" if rec["read_only"] else "")
+        return jsonify(ok=True, token=token, record=rec)
+
+    @app.delete("/api/tokens/<token_id>")
+    def token_revoke(token_id):
+        if not tokens.revoke(token_id):
+            return jsonify(ok=False, error="no such token"), 404
+        log.info("API token %s revoked", token_id)
+        return jsonify(ok=True)
 
     # -------------------------------------------------------------- jobs --
     @app.get("/api/jobs")
