@@ -92,6 +92,10 @@ select, textarea, input[type=text] { font: inherit; color: var(--ink); backgroun
   overflow-wrap: anywhere; margin: 0; }
 #log .WARNING { color: #fbbf24; } #log .ERROR, #log .CRITICAL { color: #f87171; }
 #log .dry { color: #93c5fd; }
+#logResults { background: var(--log-bg); color: var(--log-ink); font: 12.5px/1.55 var(--mono);
+  border-radius: 8px; padding: 12px; height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+#logResults .WARNING { color: #fbbf24; } #logResults .ERROR, #logResults .CRITICAL { color: #f87171; }
+#log span.off { display: none; }
 .loghead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
 .loghead h2 { margin: 0; }
 #cfg { width: 100%; min-height: 560px; font: 13px/1.5 var(--mono); tab-size: 2; resize: vertical; }
@@ -181,11 +185,28 @@ td a { color: inherit; text-decoration-color: var(--accent); text-underline-offs
     </div>
 
     <div class="card" style="margin-top:16px">
-      <div class="loghead">
+      <h2>Jobs</h2>
+      <div class="scroll"><table><thead><tr><th>Job</th><th>When</th><th>Next</th><th>Last</th><th></th></tr></thead>
+        <tbody id="jobsBody"></tbody></table></div>
+      <p class="hint">Times come from <code>settings.schedule</code>, <code>settings.step_schedules</code> (a step on its own times) and <code>intake.interval_minutes</code> on the Config tab. A paused job doesn't run on its schedule, even after a restart; <b>Run now</b> still works.</p>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <div class="loghead" style="flex-wrap:wrap">
         <h2>Log</h2>
-        <label class="switch"><input type="checkbox" id="follow" checked> Follow</label>
+        <div class="actions" style="margin:0">
+          <input type="text" id="logQ" placeholder="Filter, e.g. a book or author" style="min-width:220px">
+          <select id="logLevel" aria-label="Level">
+            <option value="">All lines</option><option value="WARNING">Warnings and errors</option><option value="ERROR">Errors only</option>
+          </select>
+          <button class="btn" id="logSearchBtn" title="Search the log files too, not only this session">Search all logs</button>
+          <button class="btn hidden" id="logLiveBtn">Back to live log</button>
+          <label class="switch"><input type="checkbox" id="follow" checked> Follow</label>
+        </div>
       </div>
+      <p class="hint hidden" id="logNote" style="margin:0 0 8px"></p>
       <pre id="log"></pre>
+      <pre id="logResults" class="hidden" style="margin:0"></pre>
     </div>
   </section>
 
@@ -407,6 +428,59 @@ $("resetBtn").addEventListener("click", () => start({ action: "reset_covers" },
 
 // ----------------------------------------------------------------- log
 let lastSeq = 0;
+// log filter: hides live lines that don't match; "Search all logs" also searches the log files
+const LEVELS = { WARNING: ["WARNING", "ERROR", "CRITICAL"], ERROR: ["ERROR", "CRITICAL"] };
+function logMatch(level, text) {
+  const q = $("logQ").value.trim().toLowerCase(), lv = LEVELS[$("logLevel").value];
+  return (!lv || lv.includes(level)) && (!q || text.toLowerCase().includes(q));
+}
+function applyLogFilter() {
+  for (const sp of $("log").childNodes) sp.classList.toggle("off", !logMatch(sp.classList[0], sp.textContent));
+  const q = $("logQ").value.trim(), lv = $("logLevel").value;
+  $("logNote").classList.toggle("hidden", !(q || lv) || !$("logResults").classList.contains("hidden"));
+  $("logNote").textContent = "Showing only matching lines from this session.";
+  if ($("follow").checked) $("log").scrollTop = $("log").scrollHeight;
+}
+$("logQ").addEventListener("input", applyLogFilter);
+$("logLevel").addEventListener("change", applyLogFilter);
+$("logQ").addEventListener("keydown", (e) => { if (e.key === "Enter") $("logSearchBtn").click(); });
+$("logSearchBtn").addEventListener("click", async () => {
+  const d = await api(`/api/logs/search?q=${encodeURIComponent($("logQ").value.trim())}&level=${$("logLevel").value}&limit=1000`);
+  const box = $("logResults");
+  box.innerHTML = d.lines.length ? d.lines.map((l) => `<span class="${esc(l.level)}">${esc(l.text)}</span>`).join("\n")
+    : "No matching lines in the log files.";
+  box.classList.remove("hidden"); $("log").classList.add("hidden"); $("logLiveBtn").classList.remove("hidden");
+  $("logNote").classList.remove("hidden");
+  $("logNote").textContent = `Log files: ${d.lines.length} matching line(s)` + (d.more ? " (the newest 1000)" : "") + ". The live log is paused here.";
+  box.scrollTop = box.scrollHeight;
+});
+$("logLiveBtn").addEventListener("click", () => {
+  $("logResults").classList.add("hidden"); $("log").classList.remove("hidden"); $("logLiveBtn").classList.add("hidden");
+  applyLogFilter();
+});
+
+// ---------------------------------------------------------------- jobs
+async function loadJobs() {
+  let d;
+  try { d = await api("/api/jobs"); } catch (e) { return; }
+  const sched = (j) => j.every ? `every ${j.every} min` : `daily at ${j.times.join(", ")}`;
+  $("jobsBody").innerHTML = d.jobs.map((j) =>
+    `<tr><td><b style="font-weight:600">${esc(j.label)}</b><div class="hint" style="margin:0">${esc(j.steps.join(", "))}</div></td>` +
+    `<td>${esc(sched(j))}</td>` +
+    `<td>${j.running ? `<span class="pill run">running</span>` : j.paused ? `<span class="pill dry">paused</span>` : when(j.next)}</td>` +
+    `<td>${j.last ? `${when(j.last.finished)}<div class="hint" style="margin:0;color:${j.last.result === "ok" ? "var(--good)" : "var(--bad)"}">${esc(j.last.result)}</div>` : "–"}</td>` +
+    `<td style="white-space:nowrap;text-align:right"><button class="btn" data-job="${esc(j.id)}" data-act="run"${d.busy ? " disabled" : ""}>Run now</button> ` +
+    `<button class="btn" data-job="${esc(j.id)}" data-act="${j.paused ? "resume" : "pause"}">${j.paused ? "Resume" : "Pause"}</button></td></tr>`).join("");
+}
+$("jobsBody").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-job]");
+  if (!b) return;
+  b.disabled = true;
+  const d = await api(`/api/jobs/${encodeURIComponent(b.dataset.job)}/${b.dataset.act}`, { method: "POST" });
+  if (!d.ok) alert(d.error);
+  loadJobs(); refreshStatus();
+});
+
 async function pollLog() {
   try {
     const d = await api("/api/logs?after=" + lastSeq);
@@ -417,6 +491,7 @@ async function pollLog() {
         const span = document.createElement("span");
         span.className = l.level + (l.text.includes("[dry-run]") ? " dry" : "");
         span.textContent = l.text + "\n";
+        if (!logMatch(l.level, l.text)) span.classList.add("off");
         frag.appendChild(span);
       }
       box.appendChild(frag);
@@ -581,7 +656,8 @@ $("notifyTestBtn").addEventListener("click", async () => {
   b.disabled = false;
 });
 
-refreshStatus(); pollLog();
+refreshStatus(); pollLog(); loadJobs();
+setInterval(() => { if (!$("tab-dash").classList.contains("hidden")) loadJobs(); }, 5000);
 setInterval(refreshStatus, 3000);
 setInterval(pollLog, 1500);
 setInterval(() => { if (!$("tab-import").classList.contains("hidden") || impBusy) loadImport(); }, 2000);

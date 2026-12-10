@@ -12,7 +12,7 @@ Kometa-style automation for **Audiobookshelf**, run as a Docker container on a s
 - **Bulk import**: scan a folder of audiobooks, see where each would go, and import the ones you tick (Import tab).
 - **Missing books**: lists the books of your series that you don't have yet, coming ones included, from Audible's catalog, and can tell you when a new one appears.
 - **Folder correction**: renames book folders into one layout (default `Author/Series/01 - Title`). Every move is logged and can be undone.
-- **Web UI** on port 8585: status, run buttons (all or chosen steps, dry run or live), bulk import, a live log, a config editor that checks the config before saving, downloads waiting for your review, and a history of imports, folder moves, unmatched books and managed collections.
+- **Web UI** on port 8585: status, run buttons (all or chosen steps, dry run or live), scheduled jobs you can run now or pause, bulk import, a live log you can filter and search, a config editor that checks the config before saving, downloads waiting for your review, and a history of imports, folder moves, unmatched books and managed collections.
 - **Notifications** to Discord, ntfy, Pushover, Apprise (Slack, Telegram, email and more) or your own webhook, for imports, downloads that need review, errors and finished runs.
 - **Safe by default**: starts in dry-run mode. Every cover is backed up before it's changed, `--reset-covers` puts them all back, and `--undo-moves` reverses the last folder moves.
 

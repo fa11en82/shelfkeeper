@@ -7,6 +7,8 @@ abs:
 
 settings:
   schedule: ["03:00"]               # daily run times, container TZ
+  # step_schedules:                 # optional: a step on its own times instead of in the main run
+  #   missing: "05:30"
   run_on_start: true
   dry_run: true                     # <-- start here; set false once the log looks right
   delete_removed_collections: true  # delete collections shelfkeeper made that you remove from this file
