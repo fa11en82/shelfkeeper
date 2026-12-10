@@ -106,6 +106,7 @@ th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; t
   letter-spacing: .05em; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
 td.path { font: 12.5px/1.45 var(--mono); }
+td a { color: inherit; text-decoration-color: var(--accent); text-underline-offset: 2px; }
 .empty { color: var(--muted); padding: 12px 8px; }
 .scroll { max-height: 460px; overflow: auto; }
 .hidden { display: none !important; }
@@ -166,7 +167,7 @@ td.path { font: 12.5px/1.45 var(--mono); }
         <div class="actions">
           <button class="btn primary" id="runBtn">Run</button>
         </div>
-        <p class="hint">A dry run only writes to the log. Steps run in order: intake, metadata, folders, files, collections, covers. Intake also checks for finished downloads on its own every few minutes.</p>
+        <p class="hint">A dry run only writes to the log. Steps run in order: intake, metadata, folders, files, collections, covers, missing. Intake also checks for finished downloads on its own every few minutes.</p>
       </div>
 
       <div class="card">
@@ -278,6 +279,12 @@ td.path { font: 12.5px/1.45 var(--mono); }
         <h2>Folder moves</h2>
         <div class="scroll"><table><thead><tr><th>When</th><th>From</th><th>To</th></tr></thead>
           <tbody id="movesBody"></tbody></table></div>
+      </div>
+      <div class="card" style="grid-column: 1 / -1">
+        <h2>Missing from your series</h2>
+        <div class="scroll"><table><thead><tr><th>Series</th><th>You have</th><th>Missing</th><th>Checked</th></tr></thead>
+          <tbody id="missingBody"></tbody></table></div>
+        <p class="hint">From Audible's catalog, for libraries with a <code>missing:</code> section (see the guide). Each series is checked again every few days.</p>
       </div>
       <div class="card">
         <h2>No match found</h2>
@@ -498,6 +505,12 @@ async function loadHistory() {
   $("unmatchedBody").innerHTML = d.unmatched.length ? d.unmatched.map((u) =>
     `<tr><td>${esc(u.title)}<div class="hint" style="margin:0">${esc(u.author)}</div></td><td>${when(u.at)}</td></tr>`).join("")
     : empty(2, "Nothing unmatched");
+  $("missingBody").innerHTML = d.missing && d.missing.length ? d.missing.map((r) =>
+    `<tr><td>${esc(r.series)}<div class="hint" style="margin:0">${esc(r.library)}</div></td><td>${r.owned}</td><td>` +
+    r.missing.map((m) => `<div>#${esc(m.sequence)} <a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title)}</a>` +
+      (m.upcoming ? ` <span class="pill dry" style="font-size:12px">out ${esc(m.release_date)}</span>` : "") + `</div>`).join("") +
+    `</td><td>${when(r.checked)}</td></tr>`).join("")
+    : empty(4, "Nothing missing, or no library has a missing: section");
   $("colsBody").innerHTML = d.collections.length ? d.collections.map((c) =>
     `<tr><td>${esc(c.name)}</td><td>${c.owner}</td></tr>`).join("")
     : empty(2, "No collections yet");

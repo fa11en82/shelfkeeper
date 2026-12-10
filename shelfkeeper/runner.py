@@ -17,11 +17,12 @@ from .intake import IntakeError, run_intake
 from .items import Book, ConfigError
 from .metadata import run_matching, run_cleanup
 from .notify import ErrorCollector, Notifier
+from .series import run_missing
 from .state import State
 
 log = logging.getLogger("shelfkeeper")
 
-STEPS = ("intake", "metadata", "folders", "files", "collections", "covers")
+STEPS = ("intake", "metadata", "folders", "files", "collections", "covers", "missing")
 
 
 # ------------------------------------------------------------ log buffer --
@@ -170,6 +171,10 @@ def run_once(args, info=None):
                     assets = AssetIndex(lib_assets if os.path.isdir(lib_assets) else assets_root)
                 if lib_cfg.overlays or (assets and assets.map) or state.covers:
                     process_covers(api, library, books, lib_cfg, state, settings, cfg.config_dir, assets)
+
+            # 6. missing: books of your series you don't have yet (Audible catalog)
+            if want("missing") and lib_cfg.missing:
+                run_missing(api, library, books, lib_cfg.missing, state, dry, notifier)
         except ABSError as e:
             log.error("[%s] %s", name, e)
         finally:

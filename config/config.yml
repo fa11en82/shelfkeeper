@@ -124,6 +124,15 @@ libraries:
     #     embed_existing: false           # true = do every book on the first run too
     #     max_per_run: 50
 
+    # -------------------------------------------------------------- missing
+    # Lists the books of your series you don't have yet (History tab), from
+    # Audible's catalog. Needs ASINs on your books (metadata matching adds them).
+    # missing:
+    #   audible_region: us
+    #   refresh_days: 7
+    #   include_unreleased: true
+    #   # ignore_series: [Some Series]
+
     # ---------------------------------------------------------- collections
     collections:
       Recently Added:
