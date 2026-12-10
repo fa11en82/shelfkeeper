@@ -12,7 +12,7 @@ How each feature works and every option. Setting up for the first time? Follow t
 6. [Metadata](#6-metadata)
 7. [Intake: importing downloads](#7-intake-importing-downloads)
 8. [Folder correction](#8-folder-correction)
-9. [Audio files: embed metadata](#9-audio-files-embed-metadata)
+9. [Audio files: merge and embed metadata](#9-audio-files-merge-and-embed-metadata)
 10. [Collections](#10-collections)
 11. [Covers and overlays](#11-covers-and-overlays)
 12. [Undo and recovery](#12-undo-and-recovery)
@@ -298,9 +298,39 @@ How it works:
 - **Templates** use the overlay variables plus `{series_sequence_padded}` (`1` → `01`).
 - **Permissions.** The container's `user:` must be allowed to rename folders in the library.
 
-## 9. Audio files: embed metadata
+## 9. Audio files: merge and embed metadata
 
-Writes the library's metadata (title, authors, narrators, series, genres, description, cover and so on) into the tags of the audio files themselves, so other players and a rebuilt library see the same details. shelfkeeper asks Audiobookshelf to do it with its own **Embed metadata** tool (an item's **Manage** menu), so ABS's bundled ffmpeg does the writing.
+The `files` step does two things, both with Audiobookshelf's own tools (an item's **Manage** menu), so ABS's bundled ffmpeg does the work. Both need an admin API key. Merging runs first.
+
+### 9.1 Merge into one m4b
+
+Turns a book made of many audio files (MP3 parts, CD rips) into a single `.m4b` with chapters, cover and metadata: ABS's **Merge into M4B**.
+
+```yaml
+    files:
+      merge_m4b:
+        min_files: 2          # books with at least this many audio files
+        codec: aac            # passed to ABS; aac 128k stereo is ABS's default
+        bitrate: 128k
+        channels: 2
+        max_per_run: 1        # each merge re-encodes the whole book and can take a long time
+        timeout_minutes: 180
+        retry_failed_days: 7
+        # filter: { genre: Fantasy }
+```
+
+`merge_m4b: true` uses those defaults.
+
+How it works:
+- **One at a time.** shelfkeeper starts the merge and waits for it to finish, then asks ABS to rescan the book. The run (and the 10-minute intake check) waits meanwhile, so keep `max_per_run` low; the rest follow on later runs.
+- **Checked.** After the merge, ABS must see exactly one audio file, and its length must match the originals (within 0.5%, at least 5 seconds). Otherwise the book is logged as an error (and sent as an `error` notification) and not tried again for `retry_failed_days`.
+- **Originals kept by ABS.** ABS moves the original files into its `metadata/cache/items/<item id>` folder. They stay there until you purge ABS's cache (**Settings → Purge cache**), so check a few merged books before you do.
+- **Disk and CPU.** Encoding is CPU-heavy, and the cache holds a second copy of every merged book.
+- **Dry run** lists the books it would merge.
+
+### 9.2 Embed metadata
+
+Writes the library's metadata (title, authors, narrators, series, genres, description, cover and so on) into the tags of the audio files themselves, so other players and a rebuilt library see the same details: ABS's **Embed metadata**.
 
 ```yaml
     files:
@@ -317,7 +347,6 @@ Writes the library's metadata (title, authors, narrators, series, genres, descri
 How it works:
 - **Only changed books.** shelfkeeper remembers a fingerprint of each book's metadata. The first run only notes how every book is now. After that, a book is embedded again whenever its metadata changes, for example after a match or a cleanup rule in the same run. To do the whole library once, set `embed_existing: true` before the first run.
 - **In the background.** ABS queues the books and writes the files after the run; watch its **Tasks** panel. A book ABS is already busy with is tried again next run.
-- **Needs an admin key.** ABS only lets admins use its tools, so `ABS_TOKEN` must belong to an admin user.
 - **Backups take space.** With `backup: true`, ABS keeps the original files in its cache until you purge it (**Settings → Purge cache**). Turn it off once you trust it.
 - **Dry run** lists the books it would embed.
 
@@ -369,7 +398,9 @@ Back up the whole `config/` folder. It holds your rules, the state and the cover
 | `can't hardlink into ..., copying instead` | The download and library are on different file systems; `mode: hardlink` copies there. |
 | `WEBUI_PASSWORD is not set` | Anyone on your network can use the web UI. Set it in `.env`. |
 | A web UI action says `a run is in progress` | Wait for the run to finish and try again. |
-| `embed metadata into '...' failed: ... HTTP 403` | `ABS_TOKEN` isn't an admin's API key. ABS only lets admins embed metadata. |
+| `embed metadata into '...' failed: ... HTTP 403` | `ABS_TOKEN` isn't an admin's API key. ABS only lets admins use its file tools. |
+| `merge m4b: '...': the merged file is ... min long` | The merge lost audio. Play the book, and if it's wrong, put the originals back from ABS's `metadata/cache/items/<id>` folder. |
+| `merge m4b: '...': still running after ... minutes` | Raise `timeout_minutes`. ABS keeps going; the next run checks the book again. |
 | `notification to <target> failed: HTTP 401/403` | Wrong token or key for that target. `ConnectionError`: the URL isn't reachable from the container. |
 
 ## 14. Notifications

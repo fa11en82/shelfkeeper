@@ -154,6 +154,19 @@ class ABS:
         else:
             self._req("POST", "/api/tools/batch/embed-metadata", params=params, json={"libraryItemIds": item_ids})
 
+    def encode_m4b(self, item_id, label, codec="aac", bitrate="128k", channels=2):
+        """Start ABS's "Merge into M4B" for one book. ABS backs up the originals in its cache."""
+        if self._write(f"merge '{label}' into one m4b"):
+            return
+        self._req("POST", f"/api/tools/item/{item_id}/encode-m4b",
+                  params={"codec": codec, "bitrate": bitrate, "channels": str(channels)})
+
+    def tasks(self):
+        return self._req("GET", "/api/tasks").json().get("tasks", [])
+
+    def scan_item(self, item_id):
+        self._req("POST", f"/api/items/{item_id}/scan")
+
     def scan_library(self, library_id, name):
         if self._write(f"scan library '{name}'"):
             return

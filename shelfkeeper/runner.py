@@ -11,7 +11,7 @@ from .api import ABS, ABSError
 from .artwork import AssetIndex, process_covers, reset_covers
 from .collections import sync_collections
 from .config import load
-from .files import run_embed
+from .files import run_embed, run_merge
 from .folders import PathMap, run_folders, undo_moves
 from .intake import IntakeError, run_intake
 from .items import Book, ConfigError
@@ -152,8 +152,10 @@ def run_once(args, info=None):
                     time.sleep(wait)
                     books = load_books()
 
-            # 3. files: write the metadata into the audio files' tags
+            # 3. files: merge multi-file books into one m4b, then write the metadata into the files' tags
             if want("files") and lib_cfg.files:
+                if run_merge(api, library, books, lib_cfg.files.get("merge_m4b"), state, dry) and not dry:
+                    books = load_books()
                 run_embed(api, library, books, lib_cfg.files.get("embed_metadata"), state, dry)
 
             # 4. collections
