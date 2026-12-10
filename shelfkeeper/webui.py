@@ -3,6 +3,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import shutil
 import time
 
@@ -94,6 +95,56 @@ def create_app(runner, config_path):
         if not runner.start(label, **kw):
             return jsonify(error="a run is already in progress"), 409
         return jsonify(started=label)
+
+    # -------------------------------------------------------------- jobs --
+    @app.get("/api/jobs")
+    def jobs():
+        return jsonify(jobs=runner.jobs(), busy=runner.busy)
+
+    @app.post("/api/jobs/<job_id>/<any('run', 'pause', 'resume'):action>")
+    def job_action(job_id, action):
+        if job_id not in {j["id"] for j in runner.jobs()}:
+            return jsonify(ok=False, error="unknown job"), 404
+        if action == "run":
+            if not runner.run_job(job_id):
+                return jsonify(ok=False, error="a run is already in progress"), 409
+        else:
+            runner.set_paused(job_id, action == "pause")
+        return jsonify(ok=True)
+
+    @app.get("/api/logs/search")
+    def log_search():
+        q = (request.args.get("q") or "").strip().lower()
+        level = request.args.get("level") or ""
+        levels = {"WARNING": ("WARNING", "ERROR", "CRITICAL"), "ERROR": ("ERROR", "CRITICAL")}.get(level)
+        try:
+            limit = max(1, min(int(request.args.get("limit", 500)), 2000))
+        except ValueError:
+            limit = 500
+        line_re = re.compile(r"^\S+ \S+ (\w+)\s")
+        log_dir = os.path.join(config_dir, "logs")
+        files = sorted((f for f in os.listdir(log_dir) if f.startswith("shelfkeeper.log")),
+                       key=lambda f: int(f.rsplit(".", 1)[1]) if f[-1].isdigit() else 0) if os.path.isdir(log_dir) else []
+        found = []                         # newest file first; lines kept oldest -> newest within the result
+        for name in files:
+            try:
+                with open(os.path.join(log_dir, name), encoding="utf-8", errors="replace") as f:
+                    lines = f.read().splitlines()
+            except OSError:
+                continue
+            hits = []
+            for line in lines:
+                m = line_re.match(line)
+                lv = m.group(1) if m else ""
+                if levels and lv not in levels:
+                    continue
+                if q and q not in line.lower():
+                    continue
+                hits.append({"level": lv, "text": line})
+            found = hits + found
+            if len(found) >= limit:
+                break
+        return jsonify(lines=found[-limit:], total=len(found), more=len(found) > limit)
 
     @app.get("/api/logs")
     def logs():

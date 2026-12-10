@@ -87,7 +87,8 @@ Repeat until the log shows what you want.
 - **Needs review**: appears only when intake has a download for you to decide on (see 7.6).
 - **Run now**: choose steps, a library, and dry run or live, then **Run**. Only one run happens at a time. Starting one while another is running is refused.
 - **Undo**: **Undo last folder moves** and **Restore original covers**. Both follow the Dry run switch.
-- **Log**: streams live. Untick **Follow** to scroll back.
+- **Jobs**: every scheduled job: the main run, steps on their own schedule (`step_schedules` below) and the download check. Each shows when it runs, its next and last run, **Run now** and **Pause**. A paused job skips its schedule until you resume it, also after a restart (kept in `config/state/jobs.json`).
+- **Log**: streams live. Untick **Follow** to scroll back. Type in the filter box, or pick **Warnings and errors** or **Errors only**, to show only matching lines; **Search all logs** (or Enter) searches the log files too, back to before the last restart, and **Back to live log** returns.
 
 **Config**: edit `config.yml` in the browser. Ctrl+S saves. A saved config applies on the next run, and schedule changes apply straight away.
 
@@ -110,6 +111,16 @@ The UI asks for the password whenever `WEBUI_PASSWORD` is set. Don't expose port
 
 1. In the config, set `dry_run: false` and save.
 2. Scheduled runs (`settings.schedule`, default `03:00`) now make real changes. With `run_on_start: true`, a run also happens when the container starts.
+
+   To run a step on times of its own instead of in the main run, list it under `step_schedules`, for example the missing-books check at another hour:
+   ```yaml
+   settings:
+     schedule: ["03:00"]
+     step_schedules:
+       missing: "05:30"          # one time, or a list: ["01:00", "13:00"]
+       covers: ["01:00", "13:00"]
+   ```
+   Those steps then leave the main run. Intake has its own `interval_minutes`, so it can't be listed.
 3. To try one live run first, untick **Dry run** on the Dashboard and click **Run**.
 
 Each run goes through the steps in this order: **intake → metadata → folders → files → collections → covers → missing**. A step runs only if its section is in the config. Intake also runs on its own every few minutes (see 7).

@@ -1,5 +1,6 @@
 """One run of every step, plus a scheduler and a lock so only one run happens at a time."""
 import datetime as dt
+import json
 import logging
 import os
 import threading
@@ -263,7 +264,22 @@ def next_run(times):
     return min(candidates)
 
 
-# --------------------------------------------------------------- runner --
+# ----------------------------------------------------------------- jobs --
+def job_list(cfg):
+    """The scheduled jobs: the main run, steps with their own schedule, and the download check."""
+    own = cfg.settings.get("step_schedules") or {}
+    main = [st for st in STEPS if st not in own]
+    jobs = [{"id": "run", "label": "Scheduled run", "steps": main, "times": cfg.settings["schedule"]}]
+    for st in STEPS:
+        if st in own:
+            jobs.append({"id": st, "label": f"{st.capitalize()}", "steps": [st], "times": own[st]})
+    intake = [l for l in cfg.libraries.values() if l.intake]
+    if intake:
+        every = min(int(l.intake.get("interval_minutes", 10)) for l in intake)
+        jobs.append({"id": "intake", "label": "Download check (intake)", "steps": ["intake"], "every": every})
+    return jobs
+
+
 class Runner:
     def __init__(self, config_path):
         self.config_path = config_path
@@ -272,17 +288,51 @@ class Runner:
         self.last = None
         self.next_run = None
         self.last_intake = None
-        self._times = ["03:00"]
+        self.job_last = {}           # job id -> last run record
+        self.job_next = {}           # job id -> next time (epoch)
+        self._jobs = None
+        self._jobs_file = os.path.join(os.path.dirname(os.path.abspath(config_path)), "state", "jobs.json")
+        self.paused = self._load_paused()
+
+    # ------------------------------------------------------------ pausing --
+    def _load_paused(self):
+        try:
+            with open(self._jobs_file, encoding="utf-8") as f:
+                return set(json.load(f).get("paused") or [])
+        except (OSError, ValueError):
+            return set()
+
+    def set_paused(self, job_id, paused):
+        (self.paused.add if paused else self.paused.discard)(job_id)
+        os.makedirs(os.path.dirname(self._jobs_file), exist_ok=True)
+        tmp = self._jobs_file + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"paused": sorted(self.paused)}, f)
+        os.replace(tmp, self._jobs_file)
+        log.info("job '%s' %s", job_id, "paused: it won't run on its schedule" if paused else "resumed")
+
+    def jobs(self):
+        """The jobs with their state, for the web UI."""
+        try:
+            self._jobs = job_list(load(self.config_path))
+        except ConfigError:
+            pass
+        out = []
+        for j in self._jobs or []:
+            out.append({**j, "paused": j["id"] in self.paused, "next": None if j["id"] in self.paused
+                        else self.job_next.get(j["id"]), "last": self.job_last.get(j["id"]),
+                        "running": bool(self.current and self.current.get("job") == j["id"])})
+        return out
 
     @property
     def busy(self):
         return self._lock.locked()
 
-    def start(self, label, **kw):
+    def start(self, label, job=None, **kw):
         """Start a run in the background. False if one is already running."""
         if not self._lock.acquire(blocking=False):
             return False
-        threading.Thread(target=self._go, args=(label, kw), daemon=True).start()
+        threading.Thread(target=self._go, args=(label, kw, job), daemon=True).start()
         return True
 
     def start_job(self, label, fn):
@@ -302,65 +352,87 @@ class Runner:
         threading.Thread(target=go, daemon=True).start()
         return True
 
-    def run_now(self, label, **kw):
+    def run_now(self, label, job=None, **kw):
         """Run in this thread, waiting for any run already in progress."""
         self._lock.acquire()
-        self._go(label, kw)
+        self._go(label, kw, job)
 
-    def _go(self, label, kw):
+    def _go(self, label, kw, job=None):
         try:
-            self.current = {"label": label, "started": time.time()}
+            self.current = {"label": label, "started": time.time(), "job": job}
             result = safe_run(make_args(self.config_path, **kw), label)
             rec = {"label": label, "started": self.current["started"], "finished": time.time(), "result": result}
             if kw.get("only") == ["intake"]:
                 self.last_intake = rec
             else:
                 self.last = rec
+            if job:
+                self.job_last[job] = rec
         finally:
             self.current = None
             self._lock.release()
 
-    def _schedule(self):
+    def run_job(self, job_id):
+        """'Run now' for a job. False if a run is in progress."""
+        j = next((x for x in self.jobs() if x["id"] == job_id), None)
+        if j is None:
+            raise KeyError(job_id)
+        only = None if j["steps"] == list(STEPS) else j["steps"]
+        return self.start(f"manual: {j['label'].lower()}", job=job_id, only=only)
+
+    def _load_jobs(self):
         try:
-            self._times = load(self.config_path).settings["schedule"]
+            self._jobs = job_list(load(self.config_path))
         except ConfigError as e:
-            log.debug("schedule: config error (%s); keeping %s", e, self._times)
-        return self._times
+            log.debug("schedule: config error (%s); keeping the last schedule", e)
+        return self._jobs or [{"id": "run", "label": "Scheduled run", "steps": list(STEPS), "times": ["03:00"]}]
 
     def intake_forever(self):
         """Check for finished downloads every intake.interval_minutes (skipped while a run is busy)."""
         last = 0.0
         while True:
             time.sleep(30)
-            try:
-                libs = [l for l in load(self.config_path).libraries.values() if l.intake]
-            except ConfigError:
+            j = next((x for x in self._load_jobs() if x["id"] == "intake"), None)
+            if j is None or "intake" in self.paused:
+                self.job_next.pop("intake", None)
                 continue
-            if not libs:
-                continue
-            every = min(int(l.intake.get("interval_minutes", 10)) for l in libs) * 60
+            every = j["every"] * 60
+            self.job_next["intake"] = (last or time.time()) + every
             if every <= 0 or time.time() - last < every:
                 continue
             if self._lock.acquire(blocking=False):
                 last = time.time()
-                self._go("intake", {"only": ["intake"]})
+                self._go("intake", {"only": ["intake"]}, "intake")
 
     def schedule_forever(self):
         try:
-            if load(self.config_path).settings["run_on_start"]:
-                self.run_now("scheduled (start)")
+            if load(self.config_path).settings["run_on_start"] and "run" not in self.paused:
+                main = next(j for j in self._load_jobs() if j["id"] == "run")
+                self.run_now("scheduled (start)", job="run",
+                             only=None if main["steps"] == list(STEPS) else main["steps"])
         except ConfigError as e:
             log.error("config error: %s", e)
         logged = None
         while True:
-            nxt = next_run(self._schedule())  # re-read every loop, so schedule edits apply
-            self.next_run = nxt.timestamp()
-            if nxt != logged:
-                log.info("next scheduled run at %s", nxt.strftime("%Y-%m-%d %H:%M"))
-                logged = nxt
+            timed = [j for j in self._load_jobs() if j.get("times")]   # re-read every loop: edits apply
+            for j in timed:
+                self.job_next[j["id"]] = next_run(j["times"]).timestamp()
+            for gone in set(self.job_next) - {j["id"] for j in timed} - {"intake"}:
+                self.job_next.pop(gone, None)
+            due = [j for j in timed if j["id"] not in self.paused]
+            self.next_run = self.job_next.get("run") if "run" not in self.paused else None
+            if not due:
+                time.sleep(30)
+                continue
+            j = min(due, key=lambda x: self.job_next[x["id"]])
+            nxt = dt.datetime.fromtimestamp(self.job_next[j["id"]])
+            if (j["id"], nxt) != logged:
+                log.info("next scheduled: %s at %s", j["label"].lower(), nxt.strftime("%Y-%m-%d %H:%M"))
+                logged = (j["id"], nxt)
             remaining = (nxt - dt.datetime.now()).total_seconds()
             if remaining > 30:
                 time.sleep(30)
                 continue
             time.sleep(max(0.0, remaining))
-            self.run_now("scheduled")
+            self.run_now("scheduled" if j["id"] == "run" else f"scheduled: {j['id']}", job=j["id"],
+                         only=None if j["steps"] == list(STEPS) else j["steps"])
