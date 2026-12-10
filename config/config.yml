@@ -106,6 +106,17 @@ libraries:
       # path_map:                       # only if the library path differs between ABS and shelfkeeper
       #   /audiobooks: /data/audiobooks  # ABS path: container path
 
+    # ---------------------------------------------------------- audio files
+    # Writes the library's metadata into the files' own tags (ABS's "Embed
+    # metadata" tool; needs an admin API key). The first run only notes every
+    # book; after that a book is embedded again whenever its metadata changes.
+    # files:
+    #   embed_metadata:
+    #     backup: true                    # ABS keeps the originals in its metadata/cache folder
+    #     chapters: false                 # also write ABS's chapters into the files
+    #     embed_existing: false           # true = do every book on the first run too
+    #     max_per_run: 50
+
     # ---------------------------------------------------------- collections
     collections:
       Recently Added:
