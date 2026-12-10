@@ -45,6 +45,7 @@ import requests
 from . import clients
 from .clients import IntakeError
 from .folders import PathMap
+from .notify import Notifier, TITLES
 
 log = logging.getLogger("shelfkeeper.intake")
 
@@ -659,16 +660,7 @@ def _after_import(dc, t, ic, rec, lib, dry=False):
         log.warning("[%s] intake: %s update for '%s' failed (retried next check): %s", lib, dc.label, t.get("name"), e)
 
 
-def _notify(url, lines):
-    if not url or not lines:
-        return
-    try:
-        requests.post(url, json={"username": "shelfkeeper", "content": "\n".join(lines)[:1900]}, timeout=20)
-    except requests.RequestException as e:
-        log.warning("discord notification failed: %s", e)
-
-
-def run_intake(api, library, lib_folders, ic, state, dry):
+def run_intake(api, library, lib_folders, ic, state, dry, notifier=None):
     """Import finished downloads. Returns how many books were put in the library."""
     ic = {**DEFAULTS, **ic, "replace": {**DEFAULTS["replace"], **(ic.get("replace") or {})}}
     if not ic.get("enabled", True):
@@ -693,7 +685,8 @@ def run_intake(api, library, lib_folders, ic, state, dry):
     style = LibraryStyle(root, ic)
     mam_c = MAM(ic["mam"]["mam_id"]) if (ic.get("mam") or {}).get("mam_id") else None
     aud = Audible(ic["audible_region"]) if ic.get("audible_region") else None
-    imported, notes = 0, []
+    imported = 0
+    notes = {"import": [], "review": []}
     for t in todo:
         if imported >= ic["max_per_run"]:
             log.info("[%s] intake: max_per_run reached; the rest next time", name)
@@ -716,7 +709,7 @@ def run_intake(api, library, lib_folders, ic, state, dry):
             if not dry:
                 done[h] = {"name": label, "status": "review", "library": name,
                                    "detail": "no audio files in the download", "at": time.time()}
-                notes.append(f"🔎 **{label}** has no audio files. Review it in shelfkeeper (Dashboard → Needs review).")
+                notes["review"].append(f"🔎 **{label}** has no audio files. Review it in shelfkeeper (Dashboard → Needs review).")
             continue
 
         mam = None
@@ -754,7 +747,7 @@ def run_intake(api, library, lib_folders, ic, state, dry):
                 done[h] = {"name": label, "status": "review", "library": name, "dest": rel,
                                    "would_go": os.path.join(*parts), "sources": details,
                                    "detail": "already in the library", "at": time.time()}
-                notes.append(f"🔎 **{label}** is already in the library at `{rel}`. Nothing was copied and the "
+                notes["review"].append(f"🔎 **{label}** is already in the library at `{rel}`. Nothing was copied and the "
                              f"download stays in `{ic['category']}`. Review it in shelfkeeper (Dashboard → Needs review).")
             continue
         if dry:
@@ -782,12 +775,15 @@ def run_intake(api, library, lib_folders, ic, state, dry):
         _after_import(dc, t, ic, done[h], name)
         state.save()
         log.info("[%s] intake: %s  ->  %s  (%s)", name, label, rel, how)
-        notes.append(("📥" if not unknown else "❓") + f" **{label}** → `{rel}`"
+        notes["import"].append(("📥" if not unknown else "❓") + f" **{label}** → `{rel}`"
                      + (" (author not found, please sort it)" if unknown else f" ({how})"))
         imported += 1
     if imported and not dry:
         api.scan_library(library["id"], name)
-    _notify(None if dry else ic.get("discord_webhook"), notes)
+    # failed imports are logged as errors, so they reach the run's 'error' notification instead
+    n = (notifier or Notifier(dry=dry)).with_discord(ic.get("discord_webhook"))
+    for event, lines in notes.items():
+        n.send(event, lines, title=f"shelfkeeper: {name}: {TITLES[event].lower()}")
     return imported
 
 

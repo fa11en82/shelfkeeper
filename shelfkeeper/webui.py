@@ -12,6 +12,7 @@ from .intake import history as intake_history, resolve as intake_resolve, Intake
 from . import __version__
 from .config import load
 from .items import ConfigError
+from .notify import EVENTS, Notifier
 from .runner import LOG_BUFFER, STEPS
 from .state import State
 
@@ -144,6 +145,22 @@ def create_app(runner, config_path):
         os.replace(tmp, config_path)
         log.info("config saved from the web UI (previous version in config.yml.bak)")
         return jsonify(ok=True)
+
+    # ----------------------------------------------------- notifications --
+    @app.post("/api/notify/test")
+    def notify_test():
+        try:
+            targets = load(config_path).settings.get("notifications") or []
+        except ConfigError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        if not targets:
+            return jsonify(ok=False, error="no targets under settings.notifications"), 400
+        # every target gets one message, whatever events it picked
+        n = Notifier([{**t, "events": list(EVENTS)} for t in targets])
+        sent = n.send("run", ["✅ Test message from **shelfkeeper**. Notifications work."], title="shelfkeeper: test")
+        log.info("test notification: %d of %d target(s) accepted it", sent, len(targets))
+        return jsonify(ok=sent == len(targets), sent=sent, total=len(targets),
+                       error=None if sent == len(targets) else "some targets failed; the log says which")
 
     # ------------------------------------------------------------ intake --
     @app.post("/api/intake/resolve")

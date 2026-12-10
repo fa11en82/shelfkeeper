@@ -10,6 +10,7 @@ Kometa-style automation for **Audiobookshelf**, run as a Docker container on a s
 - **Intake**: watches a category in your download client (qBittorrent, Transmission, Deluge, rTorrent/ruTorrent, SABnzbd, NZBGet) or a plain watch folder, and copies each finished download into the library. The author is confirmed with MyAnonamouse, Audible and the book's own tags, and the book goes into the right author folder, or a new one named the way the library already names its folders. Afterwards the download is tagged and moved to another category, where the client supports that. Books that are already in the library wait for your review instead.
 - **Folder correction**: renames book folders into one layout (default `Author/Series/01 - Title`). Every move is logged and can be undone.
 - **Web UI** on port 8585: status, run buttons (all or chosen steps, dry run or live), a live log, a config editor that checks the config before saving, downloads waiting for your review, and a history of imports, folder moves, unmatched books and managed collections.
+- **Notifications** to Discord, ntfy, Pushover, Apprise (Slack, Telegram, email and more) or your own webhook, for imports, downloads that need review, errors and finished runs.
 - **Safe by default**: starts in dry-run mode. Every cover is backed up before it's changed, `--reset-covers` puts them all back, and `--undo-moves` reverses the last folder moves.
 
 Each run goes in this order: **intake → metadata → folders → collections → covers**. Each step only runs if its section is in the config.
@@ -35,7 +36,7 @@ watch folder.
 
 It checks every 10 minutes, whatever the main schedule. Nothing is ever overwritten: a book that's already in the
 library, or a download without audio, waits under **Needs review** on the Dashboard (keep the library copy, check
-again, or ignore). Every import and review can be posted to Discord, and the **History** tab shows what each source
+again, or ignore). Every import and review can be sent to Discord, ntfy, Pushover or Apprise, and the **History** tab shows what each source
 said about the author.
 
 ```yaml

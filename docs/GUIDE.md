@@ -16,6 +16,7 @@ How each feature works and every option. Setting up for the first time? Follow t
 10. [Covers and overlays](#10-covers-and-overlays)
 11. [Undo and recovery](#11-undo-and-recovery)
 12. [Troubleshooting](#12-troubleshooting)
+13. [Notifications](#13-notifications)
 
 ---
 
@@ -95,7 +96,9 @@ Repeat until the log shows what you want.
 - **No match found**: books no metadata provider matched.
 - **Managed collections**: collections shelfkeeper created or adopted.
 
-**Settings**: **Appearance** sets the theme: **Light**, **Dark** or **Match system** (the default). The sun/moon button at the top right of every page switches between light and dark too. The choice is saved in your browser.
+**Settings**
+- **Appearance** sets the theme: **Light**, **Dark** or **Match system** (the default). The sun/moon button at the top right of every page switches between light and dark too. The choice is saved in your browser.
+- **Notifications**: **Send test notification** sends one message to every target in `settings.notifications` (see 13).
 
 The UI asks for the password whenever `WEBUI_PASSWORD` is set. Don't expose port 8585 to the internet. Put it behind your reverse proxy with authentication if you need remote access.
 
@@ -264,7 +267,7 @@ Nothing is copied, and the download stays in its category, untouched. Choose one
 - Intake checks every `interval_minutes` (default 10), and at the start of every scheduled run.
 - A download is only taken when it's finished in the client **and** complete in the download folder: total size reached, no temporary sync files, and nothing changed for `settle_minutes` (default 5).
 - Each download is handled once. This is remembered in `config/state/state.json` under `intake`.
-- `discord_webhook` (optional) posts a message for every import and every download that needs review.
+- Messages for imports and reviews: see [Notifications](#13-notifications). The older `discord_webhook` under `intake:` still works and posts both.
 
 ### 7.8 Trying it
 
@@ -342,5 +345,50 @@ Back up the whole `config/` folder. It holds your rules, the state and the cover
 | `can't hardlink into ..., copying instead` | The download and library are on different file systems; `mode: hardlink` copies there. |
 | `WEBUI_PASSWORD is not set` | Anyone on your network can use the web UI. Set it in `.env`. |
 | A web UI action says `a run is in progress` | Wait for the run to finish and try again. |
+| `notification to <target> failed: HTTP 401/403` | Wrong token or key for that target. `ConnectionError`: the URL isn't reachable from the container. |
+
+## 13. Notifications
+
+shelfkeeper can tell you when something happens. Add targets under `settings:`; each one picks its events.
+
+| Event | Sent when |
+|---|---|
+| `import` | Intake put a download in the library (one message per check, listing every book). |
+| `review` | A download is waiting under **Needs review** on the Dashboard. |
+| `error` | A run, or the intake check, logged an error. The message holds the first 10 error lines. A config that stops loading is reported too, to the targets of the last config that worked. |
+| `run` | A run finished, with how long it took and its result. Not sent for the 10-minute intake check. |
+
+Without `events:`, a target gets `import`, `review` and `error`. Dry runs send nothing.
+
+```yaml
+settings:
+  notifications:
+    - type: discord
+      webhook: ${DISCORD_WEBHOOK}
+    - type: ntfy
+      topic: shelfkeeper              # https://ntfy.sh/shelfkeeper, or your own server:
+      # url: https://ntfy.example.com
+      # token: ${NTFY_TOKEN}          # or username: / password:
+      # priority: 3                   # 1-5; errors default to 4
+      events: [import, review, error, run]
+    - type: pushover
+      app_token: ${PUSHOVER_APP_TOKEN}
+      user_key: ${PUSHOVER_USER_KEY}
+      # priority: 0                   # errors default to 1; device: and sound: are optional
+    - type: apprise                   # an Apprise API server: reaches Slack, Telegram, Gotify, email and 100+ more
+      url: http://apprise:8000
+      key: shelfkeeper                # a saved Apprise config (optional tag: limits it), or instead:
+      # urls: "tgram://bot-token/chat-id, mailto://user:pass@example.com"
+      # token: ${APPRISE_TOKEN}       # if the Apprise server wants one
+    - type: webhook                   # your own endpoint: POSTs {event, title, lines, text} as JSON
+      url: http://example.local/hook
+      # headers: { Authorization: "Bearer ${HOOK_TOKEN}" }
+      events: [error]
+```
+
+- Keep tokens in `.env` and use `${VAR}`, like the ABS token. Failed sends are logged without the URL, because it usually holds a token.
+- `name:` (optional) labels a target in the log.
+- Discord, ntfy and Apprise get Markdown, Pushover gets the same text as HTML, and the webhook gets plain text.
+- To check your targets, save the config and click **Send test notification** on the Settings tab.
 
 Logs are in `config/logs/shelfkeeper.log`, and in `docker compose logs -f shelfkeeper`. Add `--debug` to a command-line run for more detail.

@@ -215,6 +215,12 @@ td.path { font: 12.5px/1.45 var(--mono); }
       </div>
       <p class="hint">Saved in this browser. The button at the top right switches between light and dark on any page.</p>
     </div>
+    <div class="card" style="max-width:520px; margin-top:16px">
+      <h2>Notifications</h2>
+      <p class="hint">Set up under <code>settings.notifications</code> on the Config tab (Discord, ntfy, Pushover, Apprise or a webhook). Save the config first, then send a test to every target.</p>
+      <button class="btn" id="notifyTestBtn">Send test notification</button>
+      <span class="msg" id="notifyMsg"></span>
+    </div>
   </section>
 
   <!-- HISTORY -->
@@ -459,6 +465,18 @@ async function loadHistory() {
     `<tr><td>${esc(c.name)}</td><td>${c.owner}</td></tr>`).join("")
     : empty(2, "No collections yet");
 }
+
+// -------------------------------------------------------- notifications
+$("notifyTestBtn").addEventListener("click", async () => {
+  const m = $("notifyMsg"), b = $("notifyTestBtn");
+  b.disabled = true; m.textContent = "Sending…"; m.className = "msg";
+  try {
+    const d = await api("/api/notify/test", { method: "POST" });
+    m.textContent = d.ok ? `Sent to ${d.sent} of ${d.total} target(s)` : (d.total ? `Sent to ${d.sent} of ${d.total}: ` : "") + d.error;
+    m.className = "msg " + (d.ok ? "ok" : "bad");
+  } catch (e) { m.textContent = e.message; m.className = "msg bad"; }
+  b.disabled = false;
+});
 
 refreshStatus(); pollLog();
 setInterval(refreshStatus, 3000);
