@@ -178,8 +178,10 @@ def run_once(args, info=None):
             if want("missing") and lib_cfg.missing:
                 run_missing(api, library, books, lib_cfg.missing, state, dry, notifier)
 
-            # 7. search: look for the books on the wanted list on Prowlarr (and grab them, with auto_grab)
-            if want("search") and (state.data.get("wanted", {}).get(name) or lib_cfg.search.get("want_missing")):
+            # 7. search: add watched series' and authors' new books to the wanted list, then look for
+            #    the wanted books on Prowlarr (and grab them, with auto_grab)
+            if want("search") and (state.data.get("wanted", {}).get(name) or lib_cfg.search.get("want_missing")
+                                   or lib_cfg.watch):
                 run_search(cfg, library, books, state, dry, notifier)
         except ABSError as e:
             log.error("[%s] %s", name, e)

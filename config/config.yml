@@ -156,6 +156,18 @@ libraries:
     #   max_grabs_per_run: 5
     #   grab_timeout_days: 3            # not imported by then: that release is blocked, search again
 
+    # ---------------------------------------------------------------- watch
+    # New books of these series and authors go on the wanted list (Wanted tab),
+    # from Audible's catalog. Checked by the search step every refresh_days.
+    # watch:
+    #   series:                         # a series in your library by name, or an Audible ASIN or link
+    #     - Stormlight Archive
+    #     - https://www.audible.com/series/B0BR9HX5RP
+    #   authors: [Brandon Sanderson]    # the first check notes their existing books; new ones are wanted
+    #   # min_release_year: 2024        # also want their books from this year on, from the first check
+    #   # language: english
+    #   refresh_days: 3
+
     # ---------------------------------------------------------- collections
     collections:
       Recently Added:
