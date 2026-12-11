@@ -28,7 +28,9 @@ from .intake import norm_person, norm_text, split_authors
 log = logging.getLogger("shelfkeeper.prowlarr")
 
 PROWLARR_KEYS = {"url", "api_key", "verify_ssl", "indexers", "categories", "timeout"}
-SEARCH_KEYS = {"prefer_formats", "prefer_protocol", "min_seeders", "reject_words", "min_size_mb"}
+SEARCH_KEYS = {"prefer_formats", "prefer_protocol", "min_seeders", "reject_words", "min_size_mb",
+               # the search step (wanted.py)
+               "auto_grab", "min_score", "want_missing", "max_searches_per_run", "max_grabs_per_run", "grab_timeout_days"}
 SEARCH_DEFAULTS = {
     "prefer_formats": ["m4b", "mp3"],
     "prefer_protocol": "torrent",       # torrent | usenet
@@ -79,7 +81,12 @@ def check_search(sc, where, config_error):
     for k in ("prefer_formats", "reject_words"):
         if k in sc and not isinstance(sc[k], list):
             raise config_error(f"{where}.{k}: expected a list")
-    for k in ("min_seeders", "min_size_mb"):
+    for k in ("auto_grab", "want_missing"):
+        if k in sc and not isinstance(sc[k], bool):
+            raise config_error(f"{where}.{k} must be true or false")
+    if "min_score" in sc and (not isinstance(sc["min_score"], (int, float)) or not 0 <= sc["min_score"] <= 100):
+        raise config_error(f"{where}.min_score must be a number from 0 to 100")
+    for k in ("min_seeders", "min_size_mb", "max_searches_per_run", "max_grabs_per_run", "grab_timeout_days"):
         if k in sc and (not isinstance(sc[k], (int, float)) or sc[k] < 0):
             raise config_error(f"{where}.{k} must be a number, 0 or more")
 
