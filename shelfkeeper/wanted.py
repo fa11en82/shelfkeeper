@@ -3,7 +3,7 @@
 Every source of "get this book" ends up here, in state.json under wanted -> library -> key
 (the ASIN, or the folded title when there is none): books added by hand on the Wanted tab
 or from Missing books, every missing book when search.want_missing is on, and (watch.py)
-new books of watched series and authors.
+new books of watched series and authors, which the search step adds before it searches.
 
 Statuses:
   waiting   not out yet (release date in the future); becomes wanted on that day
@@ -176,6 +176,9 @@ def run_search(cfg, library, books, state, dry, notifier=None):
     lib = library["name"]
     lc = cfg.libraries[lib]
     pc = cfg.settings.get("prowlarr")
+    if lc.watch:
+        from .watch import run_watch
+        run_watch(library, books, lc.watch, lc.missing, state, dry, notifier)
     sync(state, lib, books, lc.search, dry)
     w = entries(state, lib)
     if not pc or not lc.intake:

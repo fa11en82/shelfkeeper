@@ -11,6 +11,7 @@ from .intake import check_config as _check_intake
 from .notify import check_config as _check_notify
 from .files import check_config as _check_files
 from .series import check_config as _check_missing
+from .watch import check_config as _check_watch
 from .prowlarr import check_config as _check_prowlarr, check_search as _check_search
 
 ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
@@ -45,7 +46,7 @@ CLEANUP_KEYS = {"enabled", "filter", "genre_map", "drop_genres", "split_genres",
 FOLDER_KEYS = {"enabled", "filter", "template", "template_no_sequence", "template_no_series",
                "path_map", "max_moves_per_run", "scan_wait_seconds"}
 LIBRARY_KEYS = {"collections", "dynamic_collections", "overlays", "assets", "metadata", "folders", "files", "intake", "missing",
-                "search"}
+                "search", "watch"}
 
 
 def _check_metadata(m, where):
@@ -94,6 +95,7 @@ class LibraryConfig:
     missing: object = None
     intake: dict = field(default_factory=dict)
     search: dict = field(default_factory=dict)
+    watch: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -191,6 +193,8 @@ def load(path):
             _check_missing(lc["missing"], f"libraries.{lib_name}.missing")
         if lc.get("intake"):
             _check_intake(lc["intake"], f"libraries.{lib_name}.intake", ConfigError)
+        if lc.get("watch") is not None:
+            _check_watch(lc["watch"], f"libraries.{lib_name}.watch")
         if lc.get("search") is not None:
             _check_search(lc["search"], f"libraries.{lib_name}.search", ConfigError)
         cols = lc.get("collections") or {}
@@ -229,6 +233,7 @@ def load(path):
             missing=lc.get("missing") or None,
             intake=lc.get("intake") or {},
             search=lc.get("search") or {},
+            watch=lc.get("watch") or {},
         )
     if not libraries:
         raise ConfigError("no libraries configured")

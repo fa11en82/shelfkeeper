@@ -63,7 +63,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
 .row:last-child { border-bottom: 0; }
 .row b { font-weight: 500; text-align: right; overflow-wrap: anywhere; }
 .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 99px;
-  font-size: 13px; font-weight: 600; background: var(--chip); }
+  font-size: 13px; font-weight: 600; background: var(--chip); white-space: nowrap; }
 .pill::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .pill.run::before { background: var(--accent); animation: pulse 1s infinite alternate; }
 .pill.ok::before { background: var(--good); } .pill.bad::before { background: var(--bad); }
