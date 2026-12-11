@@ -535,6 +535,9 @@ A token works only on `/api/` and can't create or revoke tokens. A read-only tok
 | `POST /api/prowlarr/test` | Check the Prowlarr connection; lists its indexers. |
 | `POST /api/prowlarr/search` | Search Prowlarr for a book: `{"library", "book": {"title", "authors", "asin", "series", "sequence"}, "query"}` (query optional). Returns scored `results` and a `search_id`. |
 | `POST /api/prowlarr/grab` | Send one result to intake's client: `{"search_id", "guid"}`. Searches are kept for an hour. |
+| `GET /api/wanted` | The wanted list. |
+| `POST /api/wanted` | Add a book: `{"library", "book": {"title", "authors", "asin", "series", "sequence", "release_date"}}`. |
+| `POST /api/wanted/skip`, `/unskip`, `/remove`, `/search` | Change one entry: `{"library", "key"}` (`key` from `GET /api/wanted`). `search` searches it on the next search step. |
 
 ## 17. Prowlarr: search and download missing books
 
@@ -574,4 +577,28 @@ What a grab does:
 - With a **watch folder** (`type: folder`), Prowlarr's own grab sends it to the download client set up in Prowlarr instead, so make that client save into the watch folder.
 - With `dry_run: true`, Grab only logs what it would send.
 - Each grab is listed under **Sent to download** on the History tab, and sent as a `grab` notification (section 14).
+
+### 17.1 The wanted list and the search step
+
+The **Wanted** tab lists the books you want. Add one there by title and author (an ASIN helps), with **Want** next to a missing book on the History tab, or let `want_missing: true` put every missing book on it. Watched series and authors (17.2) add theirs too.
+
+The **search** step runs last in each run (or on its own times with `settings.step_schedules: { search: "04:00" }`). It searches Prowlarr for each wanted book that's due:
+
+- A book that found nothing usable is searched again after 1 day, then 3, then 7, then every week. **Search** on the Wanted tab opens the same search window as on the History tab, any time.
+- With `auto_grab: true`, the best release scoring at least `min_score` is grabbed, up to `max_grabs_per_run` a run. Without it, the step only searches, and the best result shows on the Wanted tab for you to grab.
+- A book that isn't out yet waits as **not out yet** and is searched from its release date.
+- A grab that hasn't been imported after `grab_timeout_days` counts as failed: that release is blocked for the book, and it's searched again.
+- A book that turns up in the library (same ASIN, or same title and author) is marked **in the library**, however it got there. **Skip** keeps a book on the list without searching for it.
+
+```yaml
+    search:
+      want_missing: false
+      auto_grab: false              # start with false and look at the scores on the Wanted tab first
+      min_score: 70
+      max_searches_per_run: 10      # Prowlarr asks every indexer per search, so keep this modest
+      max_grabs_per_run: 5
+      grab_timeout_days: 3
+```
+
+With `dry_run: true` the step searches and logs what it would grab, and changes nothing.
 

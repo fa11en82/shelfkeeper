@@ -148,6 +148,13 @@ libraries:
     #   min_seeders: 1
     #   reject_words: [abridged, epub, mobi, azw3, pdf]
     #   min_size_mb: 15
+    #   # the search step: looks for the books on the Wanted tab
+    #   want_missing: false             # true = every missing book (missing: above) goes on the wanted list
+    #   auto_grab: false                # true = grab the best release scoring min_score or more
+    #   min_score: 70
+    #   max_searches_per_run: 10
+    #   max_grabs_per_run: 5
+    #   grab_timeout_days: 3            # not imported by then: that release is blocked, search again
 
     # ---------------------------------------------------------- collections
     collections:

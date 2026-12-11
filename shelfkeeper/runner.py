@@ -19,11 +19,12 @@ from .items import Book, ConfigError
 from .metadata import run_matching, run_cleanup
 from .notify import ErrorCollector, Notifier
 from .series import run_missing
+from .wanted import run_search
 from .state import State
 
 log = logging.getLogger("shelfkeeper")
 
-STEPS = ("intake", "metadata", "folders", "files", "collections", "covers", "missing")
+STEPS = ("intake", "metadata", "folders", "files", "collections", "covers", "missing", "search")
 
 
 # ------------------------------------------------------------ log buffer --
@@ -176,6 +177,10 @@ def run_once(args, info=None):
             # 6. missing: books of your series you don't have yet (Audible catalog)
             if want("missing") and lib_cfg.missing:
                 run_missing(api, library, books, lib_cfg.missing, state, dry, notifier)
+
+            # 7. search: look for the books on the wanted list on Prowlarr (and grab them, with auto_grab)
+            if want("search") and (state.data.get("wanted", {}).get(name) or lib_cfg.search.get("want_missing")):
+                run_search(cfg, library, books, state, dry, notifier)
         except ABSError as e:
             log.error("[%s] %s", name, e)
         finally:

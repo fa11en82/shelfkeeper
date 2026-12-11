@@ -135,6 +135,7 @@ tr.rej td { color: var(--muted); }
     <button data-tab="dash" class="on">Dashboard</button>
     <button data-tab="config">Config</button>
     <button data-tab="import">Import</button>
+    <button data-tab="wanted">Wanted</button>
     <button data-tab="history">History</button>
     <button data-tab="settings">Settings</button>
   </nav>
@@ -310,6 +311,24 @@ tr.rej td { color: var(--muted); }
   </section>
 
   <!-- HISTORY -->
+  <section id="tab-wanted" class="hidden">
+    <div class="card">
+      <h2>Wanted</h2>
+      <p class="hint" style="margin-top:0">Books to get. The <b>search</b> step looks for each one on Prowlarr, less often each time nothing turns up, and with <code>search.auto_grab: true</code> sends the best release to the download client. Books come from <b>Want</b> on Missing books (History tab), from here, and from watched series and authors.</p>
+      <div class="actions">
+        <select id="wLib" aria-label="Library"></select>
+        <input type="text" id="wTitle" placeholder="Title" style="min-width:220px">
+        <input type="text" id="wAuthor" placeholder="Author">
+        <input type="text" id="wAsin" placeholder="ASIN (optional)" style="width:150px">
+        <button class="btn primary" id="wAddBtn">Add</button>
+        <span class="msg" id="wMsg"></span>
+      </div>
+      <div class="scroll" style="max-height:640px; margin-top:12px"><table><thead><tr>
+        <th>Book</th><th>Status</th><th>Last search</th><th></th></tr></thead>
+        <tbody id="wBody"></tbody></table></div>
+    </div>
+  </section>
+
   <section id="tab-history" class="hidden">
     <div class="tiles">
       <div class="tile"><div class="n" id="tCols">–</div><div class="l">collections managed</div></div>
@@ -412,11 +431,12 @@ async function api(path, opts = {}) {
 // ---------------------------------------------------------------- tabs
 document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("on", x === b));
-  ["dash", "config", "import", "history", "settings"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
+  ["dash", "config", "import", "wanted", "history", "settings"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
   if (b.dataset.tab === "config" && !cfgLoaded) loadConfig();
   if (b.dataset.tab === "import") loadImport();
   if (b.dataset.tab === "settings") { loadTokens(); $("tokNew").classList.add("hidden"); }
   if (b.dataset.tab === "history") loadHistory();
+  if (b.dataset.tab === "wanted") loadWanted();
 }));
 
 // -------------------------------------------------------------- status
@@ -449,6 +469,7 @@ async function refreshStatus() {
     $("lib").innerHTML = `<option value="">All libraries</option>` +
       c.libraries.map((l) => `<option>${esc(l)}</option>`).join("");
     $("impLib").innerHTML = c.libraries.map((l) => `<option>${esc(l)}</option>`).join("");
+    $("wLib").innerHTML = $("impLib").innerHTML;
   }
   const busy = !!s.running;
   ["runBtn", "undoBtn", "resetBtn"].forEach((id) => $(id).disabled = busy);
@@ -634,7 +655,8 @@ async function loadHistory() {
     r.missing.map((m, j) => `<div style="margin-bottom:4px">#${esc(m.sequence)} <a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title)}</a>` +
       (m.upcoming ? ` <span class="pill dry" style="font-size:12px">out ${esc(m.release_date)}</span>` : "") +
       (m.grab ? ` <span class="pill ${m.grab.status === "imported" ? "ok" : "run"}" style="font-size:12px" title="${esc(m.grab.release)}">${m.grab.status === "imported" ? "imported" : "sent " + esc(when(m.grab.at))}</span>` : "") +
-      ` <button class="btn" style="padding:2px 10px;font-size:13px" data-srch="${i}:${j}">Search</button></div>`).join("") +
+      ` <button class="btn" style="padding:2px 10px;font-size:13px" data-srch="${i}:${j}">Search</button>` +
+      (m.wanted ? ` <span class="hint">on the wanted list</span>` : ` <button class="btn" style="padding:2px 10px;font-size:13px" data-want="${i}:${j}">Want</button>`) + `</div>`).join("") +
     `</td><td>${when(r.checked)}</td></tr>`).join("")
     : empty(4, "Nothing missing, or no library has a missing: section");
   const grabs = d.grabs || [];
@@ -652,17 +674,74 @@ async function loadHistory() {
 let missingRows = [], srchBook = null, srchLib = "", srchId = "";
 const mb = (n) => n ? (n >= 2 ** 30 ? (n / 2 ** 30).toFixed(1) + " GB" : Math.round(n / 2 ** 20) + " MB") : "–";
 function srchMsg(text, ok) { const m = $("srchMsg"); m.textContent = text; m.className = "msg " + (ok ? "ok" : "bad"); }
-$("missingBody").addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-srch]");
-  if (!b) return;
-  const [i, j] = b.dataset.srch.split(":").map(Number);
-  const r = missingRows[i], m = r.missing[j];
-  srchLib = r.library;
-  srchBook = { asin: m.asin, title: m.title, authors: m.authors || [], series: r.series, sequence: m.sequence };
-  $("srchTitle").textContent = `${m.title} (${r.series} #${m.sequence})`;
+function openSearch(lib, book) {
+  srchLib = lib; srchBook = book;
+  $("srchTitle").textContent = book.title + (book.series ? ` (${book.series}${book.sequence ? " #" + book.sequence : ""})` : "");
   $("srchQ").value = ""; $("srchBody").innerHTML = "";
   $("srch").showModal();
   runSearch();
+}
+$("srch").addEventListener("close", () => { if (!$("tab-wanted").classList.contains("hidden")) loadWanted(); });
+$("missingBody").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-srch], button[data-want]");
+  if (!b) return;
+  const [i, j] = (b.dataset.srch || b.dataset.want).split(":").map(Number);
+  const r = missingRows[i], m = r.missing[j];
+  const book = { asin: m.asin, title: m.title, authors: m.authors || [], series: r.series, sequence: m.sequence,
+    release_date: m.release_date };
+  if (b.dataset.srch) { openSearch(r.library, book); return; }
+  b.disabled = true;
+  const d = await api("/api/wanted", { method: "POST", body: JSON.stringify({ library: r.library, book, source: "missing" }) });
+  if (!d.ok) { alert(d.error); b.disabled = false; return; }
+  loadHistory();
+});
+
+// -------------------------------------------------------------- wanted
+let wantedRows = [];
+const W_STATUS = { wanted: ["run", "wanted"], grabbed: ["run", "downloading"], waiting: ["dry", "not out yet"],
+  imported: ["ok", "in the library"], skipped: ["", "skipped"] };
+async function loadWanted() {
+  let d;
+  try { d = await api("/api/wanted"); } catch (e) { return; }
+  wantedRows = d.wanted;
+  $("wBody").innerHTML = wantedRows.length ? wantedRows.map((w, i) => {
+    const [cls, label] = W_STATUS[w.status] || ["", w.status];
+    const best = (w.results || []).find((r) => !r.rejected);
+    const next = w.status === "wanted" ? (w.next_search && w.next_search * 1000 > Date.now() ? "next " + when(w.next_search) : "next search step") : "";
+    return `<tr><td><b style="font-weight:600">${esc(w.title)}</b><div class="hint" style="margin:0">` +
+      `${esc((w.authors || []).join(", "))}${w.series ? " · " + esc(w.series) + (w.sequence ? " #" + esc(w.sequence) : "") : ""} · ${esc(w.library)} · from ${esc(w.source)}</div></td>` +
+      `<td><span class="pill ${cls}">${esc(label)}</span>${w.status === "waiting" && w.release_date ? `<div class="hint" style="margin:0">out ${esc(w.release_date)}</div>` : ""}` +
+      `${w.status === "grabbed" && w.release ? `<div class="hint path" style="margin:0">${esc(w.release)}</div>` : ""}` +
+      `${w.note ? `<div class="hint" style="margin:0;color:var(--warn)">${esc(w.note)}</div>` : ""}</td>` +
+      `<td>${w.last_search ? when(w.last_search) + `<div class="hint" style="margin:0">${best ? `best: ${best.score}, ${esc(best.title)}` : "nothing usable"}</div>` : "–"}` +
+      `${next ? `<div class="hint" style="margin:0">${esc(next)}</div>` : ""}</td>` +
+      `<td style="white-space:nowrap;text-align:right">` +
+      (w.status !== "imported" ? `<button class="btn" data-w="${i}" data-a="open">Search</button> ` : "") +
+      (w.status === "skipped" ? `<button class="btn" data-w="${i}" data-a="unskip">Want again</button> `
+        : w.status !== "imported" ? `<button class="btn" data-w="${i}" data-a="skip">Skip</button> ` : "") +
+      `<button class="btn danger" data-w="${i}" data-a="remove">Remove</button></td></tr>`;
+  }).join("") : `<tr><td colspan="4" class="empty">Nothing on the wanted list</td></tr>`;
+}
+$("wBody").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-w]");
+  if (!b) return;
+  const w = wantedRows[Number(b.dataset.w)];
+  if (b.dataset.a === "open") {
+    openSearch(w.library, { asin: w.asin, title: w.title, authors: w.authors, series: w.series, sequence: w.sequence });
+    return;
+  }
+  b.disabled = true;
+  const d = await api(`/api/wanted/${b.dataset.a}`, { method: "POST", body: JSON.stringify({ library: w.library, key: w.key }) });
+  if (!d.ok) alert(d.error);
+  loadWanted();
+});
+$("wAddBtn").addEventListener("click", async () => {
+  const m = $("wMsg");
+  const book = { title: $("wTitle").value.trim(), authors: $("wAuthor").value.trim(), asin: $("wAsin").value.trim() };
+  const d = await api("/api/wanted", { method: "POST", body: JSON.stringify({ library: $("wLib").value, book }) });
+  m.className = "msg " + (d.ok ? "ok" : "bad");
+  m.textContent = d.ok ? (d.new ? "Added. The next search step looks for it, or click Search." : "Already on the list") : d.error;
+  if (d.ok) { $("wTitle").value = ""; $("wAuthor").value = ""; $("wAsin").value = ""; loadWanted(); }
 });
 $("srchClose").addEventListener("click", () => $("srch").close());
 $("srchGo").addEventListener("click", () => runSearch($("srchQ").value));

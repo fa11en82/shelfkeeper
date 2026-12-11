@@ -27,7 +27,7 @@ DEFAULT_SETTINGS = {
     "step_schedules": {},           # step: [HH:MM, ...] -> that step runs on its own times, not in the main run
     "prowlarr": None,               # url, api_key: search indexers and send books to intake's client
 }
-SCHEDULABLE_STEPS = ("metadata", "folders", "files", "collections", "covers", "missing")
+SCHEDULABLE_STEPS = ("metadata", "folders", "files", "collections", "covers", "missing", "search")
 
 COLLECTION_KEYS = {"filter", "sort", "limit", "description", "minimum_items", "sync_mode"}
 DYNAMIC_KEYS = {"type", "name", "filter", "exclude", "include", "min_items", "sort",
