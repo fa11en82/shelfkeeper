@@ -84,7 +84,8 @@ def create_app(runner, config_path):
         try:
             c = load(config_path)
             cfg = {"ok": True, "dry_run": c.settings["dry_run"], "schedule": c.settings["schedule"],
-                   "libraries": list(c.libraries), "url": c.url}
+                   "libraries": list(c.libraries), "url": c.url,
+                   "manual_steps": [st for st, v in c.settings["step_schedules"].items() if v == "manual"]}
         except ConfigError as e:
             cfg = {"ok": False, "error": str(e)}
         return jsonify(version=__version__, running=runner.current, last=runner.last,
@@ -110,7 +111,8 @@ def create_app(runner, config_path):
             kw["only"] = only or None
             if body.get("library"):
                 kw["library"] = [str(body["library"])]
-            label = "manual: " + (", ".join(only) if only and len(only) < len(STEPS) else "all steps")
+            label = "manual: " + (", ".join(only) if only and len(only) < len(STEPS) else
+                                  "all steps" if only else "main run")
         if kw["dry_run"]:
             label += " (dry run)"
         if request.environ.get("shelfkeeper.token"):

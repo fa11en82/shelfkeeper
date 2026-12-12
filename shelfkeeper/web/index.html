@@ -195,7 +195,7 @@ tr.rej td { color: var(--muted); }
       <h2>Jobs</h2>
       <div class="scroll"><table><thead><tr><th>Job</th><th>When</th><th>Next</th><th>Last</th><th></th></tr></thead>
         <tbody id="jobsBody"></tbody></table></div>
-      <p class="hint">Times come from <code>settings.schedule</code>, <code>settings.step_schedules</code> (a step on its own times) and <code>intake.interval_minutes</code> on the Config tab. A paused job doesn't run on its schedule, even after a restart; <b>Run now</b> still works.</p>
+      <p class="hint">Times come from <code>settings.schedule</code>, <code>settings.step_schedules</code> (a step on its own times, or <code>manual</code>: on command only, the default for folders) and <code>intake.interval_minutes</code> on the Config tab. A paused job doesn't run on its schedule, even after a restart; <b>Run now</b> still works.</p>
     </div>
 
     <div class="card" style="margin-top:16px">
@@ -446,8 +446,10 @@ async function refreshStatus() {
   try { s = await api("/api/status"); } catch (e) { $("statePill").textContent = "offline"; return; }
   $("ver").textContent = " v" + s.version;
   if (!stepsBuilt) {
-    $("steps").innerHTML = s.steps.map((st) =>
-      `<label><input type="checkbox" value="${st}" checked> ${st}</label>`).join("");
+    const onCommand = (s.config && s.config.manual_steps) || [];   // e.g. folders: unticked until you tick it
+    $("steps").innerHTML = s.steps.map((st) => onCommand.includes(st)
+      ? `<label title="on command only: tick it to run it"><input type="checkbox" value="${st}"> ${st} <span class="hint">(on command)</span></label>`
+      : `<label><input type="checkbox" value="${st}" checked> ${st}</label>`).join("");
     stepsBuilt = true;
   }
   const pill = $("statePill");
@@ -532,14 +534,14 @@ $("logLiveBtn").addEventListener("click", () => {
 async function loadJobs() {
   let d;
   try { d = await api("/api/jobs"); } catch (e) { return; }
-  const sched = (j) => j.every ? `every ${j.every} min` : `daily at ${j.times.join(", ")}`;
+  const sched = (j) => j.manual ? "on command only" : j.every ? `every ${j.every} min` : `daily at ${j.times.join(", ")}`;
   $("jobsBody").innerHTML = d.jobs.map((j) =>
     `<tr><td><b style="font-weight:600">${esc(j.label)}</b><div class="hint" style="margin:0">${esc(j.steps.join(", "))}</div></td>` +
     `<td>${esc(sched(j))}</td>` +
-    `<td>${j.running ? `<span class="pill run">running</span>` : j.paused ? `<span class="pill dry">paused</span>` : when(j.next)}</td>` +
+    `<td>${j.running ? `<span class="pill run">running</span>` : j.manual ? "–" : j.paused ? `<span class="pill dry">paused</span>` : when(j.next)}</td>` +
     `<td>${j.last ? `${when(j.last.finished)}<div class="hint" style="margin:0;color:${j.last.result === "ok" ? "var(--good)" : "var(--bad)"}">${esc(j.last.result)}</div>` : "–"}</td>` +
     `<td style="white-space:nowrap;text-align:right"><button class="btn" data-job="${esc(j.id)}" data-act="run"${d.busy ? " disabled" : ""}>Run now</button> ` +
-    `<button class="btn" data-job="${esc(j.id)}" data-act="${j.paused ? "resume" : "pause"}">${j.paused ? "Resume" : "Pause"}</button></td></tr>`).join("");
+    (j.manual ? "" : `<button class="btn" data-job="${esc(j.id)}" data-act="${j.paused ? "resume" : "pause"}">${j.paused ? "Resume" : "Pause"}</button>`) + `</td></tr>`).join("");
 }
 $("jobsBody").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-job]");

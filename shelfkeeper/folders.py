@@ -105,7 +105,7 @@ def run_folders(api, library, books, fcfg, state, dry):
         if posixpath.normpath(b.path) == posixpath.normpath(tgt_abs):
             continue
         if moved >= limit:
-            log.info("reached max_moves_per_run (%d); the rest will move next run", limit)
+            log.info("reached max_moves_per_run (%d); the rest move on the next folders run", limit)
             break
 
         cur, tgt, local_root = pm.local(b.path), pm.local(tgt_abs), pm.local(root)

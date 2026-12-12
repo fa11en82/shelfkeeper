@@ -27,6 +27,12 @@ log = logging.getLogger("shelfkeeper")
 STEPS = ("intake", "metadata", "folders", "files", "collections", "covers", "missing", "search")
 
 
+def main_steps(settings):
+    """The steps of the main run: all but those with their own times or 'manual' in step_schedules."""
+    own = settings.get("step_schedules") or {}
+    return [st for st in STEPS if own.get(st, "run") == "run"]
+
+
 # ------------------------------------------------------------ log buffer --
 class LogBuffer(logging.Handler):
     """Keeps recent log lines in memory for the web UI."""
@@ -100,6 +106,9 @@ def run_once(args, info=None):
         only.add("collections")
     if args.covers_only:
         only.add("covers")
+    if not only:        # a plain run is the main run: steps on their own times or on command only are left out
+        only = set(main_steps(settings))
+    manual = [st for st, v in (settings.get("step_schedules") or {}).items() if v == "manual" and st not in only]
 
     def want(step):
         return not only or step in only
@@ -148,6 +157,8 @@ def run_once(args, info=None):
                     books = load_books()
 
             # 2. folders: rename into the template layout, then let ABS rescan
+            if "folders" in manual and lib_cfg.folders and lib_cfg.folders.get("enabled", True):
+                log.info("[%s] folders: renamed only on command (Jobs > Folders > Run now, or --only folders)", name)
             if want("folders") and lib_cfg.folders:
                 if run_folders(api, library, books, lib_cfg.folders, state, dry) and not dry:
                     wait = int(lib_cfg.folders.get("scan_wait_seconds", 60))
@@ -275,10 +286,12 @@ def next_run(times):
 def job_list(cfg):
     """The scheduled jobs: the main run, steps with their own schedule, and the download check."""
     own = cfg.settings.get("step_schedules") or {}
-    main = [st for st in STEPS if st not in own]
+    main = main_steps(cfg.settings)
     jobs = [{"id": "run", "label": "Scheduled run", "steps": main, "times": cfg.settings["schedule"]}]
     for st in STEPS:
-        if st in own:
+        if own.get(st, "run") == "manual":
+            jobs.append({"id": st, "label": f"{st.capitalize()}", "steps": [st], "times": [], "manual": True})
+        elif own.get(st, "run") != "run":
             jobs.append({"id": st, "label": f"{st.capitalize()}", "steps": [st], "times": own[st]})
     intake = [l for l in cfg.libraries.values() if l.intake]
     if intake:
@@ -326,7 +339,7 @@ class Runner:
             pass
         out = []
         for j in self._jobs or []:
-            out.append({**j, "paused": j["id"] in self.paused, "next": None if j["id"] in self.paused
+            out.append({**j, "paused": j["id"] in self.paused, "next": None if j["id"] in self.paused or j.get("manual")
                         else self.job_next.get(j["id"]), "last": self.job_last.get(j["id"]),
                         "running": bool(self.current and self.current.get("job") == j["id"])})
         return out

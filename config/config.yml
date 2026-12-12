@@ -103,6 +103,8 @@ libraries:
     # Renames book folders into one layout. Needs the library mounted into this
     # container (see docker-compose.yml). Moves are renames on the same disk, so
     # ABS keeps the same book, progress and collections. Undo: --undo-moves
+    # Runs ONLY ON COMMAND (Jobs > Folders > Run now, or --run --only folders);
+    # to rename on a schedule: settings.step_schedules: { folders: run }
     folders:
       template: "{author}/{series}/{series_sequence_padded} - {title}"
       template_no_sequence: "{author}/{series}/{title}"

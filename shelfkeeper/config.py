@@ -25,10 +25,13 @@ DEFAULT_SETTINGS = {
     "asset_directory": "/config/assets",
     "request_timeout": 60,
     "notifications": [],            # see notify.py and the guide
-    "step_schedules": {},           # step: [HH:MM, ...] -> that step runs on its own times, not in the main run
+    "step_schedules": {},           # step: [HH:MM, ...] (own times) | "manual" (on command only) | "run" (main run)
     "prowlarr": None,               # url, api_key: search indexers and send books to intake's client
 }
 SCHEDULABLE_STEPS = ("metadata", "folders", "files", "collections", "covers", "missing", "search")
+# Steps that only run when you ask (Run now, --only) unless step_schedules says otherwise. Renaming folders
+# of books already in the library changes paths other tools may use, so it never happens on its own by default.
+DEFAULT_STEP_SCHEDULES = {"folders": "manual"}
 
 COLLECTION_KEYS = {"filter", "sort", "limit", "description", "minimum_items", "sync_mode"}
 DYNAMIC_KEYS = {"type", "name", "filter", "exclude", "include", "min_items", "sort",
@@ -166,16 +169,20 @@ def load(path):
     own = settings.get("step_schedules") or {}
     if not isinstance(own, dict):
         raise ConfigError("settings.step_schedules: expected 'step: [HH:MM, ...]' pairs")
+    own = {**DEFAULT_STEP_SCHEDULES, **own}
     for st, times in list(own.items()):
         if st not in SCHEDULABLE_STEPS:
             raise ConfigError(f"settings.step_schedules: '{st}' must be one of {list(SCHEDULABLE_STEPS)} "
                               "(intake has its own interval_minutes)")
+        if isinstance(times, str) and times.strip().lower() in ("manual", "run"):
+            own[st] = times.strip().lower()
+            continue
         times = [times] if isinstance(times, str) else list(times or [])
         if not times:
-            raise ConfigError(f"settings.step_schedules.{st}: give at least one HH:MM time")
+            raise ConfigError(f"settings.step_schedules.{st}: give HH:MM time(s), 'manual' or 'run'")
         for t in times:
             if not re.fullmatch(r"\d{1,2}:\d{2}", str(t)):
-                raise ConfigError(f"settings.step_schedules.{st}: '{t}' is not HH:MM")
+                raise ConfigError(f"settings.step_schedules.{st}: '{t}' is not HH:MM, 'manual' or 'run'")
         own[st] = times
     settings["step_schedules"] = own
 
