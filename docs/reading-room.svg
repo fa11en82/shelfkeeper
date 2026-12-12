@@ -276,7 +276,6 @@
       <rect x="517" y="419" width="78" height="110" rx="2" stroke="#e2c070" stroke-width="1.8"/>
       <rect x="522" y="424" width="68" height="100" rx="2" stroke="#e2c070" stroke-width="0.9"/>
       <path d="M517 431 L529 419 M595 431 L583 419 M517 517 L529 529 M595 517 L583 529" stroke="#e2c070" stroke-width="1.4"/>
-      <path d="M540 446 H572 M536 456 H576" stroke="#e2c070" stroke-width="2"/>
       <path d="M556 474 L562 486 L575 487 L565 495 L568 508 L556 501 L544 508 L547 495 L537 487 L550 486 Z" fill="#e2c070" stroke="#b8923e" stroke-width="1"/>
       <path d="M512 410 V538" stroke-width="1.2" opacity="0.6"/>
       <!-- headphones: band over the top, cups on both sides -->
@@ -400,6 +399,11 @@
       <!-- the drawing, traced twice -->
       <use xlink:href="#art" href="#art" filter="url(#wobbleB)" opacity="0.3"/>
       <use xlink:href="#art" href="#art" filter="url(#wobbleA)" opacity="0.95"/>
+      <!-- the title on the big book's cover (kept off the wobble so it stays readable) -->
+      <text x="556" y="458" text-anchor="middle" textLength="52" lengthAdjust="spacingAndGlyphs"
+            font-family="Georgia, 'Times New Roman', serif" font-size="11.5" font-weight="bold"
+            fill="#ecc878" stroke="#3a1e10" stroke-width="0.4">shelfkeeper</text>
+      <path d="M536 463 H576" stroke="#e2c070" stroke-width="1"/>
     </g>
 
     <!-- age: stains, darkened edges, shadows of the rolls -->
