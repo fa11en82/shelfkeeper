@@ -21,7 +21,7 @@ import requests
 from . import wanted
 from .intake import AUDIBLE_HOSTS, ROLE_RE, norm_person, norm_text
 from .items import ConfigError
-from .series import SEQ_RE, Catalog
+from .series import SEQ_RE, Catalog, pick_series
 
 log = logging.getLogger("shelfkeeper.watch")
 
@@ -52,7 +52,7 @@ class WatchCatalog(Catalog):
         out = []
         for page in range(pages):
             d = self._get(author=name, num_results=50, page=page, products_sort_by="-ReleaseDate",
-                          response_groups="product_attrs,contributors,series")
+                          response_groups="product_desc,product_attrs,contributors,series")
             ps = d.get("products") or []
             out += [_product(p) for p in ps if p.get("asin") and p.get("title")]
             if len(ps) < 50:
@@ -60,7 +60,7 @@ class WatchCatalog(Catalog):
         return out
 
     def series_title(self, series_asin):
-        p = self._get(f"/{series_asin}", response_groups="product_attrs").get("product") or {}
+        p = self._get(f"/{series_asin}", response_groups="product_desc").get("product") or {}
         return p.get("title") or ""
 
 
@@ -81,9 +81,9 @@ def _series_asin(entry, books, cat):
     key = norm_text(str(entry))
     for b in books:
         if b.asin and any(norm_text(s.name or "") == key for s in b.series):
-            for s in cat.book_series(b.asin):
-                if norm_text(s.get("title") or "") == key:
-                    return s["asin"]
+            pick = pick_series(cat.book_series(b.asin), str(entry))
+            if pick:
+                return pick["asin"]
     return None
 
 
