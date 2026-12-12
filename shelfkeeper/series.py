@@ -41,6 +41,38 @@ def check_config(mc, where):
         raise ConfigError(f"{where}.ignore_series: expected a list of series names")
 
 
+SERIES_NOISE = re.compile(r"^the |(?: (?:series|saga|trilogy|duology|cycle|sequence|novels|books))+$")
+
+
+def _series_key(name):
+    """Looser series key: 'The Mistborn Saga' and 'Mistborn' both give 'mistborn'."""
+    k = norm_text(name)
+    loose = SERIES_NOISE.sub("", SERIES_NOISE.sub("", k)).strip()
+    return loose or k
+
+
+def pick_series(found, name):
+    """The one of Audible's series of a book ([{asin, title, sequence}]) that is the library's series
+    `name`. Audible's names often differ a little ('The Mistborn Saga' for 'Mistborn'), and a book
+    is often in a wider series too ('The Cosmere'). None when it isn't clear which one."""
+    if not found:
+        return None
+    key = norm_text(name or "")
+    for s in found:                                   # 1. the same name
+        if norm_text(s.get("title") or "") == key:
+            return s
+    loose = _series_key(name or "")
+    same = [s for s in found if _series_key(s.get("title") or "") == loose]
+    if len(same) == 1:                                # 2. the same name without 'The' / 'Saga' / 'Series'
+        return same[0]
+    words = f" {loose} "
+    part = [s for s in found if loose and (words in f" {_series_key(s.get('title') or '')} "
+                                           or f" {_series_key(s.get('title') or '')} " in words)]
+    if len(part) == 1:                                # 3. one name inside the other
+        return part[0]
+    return found[0] if len(found) == 1 else None      # 4. the book is in one series only
+
+
 class Catalog:
     """Audible's public catalog: a book's series, a series' books, and product details."""
 
@@ -74,7 +106,7 @@ class Catalog:
         out = {}
         for i in range(0, len(asins), BATCH):
             chunk = asins[i:i + BATCH]
-            d = self._get(asins=",".join(chunk), num_results=len(chunk), response_groups="product_attrs,contributors")
+            d = self._get(asins=",".join(chunk), num_results=len(chunk), response_groups="product_desc,product_attrs,contributors")
             for p in d.get("products") or []:
                 if p.get("asin") and p.get("title"):
                     out[p["asin"]] = {
@@ -132,7 +164,6 @@ def run_missing(api, library, books, mc, state, dry, notifier=None):
         members = groups[sname]
         owned_asins = {b.asin for b, _ in members if b.asin}
         owned_seq = {_seq_num(q) for _, q in members if q}
-        key = norm_text(sname)
         prev = report.get(sname) or {}
         entry = {"checked": time.time(), "owned": len(members), "missing": [], "series_asin": prev.get("series_asin")}
         try:
@@ -140,9 +171,7 @@ def run_missing(api, library, books, mc, state, dry, notifier=None):
                 for b, _ in members:
                     if not b.asin:
                         continue
-                    found = cat.book_series(b.asin)
-                    pick = next((s for s in found if norm_text(s.get("title") or "") == key), None) \
-                        or (found[0] if len(found) == 1 else None)
+                    pick = pick_series(cat.book_series(b.asin), sname)
                     if pick:
                         entry["series_asin"] = pick["asin"]
                         break
