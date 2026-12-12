@@ -15,6 +15,8 @@ match and keeping it that way as books come and go. Metadata, collections, cover
 Audiobookshelf's own API and tools; it starts in dry-run mode so you can see what it would do first, and covers and
 folder moves can be undone.
 
+**Documentation: the [wiki](https://github.com/fa11en82/shelfkeeper/wiki)** has setup, every feature, a full configuration reference and an FAQ.
+
 What it does:
 
 - **Collections**: rule-based (`Recently Added`, `Quick Listens`, genre + year, and so on) and automatic (one collection per series, author, narrator, decade, genre, and so on). Collections are kept in sync, sorted, and deleted when you remove them from the config.
@@ -85,7 +87,7 @@ New to it? **[The setup guide](docs/SETUP.md) walks through everything in order*
 5. Open `http://<docker-host>:8585`, log in as `admin`, set your library name on the **Config** tab, and click **Run** with **Dry run** ticked.
 6. When the log looks right, set `dry_run: false`.
 
-**The [guide](docs/GUIDE.md) explains each feature in detail**, including:
+**The [wiki](https://github.com/fa11en82/shelfkeeper/wiki) (also in [docs/GUIDE.md](docs/GUIDE.md)) explains each feature in detail**, including:
 - intake with a seedbox and a sync tool;
 - MyAnonamouse and Audible author matching;
 - reviews in the web UI;
