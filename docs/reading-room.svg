@@ -68,7 +68,11 @@
         <circle cx="240" cy="44" r="8"/><rect x="214" y="30" width="52" height="34"/>
         <rect x="60" y="232" width="360" height="300"/>
         <rect x="416" y="94" width="252" height="440"/>
-        <path d="M646 66 H1154 V532 H646 Z"/>
+        <path d="M724 474 V196 C724 120 816 90 900 90 C984 90 1076 120 1076 196 V474 Z"/>
+        <path d="M706 470 H1094 V502 H706 Z"/>
+        <path d="M676 80 C680 200 668 300 680 360 C676 430 664 480 650 528 L690 528 C706 450 716 400 726 340 C696 300 712 200 696 76 Z"/>
+        <path d="M1124 80 C1120 200 1132 300 1120 360 C1124 430 1136 480 1150 528 L1110 528 C1094 450 1084 400 1074 340 C1104 300 1088 200 1104 76 Z"/>
+        <path d="M672 64 H1128 V80 H672 Z M700 76 C760 132 840 132 900 96 C960 132 1040 132 1100 76 Z"/>
         <path d="M440 512 C432 486 450 470 478 470 C470 410 488 370 556 368 C624 370 644 410 636 470 C664 470 684 486 676 512 V532 H440 Z"/>
         <rect x="714" y="420" width="112" height="112"/>
       </g>
@@ -121,17 +125,17 @@
       <path d="M156 528 V384 C156 348 194 332 240 332 C286 332 324 348 324 384 V528" fill="url(#cross)" stroke-width="1.5"/>
       <!-- grate, logs and fire -->
       <path d="M176 506 H304 M182 494 V514 M206 494 V514 M230 494 V514 M254 494 V514 M278 494 V514 M300 494 V514" stroke-width="1.6"/>
-      <path d="M186 490 C210 478 260 478 294 490 C270 500 214 500 186 490 Z" fill="#f4ecd8"/>
+      <path d="M186 490 C210 478 260 478 294 490 C270 500 214 500 186 490 Z" fill="#6a3c22"/>
       <path d="M200 488 C190 460 214 448 208 420 C228 440 230 462 222 478 C236 460 238 430 248 402 C266 436 272 462 262 484 C276 470 280 452 290 440 C298 466 294 480 284 490"
-            fill="#f4ecd8" stroke-width="2"/>
-      <path d="M226 486 C220 468 232 458 234 444 C246 462 248 474 244 486" stroke-width="1.4"/>
+            fill="#ffc861" stroke-width="2"/>
+      <path d="M226 486 C220 468 232 458 234 444 C246 462 248 474 244 486" fill="#fff1b0" stroke-width="1.4"/>
       <!-- fender -->
       <path d="M128 528 C150 516 330 516 352 528" stroke-width="1.8"/>
       <!-- on the mantel: candlesticks, carriage clock, vase -->
       <path d="M92 236 V214 M86 236 H98 M88 214 H96 M92 214 V186 M92 186 C88 180 92 174 92 170 C92 174 96 180 92 186" stroke-width="1.5"/>
       <path d="M388 236 V214 M382 236 H394 M384 214 H392 M388 214 V188 M388 188 C384 182 388 176 388 172 C388 176 392 182 388 188" stroke-width="1.5"/>
-      <path d="M212 236 V196 C212 184 268 184 268 196 V236 Z"/>
-      <circle cx="240" cy="210" r="15" stroke-width="1.5"/>
+      <path d="M212 236 V196 C212 184 268 184 268 196 V236 Z" fill="#c9a24a"/>
+      <circle cx="240" cy="210" r="15" fill="#f3e8cc" stroke-width="1.5"/>
       <path d="M240 210 V200 M240 210 L247 214" stroke-width="1.4"/>
       <path d="M226 184 C230 176 250 176 254 184" stroke-width="1.4"/>
       <path d="M318 236 C306 228 306 206 316 198 C312 190 314 184 322 182 C330 184 332 190 328 198 C338 206 338 228 326 236 Z" fill="url(#hatchLight)"/>
@@ -148,41 +152,39 @@
       <path d="M452 166 L470 150 M452 184 L486 150 M556 172 L578 150 M556 194 L600 150" stroke-width="0.9" opacity="0.5"/>
       <!-- books: upper left -->
       <g stroke-width="1.5">
-        <rect x="448" y="172" width="14" height="64"/><rect x="462" y="178" width="12" height="58"/>
-        <rect x="474" y="168" width="16" height="68" fill="url(#hatchLight)"/><rect x="490" y="182" width="11" height="54"/>
-        <rect x="501" y="174" width="14" height="62"/>
-        <!-- the book wearing headphones -->
-        <rect x="517" y="172" width="20" height="64"/>
-        <path d="M512 194 C512 158 542 158 542 194" stroke-width="3"/>
-        <rect x="507" y="190" width="9" height="16" rx="3" fill="#2f2923"/><rect x="538" y="190" width="9" height="16" rx="3" fill="#2f2923"/>
+        <rect fill="#8e3b32" x="448" y="172" width="14" height="64"/><rect fill="#2f4f6e" x="462" y="178" width="12" height="58"/>
+        <rect fill="#4a6e4c" x="474" y="168" width="16" height="68"/><rect fill="#b08a3a" x="490" y="182" width="11" height="54"/>
+        <rect fill="#6e4a6a" x="501" y="174" width="14" height="62"/>
+        <!-- more books -->
+        <rect fill="#8a5a34" x="517" y="172" width="20" height="64"/>
         <path d="M448 186 H462 M448 222 H462 M474 182 H490 M474 220 H490 M501 188 H515 M501 226 H515" stroke-width="1"/>
       </g>
       <!-- upper right: leaning books and a globe -->
       <g stroke-width="1.5">
-        <rect x="548" y="176" width="13" height="60"/><rect x="561" y="170" width="15" height="66" fill="url(#hatchLight)"/>
-        <rect x="580" y="184" width="12" height="52" transform="rotate(-15 592 236)"/>
+        <rect fill="#a8653a" x="548" y="176" width="13" height="60"/><rect fill="#3e5f66" x="561" y="170" width="15" height="66"/>
+        <rect fill="#8e3b32" x="580" y="184" width="12" height="52" transform="rotate(-15 592 236)"/>
         <circle cx="620" cy="204" r="18"/><path d="M602 204 H638 M620 186 C610 196 610 212 620 222 M620 186 C630 196 630 212 620 222" stroke-width="1"/>
         <path d="M620 222 V232 M610 234 H630" />
       </g>
       <!-- middle shelves -->
       <g stroke-width="1.5">
-        <rect x="448" y="262" width="16" height="64" fill="url(#hatchLight)"/><rect x="464" y="268" width="13" height="58"/>
-        <rect x="477" y="258" width="15" height="68"/><rect x="492" y="272" width="12" height="54" fill="url(#hatch)"/>
-        <rect x="504" y="264" width="17" height="62"/><rect x="521" y="270" width="14" height="56"/>
-        <rect x="550" y="306" width="84" height="10"/><rect x="554" y="296" width="76" height="10" fill="url(#hatchLight)"/><rect x="558" y="286" width="68" height="10"/>
-        <rect x="548" y="258" width="14" height="28"/>
-        <rect x="448" y="354" width="13" height="66"/><rect x="461" y="362" width="16" height="58" fill="url(#hatch)"/>
-        <rect x="477" y="350" width="14" height="70"/><rect x="491" y="358" width="18" height="62"/>
-        <rect x="509" y="364" width="13" height="56" fill="url(#hatchLight)"/><rect x="522" y="352" width="15" height="68"/>
-        <rect x="548" y="358" width="15" height="62"/><rect x="563" y="352" width="13" height="68" fill="url(#hatchLight)"/>
-        <rect x="576" y="364" width="18" height="56"/><rect x="594" y="356" width="14" height="64"/><rect x="608" y="350" width="16" height="70" fill="url(#hatch)"/>
+        <rect fill="#2f4f6e" x="448" y="262" width="16" height="64"/><rect fill="#4a6e4c" x="464" y="268" width="13" height="58"/>
+        <rect fill="#b08a3a" x="477" y="258" width="15" height="68"/><rect fill="#6e4a6a" x="492" y="272" width="12" height="54"/>
+        <rect fill="#8a5a34" x="504" y="264" width="17" height="62"/><rect fill="#a8653a" x="521" y="270" width="14" height="56"/>
+        <rect fill="#3e5f66" x="550" y="306" width="84" height="10"/><rect fill="#8e3b32" x="554" y="296" width="76" height="10"/><rect fill="#2f4f6e" x="558" y="286" width="68" height="10"/>
+        <rect fill="#4a6e4c" x="548" y="258" width="14" height="28"/>
+        <rect fill="#b08a3a" x="448" y="354" width="13" height="66"/><rect fill="#6e4a6a" x="461" y="362" width="16" height="58"/>
+        <rect fill="#8a5a34" x="477" y="350" width="14" height="70"/><rect fill="#a8653a" x="491" y="358" width="18" height="62"/>
+        <rect fill="#3e5f66" x="509" y="364" width="13" height="56"/><rect fill="#8e3b32" x="522" y="352" width="15" height="68"/>
+        <rect fill="#2f4f6e" x="548" y="358" width="15" height="62"/><rect fill="#4a6e4c" x="563" y="352" width="13" height="68"/>
+        <rect fill="#b08a3a" x="576" y="364" width="18" height="56"/><rect fill="#6e4a6a" x="594" y="356" width="14" height="64"/><rect fill="#8a5a34" x="608" y="350" width="16" height="70"/>
       </g>
       <g stroke-width="1.5">
-        <rect x="448" y="450" width="18" height="66"/><rect x="466" y="458" width="14" height="58" fill="url(#hatchLight)"/>
-        <rect x="480" y="446" width="15" height="70"/><rect x="495" y="456" width="16" height="60"/>
-        <rect x="511" y="450" width="14" height="66" fill="url(#hatch)"/><rect x="548" y="456" width="16" height="60"/>
-        <rect x="564" y="448" width="14" height="68"/><rect x="578" y="458" width="17" height="58" fill="url(#hatchLight)"/>
-        <rect x="595" y="450" width="15" height="66"/><rect x="610" y="456" width="22" height="60"/>
+        <rect fill="#a8653a" x="448" y="450" width="18" height="66"/><rect fill="#3e5f66" x="466" y="458" width="14" height="58"/>
+        <rect fill="#8e3b32" x="480" y="446" width="15" height="70"/><rect fill="#2f4f6e" x="495" y="456" width="16" height="60"/>
+        <rect fill="#4a6e4c" x="511" y="450" width="14" height="66"/><rect fill="#b08a3a" x="548" y="456" width="16" height="60"/>
+        <rect fill="#6e4a6a" x="564" y="448" width="14" height="68"/><rect fill="#8a5a34" x="578" y="458" width="17" height="58"/>
+        <rect fill="#a8653a" x="595" y="450" width="15" height="66"/><rect fill="#3e5f66" x="610" y="456" width="22" height="60"/>
       </g>
 
       <!-- ===================================================== arched sash window -->
@@ -231,10 +233,10 @@
       <path d="M700 344 V372 M694 372 C694 386 706 386 706 372 Z M1100 344 V372 M1094 372 C1094 386 1106 386 1106 372 Z" stroke-width="1.4"/>
 
       <!-- ===================================================== Persian rug with fringe -->
-      <path d="M150 640 L260 560 H700 L790 640 Z" fill="#f4ecd8"/>
-      <path d="M180 630 L272 568 H690 L766 630 Z" stroke-width="1.3"/>
-      <path d="M206 620 L284 576 H678 L742 620 Z" stroke-width="1.1"/>
-      <path d="M420 584 L470 598 L420 612 L370 598 Z M420 590 L446 598 L420 606 L394 598 Z" stroke-width="1.2"/>
+      <path d="M150 640 L260 560 H700 L790 640 Z" fill="#34506e"/>
+      <path d="M180 630 L272 568 H690 L766 630 Z" fill="#c09a4a" stroke-width="1.3"/>
+      <path d="M206 620 L284 576 H678 L742 620 Z" fill="#8e3a30" stroke-width="1.1"/>
+      <path d="M420 584 L470 598 L420 612 L370 598 Z M420 590 L446 598 L420 606 L394 598 Z" fill="#d8b56a" stroke-width="1.2"/>
       <path d="M150 640 L144 652 M170 640 L165 652 M190 640 L186 652 M210 640 L207 652 M230 640 L228 652 M250 640 L249 652 M270 640 L270 652
                M290 640 L291 652 M310 640 L312 652 M330 640 L333 652 M350 640 L354 652 M370 640 L375 652 M390 640 L396 652 M410 640 L417 652
                M430 640 L438 652 M450 640 L459 652 M470 640 L480 652 M490 640 L501 652 M510 640 L522 652 M530 640 L543 652 M550 640 L564 652
@@ -243,43 +245,60 @@
 
       <!-- ===================================================== buttoned wingback chair -->
       <path d="M474 606 C470 620 468 630 476 638 M636 606 C640 620 642 630 634 638" stroke-width="2.4"/>
-      <path d="M478 470 C470 410 488 376 556 372 C624 376 642 410 636 470 L640 600 L474 604 Z" fill="#f4ecd8"/>
+      <path d="M478 470 C470 410 488 376 556 372 C624 376 642 410 636 470 L640 600 L474 604 Z" fill="#4f7a5a"/>
       <!-- wings -->
-      <path d="M478 470 C454 456 440 476 446 500 C452 520 470 520 478 512" fill="#f4ecd8"/>
-      <path d="M636 470 C660 456 674 476 668 500 C662 520 644 520 636 512" fill="#f4ecd8"/>
+      <path d="M478 470 C454 456 440 476 446 500 C452 520 470 520 478 512" fill="#45704f"/>
+      <path d="M636 470 C660 456 674 476 668 500 C662 520 644 520 636 512" fill="#45704f"/>
       <!-- rolled arms -->
-      <path d="M440 512 C432 486 470 484 484 506 L488 606 L446 606 Z" fill="#f4ecd8"/>
-      <path d="M674 512 C682 486 644 484 630 506 L626 606 L668 606 Z" fill="#f4ecd8"/>
+      <path d="M440 512 C432 486 470 484 484 506 L488 606 L446 606 Z" fill="#416b4b"/>
+      <path d="M674 512 C682 486 644 484 630 506 L626 606 L668 606 Z" fill="#3b6345"/>
       <path d="M448 520 C446 506 464 502 474 514 M666 520 C668 506 650 502 640 514" stroke-width="1.3"/>
       <!-- tufting: diamond lines and buttons -->
       <g stroke-width="1" opacity="0.85">
         <path d="M500 400 L556 456 L612 400 M500 456 L556 400 L612 456 M528 428 L556 400 M584 428 L556 400"/>
         <path d="M500 456 L528 484 L556 456 L584 484 L612 456 M500 400 L528 380 M612 400 L584 380"/>
       </g>
-      <g fill="#2f2923" stroke="none">
+      <g fill="#c9a24a" stroke="#2f2923" stroke-width="0.8">
         <circle cx="528" cy="428" r="2.6"/><circle cx="584" cy="428" r="2.6"/><circle cx="556" cy="400" r="2.6"/>
         <circle cx="556" cy="456" r="2.6"/><circle cx="500" cy="456" r="2.6"/><circle cx="612" cy="456" r="2.6"/>
         <circle cx="528" cy="484" r="2.6"/><circle cx="584" cy="484" r="2.6"/><circle cx="500" cy="400" r="2.6"/><circle cx="612" cy="400" r="2.6"/>
       </g>
       <!-- seat cushion and skirt -->
-      <path d="M484 530 C520 516 600 516 630 530 L630 568 L484 570 Z" fill="#f4ecd8"/>
-      <path d="M484 570 L630 568 L632 600 L482 602 Z" fill="#f4ecd8"/>
+      <path d="M484 530 C520 516 600 516 630 530 L630 568 L484 570 Z" fill="#5a8463"/>
+      <path d="M484 570 L630 568 L632 600 L482 602 Z" fill="#3d6347"/>
       <path d="M484 570 L630 568 L632 600 L482 602 Z" fill="url(#hatchLight)"/>
-      <!-- open book on the seat -->
-      <path d="M522 534 C540 524 556 526 560 532 C566 526 582 524 598 534 L596 546 C582 540 568 540 560 546 C552 540 538 540 524 546 Z" fill="#f4ecd8" stroke-width="1.5"/>
-      <path d="M560 532 V546 M530 536 H552 M530 540 H550 M568 536 H590 M570 540 H590" stroke-width="0.8"/>
+      <!-- the big book, sitting in the chair with its headphones on -->
+      <path d="M512 540 C540 548 580 548 610 540" stroke-width="1.2" opacity="0.6"/>
+      <path d="M604 410 L616 404 V530 L604 538 Z" fill="#efe2c2" stroke-width="1.6"/>
+      <path d="M606 418 L614 414 M606 434 L614 430 M606 450 L614 446 M606 466 L614 462 M606 482 L614 478 M606 498 L614 494 M606 514 L614 510" stroke-width="0.8"/>
+      <path d="M508 410 L520 404 H616 L604 410 Z" fill="#6a3a24" stroke-width="1.6"/>
+      <rect x="508" y="410" width="96" height="128" rx="3" fill="#7a3e26" stroke-width="2.2"/>
+      <rect x="517" y="419" width="78" height="110" rx="2" stroke="#e2c070" stroke-width="1.8"/>
+      <rect x="522" y="424" width="68" height="100" rx="2" stroke="#e2c070" stroke-width="0.9"/>
+      <path d="M517 431 L529 419 M595 431 L583 419 M517 517 L529 529 M595 517 L583 529" stroke="#e2c070" stroke-width="1.4"/>
+      <path d="M540 446 H572 M536 456 H576" stroke="#e2c070" stroke-width="2"/>
+      <path d="M556 474 L562 486 L575 487 L565 495 L568 508 L556 501 L544 508 L547 495 L537 487 L550 486 Z" fill="#e2c070" stroke="#b8923e" stroke-width="1"/>
+      <path d="M512 410 V538" stroke-width="1.2" opacity="0.6"/>
+      <!-- headphones: band over the top, cups on both sides -->
+      <path d="M498 456 C496 392 524 374 556 374 C590 374 618 392 616 456" stroke-width="7" stroke="#2f2923"/>
+      <path d="M498 456 C496 392 524 374 556 374 C590 374 618 392 616 456" stroke-width="3" stroke="#9a3b2e"/>
+      <rect x="488" y="446" width="22" height="40" rx="8" fill="#9a3b2e" stroke-width="2"/>
+      <rect x="604" y="446" width="22" height="40" rx="8" fill="#9a3b2e" stroke-width="2"/>
+      <rect x="484" y="452" width="8" height="28" rx="4" fill="#3a2a24" stroke-width="1.2"/>
+      <rect x="622" y="452" width="8" height="28" rx="4" fill="#3a2a24" stroke-width="1.2"/>
+      <path d="M492 462 H506 M492 470 H506 M608 462 H622 M608 470 H622" stroke-width="0.8" opacity="0.7"/>
       <!-- shadow under the chair -->
       <path d="M470 606 C520 618 600 618 646 606 L640 616 C600 626 520 626 476 616 Z" fill="url(#hatch)" stroke="none"/>
 
       <!-- ===================================================== pedestal table, oil lamp, tea -->
-      <ellipse cx="770" cy="520" rx="52" ry="10" fill="#f4ecd8"/>
+      <ellipse cx="770" cy="520" rx="52" ry="10" fill="#7a4a2a"/>
       <path d="M718 520 V526 C740 536 800 536 822 526 V520" stroke-width="1.4"/>
       <path d="M766 532 V588 M774 532 V588 M770 588 C750 596 740 606 734 618 M770 588 C790 596 800 606 806 618 M770 588 V616" stroke-width="1.8"/>
       <!-- oil lamp with a glass globe -->
-      <path d="M756 518 C752 506 788 506 784 518 Z"/>
-      <path d="M764 506 V496 C756 490 756 478 770 474 C784 478 784 490 776 496 V506"/>
+      <path d="M756 518 C752 506 788 506 784 518 Z" fill="#c9a24a"/>
+      <path d="M764 506 V496 C756 490 756 478 770 474 C784 478 784 490 776 496 V506" fill="#c9a24a"/>
       <path d="M770 474 V462 M762 462 H778"/>
-      <path d="M770 462 C748 460 744 436 752 424 C758 414 782 414 788 424 C796 436 792 460 770 462 Z" fill="#f4ecd8"/>
+      <path d="M770 462 C748 460 744 436 752 424 C758 414 782 414 788 424 C796 436 792 460 770 462 Z" fill="#f6dc94"/>
       <path d="M770 452 C766 444 774 440 770 432" stroke-width="1.3"/>
       <!-- teacup and saucer -->
       <path d="M800 518 C800 512 830 512 830 518" stroke-width="1.4"/>
@@ -292,22 +311,120 @@
       <rect x="1150" y="52" width="50" height="372" fill="url(#hatchLight)" stroke="none" opacity="0.7"/>
       <path d="M0 528 L120 528 L0 600 Z M1200 528 L1080 528 L1200 610 Z" fill="url(#hatch)" stroke="none" opacity="0.6"/>
     </g>
+
+    <!-- colour layer and scroll -->
+    <mask id="floorOnly" maskUnits="userSpaceOnUse" x="0" y="0" width="1200" height="675">
+      <rect width="1200" height="675" fill="#fff"/>
+      <path d="M150 640 L260 560 H700 L790 640 Z" fill="#000"/>
+    </mask>
+    <linearGradient id="mtnFar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9a7aa8"/><stop offset="1" stop-color="#c78a8a"/></linearGradient>
+    <linearGradient id="mtnMid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6e5a8a"/><stop offset="1" stop-color="#8a6a8a"/></linearGradient>
+    <radialGradient id="parch" cx="0.5" cy="0.48" r="0.7">
+      <stop offset="0" stop-color="#f2e3bd"/><stop offset="0.65" stop-color="#e6cf9c"/><stop offset="1" stop-color="#c9a46a"/>
+    </radialGradient>
+    <linearGradient id="burnTB" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6a4520" stop-opacity="0.55"/><stop offset="0.08" stop-color="#6a4520" stop-opacity="0"/>
+      <stop offset="0.92" stop-color="#6a4520" stop-opacity="0"/><stop offset="1" stop-color="#6a4520" stop-opacity="0.6"/>
+    </linearGradient>
+    <linearGradient id="roll" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8a6438"/><stop offset="0.35" stop-color="#e9d3a2"/><stop offset="0.55" stop-color="#f3e2bc"/>
+      <stop offset="0.8" stop-color="#b8905a"/><stop offset="1" stop-color="#7a5630"/>
+    </linearGradient>
+    <linearGradient id="rod" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3e2414"/><stop offset="0.45" stop-color="#9a6a3c"/><stop offset="1" stop-color="#3a2212"/>
+    </linearGradient>
+    <linearGradient id="rollShadowL" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4a2e14" stop-opacity="0.45"/><stop offset="1" stop-color="#4a2e14" stop-opacity="0"/></linearGradient>
+    <linearGradient id="rollShadowR" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#4a2e14" stop-opacity="0.45"/><stop offset="1" stop-color="#4a2e14" stop-opacity="0"/></linearGradient>
+    <filter id="ragged" x="-5%" y="-10%" width="110%" height="120%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="4" seed="21" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="22" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="stains" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.006" numOctaves="4" seed="33"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.42  0 0 0 0 0.27  0 0 0 0 0.1  0 0 0 2.4 -1.25"/>
+    </filter>
+    <mask id="parchMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1200" height="675">
+      <path d="M96 42 H1104 V633 H96 Z" fill="#fff" filter="url(#ragged)"/>
+    </mask>
   </defs>
 
-  <!-- paper -->
-  <rect width="1200" height="675" fill="#f4ecd8"/>
-  <rect width="1200" height="675" filter="url(#paper)" opacity="0.5"/>
+  <!-- ================================================================ the scroll -->
+  <g mask="url(#parchMask)">
+    <rect width="1200" height="675" fill="url(#parch)"/>
+    <rect width="1200" height="675" filter="url(#paper)" opacity="0.45"/>
 
-  <!-- a touch of colored pencil: the sunset and the fire -->
-  <g filter="url(#wash)" opacity="0.55">
-    <path d="M740 470 V200 C740 134 822 106 900 106 C978 106 1060 134 1060 200 V470 Z" fill="url(#skyWash)"/>
-    <ellipse cx="240" cy="452" rx="90" ry="70" fill="url(#fireWash)"/>
-    <ellipse cx="770" cy="442" rx="34" ry="30" fill="url(#fireWash)" opacity="0.7"/>
+    <g transform="translate(110 60) scale(0.817)">
+      <!-- colored pencil under the lines -->
+      <g filter="url(#wash)" opacity="0.62">
+        <rect x="0" y="0" width="1200" height="52" fill="#d9c08a"/>
+        <rect x="0" y="52" width="1200" height="372" fill="#5f8a7a" mask="url(#wallOnly)"/>
+        <rect x="0" y="424" width="1200" height="104" fill="#7a4a2a" mask="url(#wallOnly)"/>
+        <rect x="0" y="528" width="1200" height="147" fill="#9a6a3e" mask="url(#floorOnly)"/>
+        <!-- fireplace: walnut mantel and pillars, marble surround, gilt mirror -->
+        <path d="M120 240 V128 C120 78 170 58 240 58 C310 58 360 78 360 128 V240 Z" fill="#c9a24a"/>
+        <path d="M142 236 V132 C142 96 182 80 240 80 C298 80 338 96 338 132 V236 Z" fill="#a9c0c8"/>
+        <rect x="64" y="236" width="352" height="64" fill="#6a3c22"/>
+        <path d="M80 262 H142 V528 H80 Z M338 262 H400 V528 H338 Z" fill="#6a3c22"/>
+        <path d="M126 300 H354 V528 H338 V380 C338 336 294 318 240 318 C186 318 142 336 142 380 V528 H126 Z" fill="#d8d0c0"/>
+        <path d="M156 528 V384 C156 348 194 332 240 332 C286 332 324 348 324 384 V528 Z" fill="#3a2a22"/>
+        <ellipse cx="240" cy="462" rx="80" ry="64" fill="url(#fireWash)"/>
+        <!-- bookcase -->
+        <path d="M420 140 H664 L654 122 H430 Z M430 140 H654 V528 H430 Z" fill="#6a3c22"/>
+        <rect x="442" y="150" width="200" height="366" fill="#3e2416"/>
+        <!-- window: painted frame, sunset, mountains -->
+        <path d="M724 474 V196 C724 120 816 90 900 90 C984 90 1076 120 1076 196 V474 Z" fill="#efe6d0"/>
+        <path d="M740 470 V200 C740 134 822 106 900 106 C978 106 1060 134 1060 200 V470 Z" fill="url(#skyWash)"/>
+        <g clip-path="url(#glass)">
+          <circle cx="914" cy="318" r="34" fill="#ffe6a0"/>
+          <path d="M738 344 L780 300 L806 318 L846 268 L874 300 L898 318 L930 322 L960 302 L994 262 L1030 298 L1062 280 V470 H738 Z" fill="url(#mtnFar)"/>
+          <path d="M738 380 L772 350 L810 372 L852 336 L892 372 L938 344 L982 376 L1030 346 L1062 368 V470 H738 Z" fill="url(#mtnMid)"/>
+          <path d="M738 414 C786 396 844 410 892 400 S1000 392 1062 408 V470 H738 Z" fill="#3e4a3a"/>
+        </g>
+        <path d="M710 474 H1090 V490 H710 Z" fill="#efe6d0"/>
+        <path d="M1000 474 L1006 448 H1036 L1042 474 Z" fill="#b0603a"/>
+        <path d="M984 428 C1000 420 1040 400 1058 434 C1040 446 1000 446 984 428 Z" fill="#5a8a4a"/>
+        <!-- curtains, valance, rod, tassels -->
+        <path d="M676 80 C680 200 668 300 680 360 C676 430 664 480 650 528 L690 528 C706 450 716 400 726 340 C696 300 712 200 696 76 Z" fill="#8e2a2e"/>
+        <path d="M1124 80 C1120 200 1132 300 1120 360 C1124 430 1136 480 1150 528 L1110 528 C1094 450 1084 400 1074 340 C1104 300 1088 200 1104 76 Z" fill="#8e2a2e"/>
+        <path d="M700 76 C760 132 840 132 900 96 C960 132 1040 132 1100 76 Z" fill="#a33a36"/>
+        <rect x="680" y="68" width="440" height="8" fill="#c9a24a"/>
+        <path d="M694 372 C694 386 706 386 706 372 Z M1094 372 C1094 386 1106 386 1106 372 Z M690 336 H730 V346 H690 Z M1070 336 H1110 V346 H1070 Z" fill="#d8b04a"/>
+        <!-- table legs, cup, candlesticks, vase, globe -->
+        <path d="M762 530 H778 V590 H762 Z" fill="#7a4a2a"/>
+        <path d="M804 504 H826 V516 H804 Z" fill="#e8f0f4"/>
+        <path d="M84 214 H100 V236 H84 Z M380 214 H396 V236 H380 Z" fill="#c9a24a"/>
+        <path d="M318 236 C306 228 306 206 316 198 C312 190 314 184 322 182 C330 184 332 190 328 198 C338 206 338 228 326 236 Z" fill="#3e6a8a"/>
+        <ellipse cx="620" cy="204" rx="18" ry="18" fill="#6a9ab0"/>
+      </g>
+
+      <!-- the drawing, traced twice -->
+      <use xlink:href="#art" href="#art" filter="url(#wobbleB)" opacity="0.3"/>
+      <use xlink:href="#art" href="#art" filter="url(#wobbleA)" opacity="0.95"/>
+    </g>
+
+    <!-- age: stains, darkened edges, shadows of the rolls -->
+    <rect width="1200" height="675" filter="url(#stains)" opacity="0.45"/>
+    <rect width="1200" height="675" fill="url(#burnTB)"/>
+    <rect x="96" y="0" width="60" height="675" fill="url(#rollShadowL)"/>
+    <rect x="1044" y="0" width="60" height="675" fill="url(#rollShadowR)"/>
   </g>
 
-  <!-- the drawing, traced twice -->
-  <use xlink:href="#art" href="#art" filter="url(#wobbleB)" opacity="0.35"/>
-  <use xlink:href="#art" href="#art" filter="url(#wobbleA)" opacity="0.92"/>
-
-  <rect width="1200" height="675" fill="url(#vig)"/>
+  <!-- ================================================================ rolled ends with wooden rods -->
+  <g stroke="#4a3018" stroke-width="1.5">
+    <rect x="66" y="4" width="16" height="26" fill="url(#rod)"/><rect x="66" y="645" width="16" height="26" fill="url(#rod)"/>
+    <rect x="1118" y="4" width="16" height="26" fill="url(#rod)"/><rect x="1118" y="645" width="16" height="26" fill="url(#rod)"/>
+    <circle cx="74" cy="8" r="7" fill="#7a4a24"/><circle cx="74" cy="667" r="7" fill="#7a4a24"/>
+    <circle cx="1126" cy="8" r="7" fill="#7a4a24"/><circle cx="1126" cy="667" r="7" fill="#7a4a24"/>
+    <rect x="46" y="26" width="56" height="623" rx="6" fill="url(#roll)"/>
+    <rect x="1098" y="26" width="56" height="623" rx="6" fill="url(#roll)"/>
+    <ellipse cx="74" cy="28" rx="28" ry="7" fill="#d8bd88"/><ellipse cx="74" cy="647" rx="28" ry="7" fill="#c9a874"/>
+    <ellipse cx="1126" cy="28" rx="28" ry="7" fill="#d8bd88"/><ellipse cx="1126" cy="647" rx="28" ry="7" fill="#c9a874"/>
+  </g>
+  <g fill="none" stroke="#7a5630" stroke-width="1">
+    <ellipse cx="74" cy="28" rx="18" ry="4.5"/><ellipse cx="74" cy="28" rx="9" ry="2.4"/>
+    <ellipse cx="1126" cy="28" rx="18" ry="4.5"/><ellipse cx="1126" cy="28" rx="9" ry="2.4"/>
+    <ellipse cx="74" cy="647" rx="18" ry="4.5"/><ellipse cx="1126" cy="647" rx="18" ry="4.5"/>
+    <path d="M58 120 C66 124 82 124 90 120 M58 300 C66 304 82 304 90 300 M58 480 C66 484 82 484 90 480
+             M1110 160 C1118 164 1134 164 1142 160 M1110 360 C1118 364 1134 364 1142 360 M1110 540 C1118 544 1134 544 1142 540" opacity="0.6"/>
+  </g>
 </svg>
