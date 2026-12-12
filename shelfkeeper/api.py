@@ -65,7 +65,7 @@ class ABS:
         return data.get("results", data.get("collections", []))
 
     def get_item(self, item_id):
-        return self._req("GET", f"/api/items/{item_id}").json()
+        return self._req("GET", f"/api/items/{item_id}", params={"expanded": 1}).json()
 
     def get_cover_raw(self, item_id):
         r = self._req("GET", f"/api/items/{item_id}/cover", ok404=True, params={"raw": 1})
