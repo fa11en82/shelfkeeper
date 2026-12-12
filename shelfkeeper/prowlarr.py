@@ -24,6 +24,7 @@ import requests
 
 from .clients import IntakeError, redact
 from .intake import norm_person, norm_text, split_authors
+from .series import _series_key
 
 log = logging.getLogger("shelfkeeper.prowlarr")
 
@@ -204,10 +205,35 @@ def public(rel):
 
 
 # -------------------------------------------------------------- scoring --
+TAIL_NOISE = re.compile(r"\b(book|bk|vol|volume|part|novel|novella|novels|series|saga|trilogy|duology|"
+                        r"unabridged|abridged|edition|collection|omnibus)\b")
+
+
+def title_core(book):
+    """The part of a book's title that a release name must have.
+    'The Final Empire: Mistborn Book 1' -> 'The Final Empire'  (after the colon: series / book noise)
+    'Mistborn: Secret History'          -> 'Secret History'    (before the colon: the series)
+    'Star Wars: Thrawn'                 -> 'Star Wars Thrawn'  (not clear: both parts)"""
+    full = (book.get("title") or "").strip()
+    t = re.sub(r"\s*[(\[][^)\]]*[)\]]\s*$", "", full).strip() or full    # trailing (Unabridged) / [tags]
+    head, sep, tail = t.partition(":")
+    head, tail = head.strip(), re.sub(r"\s*[(\[].*$", "", tail).strip()
+    if not sep or not tail:
+        return head or full
+    if not head:
+        return tail
+    series = _series_key(book.get("series") or "")
+    if TAIL_NOISE.search(norm_text(tail)) or (series and _series_key(tail) == series):
+        return head
+    if series and _series_key(head) == series:
+        return tail
+    return f"{head} {tail}"
+
+
 def query_for(book):
-    """'Title Surname': titles without subtitle noise, author by last name (indexers spell first names
-    many ways)."""
-    title = re.split(r"\s*[:(\[]", book.get("title") or "")[0].strip() or book.get("title") or ""
+    """'Title Surname': the title's core (title_core), author by last name (indexers spell first
+    names many ways)."""
+    title = title_core(book)
     authors = book.get("authors") or []
     last = norm_person(authors[0]).split()[-1] if authors and norm_person(authors[0]) else ""
     return " ".join(x for x in (title, last) if x)
@@ -232,7 +258,7 @@ def _fmt(title):
 def score(rel, book, r, client_type=None):
     """(score 0-100, [reasons], why rejected or None)."""
     title = rel["title"]
-    base = re.split(r"\s*[:(\[]", book.get("title") or "")[0].strip() or book.get("title") or ""
+    base = title_core(book)
     proto = rel["protocol"]
     if client_type in TORRENT_CLIENTS and proto == "usenet":
         return 0, [], "Usenet release, but intake uses a torrent client"
