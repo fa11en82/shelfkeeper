@@ -2,7 +2,20 @@
 
 # shelfkeeper
 
-Kometa-style automation for **Audiobookshelf**, run as a Docker container on a schedule:
+**shelfkeeper keeps an Audiobookshelf library tidy, complete and growing on its own.**
+
+Audiobookshelf is great at playing audiobooks, but the housekeeping is left to you: matching books that came in without
+metadata, fixing messy genres and author spellings, keeping folders in one layout, building collections, filing new
+downloads in the right place, and noticing when the next book in a series is out. On a big library that's hours of
+clicking, and it starts over with every new book.
+
+shelfkeeper does that work for you. You describe how the library should look in one config file, the way
+[Kometa](https://kometa.wiki) does for Plex, and it runs on a schedule as a small Docker container, making the library
+match and keeping it that way as books come and go. Metadata, collections, covers and audio files are changed through
+Audiobookshelf's own API and tools; it starts in dry-run mode so you can see what it would do first, and covers and
+folder moves can be undone.
+
+What it does:
 
 - **Collections**: rule-based (`Recently Added`, `Quick Listens`, genre + year, and so on) and automatic (one collection per series, author, narrator, decade, genre, and so on). Collections are kept in sync, sorted, and deleted when you remove them from the config.
 - **Artwork**: custom covers from an asset folder, plus Kometa-style overlays (series number, NEW, runtime, ABRIDGED banners, or your own PNG badges) drawn on the covers.
@@ -11,13 +24,14 @@ Kometa-style automation for **Audiobookshelf**, run as a Docker container on a s
 - **Audio files**: merges books made of many files into one `.m4b` with chapters (checked against the originals), and writes the library's metadata into the files' own tags whenever a book's metadata changes. Both use ABS's own tools, which keep backups.
 - **Bulk import**: scan a folder of audiobooks, see where each would go, and import the ones you tick (Import tab).
 - **Missing books**: lists the books of your series that you don't have yet, coming ones included, from Audible's catalog, and can tell you when a new one appears.
+- **Search and wanted list**: searches your Prowlarr indexers for missing books and sends the release you pick (or, if you turn it on, the best-scoring one) to your download client. Books you want go on a wanted list that's searched on a schedule, and you can watch series and authors so their new books are added to it automatically.
 - **Folder correction**: renames book folders into one layout (default `Author/Series/01 - Title`). Every move is logged and can be undone.
 - **Web UI** on port 8585: status, run buttons (all or chosen steps, dry run or live), scheduled jobs you can run now or pause, bulk import, a live log you can filter and search, a config editor that checks the config before saving, downloads waiting for your review, and a history of imports, folder moves, unmatched books and managed collections.
 - **Notifications** to Discord, ntfy, Pushover, Apprise (Slack, Telegram, email and more) or your own webhook, for imports, downloads that need review, errors and finished runs.
 - **API tokens** for scripts and home automation: everything the web UI does, over a small JSON API.
 - **Safe by default**: starts in dry-run mode. Every cover is backed up before it's changed, `--reset-covers` puts them all back, and `--undo-moves` reverses the last folder moves.
 
-Each run goes in this order: **intake → metadata → folders → files → collections → covers → missing**. Each step only runs if its section is in the config.
+Each run goes in this order: **intake → metadata → folders → files → collections → covers → missing → search**. Each step only runs if its section is in the config.
 
 ## Automatic downloads (intake)
 

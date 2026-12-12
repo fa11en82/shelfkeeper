@@ -305,7 +305,7 @@ For a folder of audiobooks that's already on disk (an old collection, a friend's
 
 1. Mount the folder into the container, next to the library (folder correction's mount), for example `- /mnt/old-audiobooks:/import` in `docker-compose.yml`.
 2. On the **Import** tab, pick the library, type the folder (`/import`) and click **Scan**.
-3. Each book gets a row: where it would go and why (the same author matching and folder naming as intake, using the library's `intake:` settings, or intake's defaults when the library has none; MyAnonamouse isn't used). Books already in the library can't be ticked.
+3. Each book gets a row: where it would go and why (the same author matching and folder naming as intake, using the library's `intake:` settings, or intake's defaults when the library has none; MyAnonamouse isn't used). The book folder keeps its name, except that a leading author name is dropped because the book already goes into that author's folder: `Martha Wells - All Systems Red` becomes `Martha Wells/All Systems Red`. Books already in the library, under either name, can't be ticked.
 4. Tick the books you want, pick **Copy**, **Hardlink** or **Move**, and click **Import ticked books**. **Dry run** (ticked at first) only writes to the log. When it's done, ABS scans the library.
 
 What counts as a book: a folder with audio files in it, or a folder whose audio is only in disc folders (`CD1`, `Disc 2`, `Part 3`). Loose audio files right in the scanned folder are a book each. Up to 1000 books per scan.
@@ -501,6 +501,7 @@ Lists the books of your series that aren't in the library yet, including ones th
 
 How it works:
 - For each series, a book that has an **ASIN** leads to Audible's series. A series where no book has an ASIN can't be checked. Matching (section 6) fills ASINs in.
+- **Series names don't have to match Audible's exactly.** Audible often names a series a little differently, and a book is often in a wider series too: your `Mistborn` is Audible's `The Mistborn Saga`, and the same book is also in `The Cosmere`. shelfkeeper picks the Audible series with the same name, then the same name without `The`, `Saga`, `Series`, `Trilogy` and the like, then one whose name contains the other. When none of those is clear, the series shows **Audible doesn't list this series** rather than a guess: rename the series in ABS to Audible's name, or watch it by its Audible link (17.2).
 - Only numbered books count. Box sets (`1-3`) and unnumbered extras are skipped, and a number you already have counts as owned, whichever edition.
 - New books that turn up later are sent as a `missing` notification (section 14), so you hear about new releases in series you collect.
 - Each series costs two or three catalog calls, so the first check of a big library is spread over several runs.
@@ -566,8 +567,19 @@ libraries:
 Click **Test connection** under **Prowlarr** on the Settings tab to check it.
 
 How a result is scored (0 to 100):
-- It's **ruled out** when its name doesn't contain the book's title, it has a reject word, it's smaller than `min_size_mb`, a torrent has fewer than `min_seeders` seeders, or it's the wrong kind for your client (a torrent for SABnzbd or NZBGet, an .nzb for a torrent client). Ruled-out results are greyed out with the reason, and you can still grab them.
+- It's **ruled out** when its name doesn't contain the book's title (see below for titles with a colon), it has a reject word, it's smaller than `min_size_mb`, a torrent has fewer than `min_seeders` seeders, or it's the wrong kind for your client (a torrent for SABnzbd or NZBGet, an .nzb for a torrent client). Ruled-out results are greyed out with the reason, and you can still grab them.
 - Points for: the title (40), the author's last name (20), the series number (10, or 5 for the series name), a preferred format (15 for the first, 8 for the second), the preferred protocol (5), seeders (up to 10), and the indexer's place in `indexers` (up to 5).
+
+**Titles with a colon.** Audible titles often carry the series or extras after a colon, and some put the series first. shelfkeeper searches for, and requires, the part that names the book:
+
+| Title | Searched as (with the author's last name) |
+|---|---|
+| `The Final Empire: Mistborn Book 1` | `The Final Empire`: after the colon is only series or book information (book, volume, part, novel, series, saga, trilogy, edition...) or the series name |
+| `Project Hail Mary: A Novel` | `Project Hail Mary` |
+| `Mistborn: Secret History` (series Mistborn) | `Secret History`: before the colon is the book's series |
+| `Star Wars: Thrawn` | `Star Wars Thrawn`: not clear, so a release must have both parts |
+
+Text in brackets at the end, such as `(Unabridged)` or `(We Are Bob)`, is left out. This keeps a release of another book in the same series, such as `Mistborn 01 - The Final Empire` for `Mistborn: Secret History`, from passing the title check.
 
 The search box shows what was searched (title and author's last name). Edit it and search again when nothing turns up.
 
@@ -619,7 +631,7 @@ New books of the series and authors you watch go on the wanted list, from Audibl
       refresh_days: 3
 ```
 
-- **A series**: every numbered book of it that isn't in the library goes on the wanted list, old or new. A series named by its title needs a book of it in the library with an ASIN. For any other series, give its Audible link or ASIN.
+- **A series**: every numbered book of it that isn't in the library goes on the wanted list, old or new. A series named by its title needs a book of it in the library with an ASIN; the name is matched to Audible's the same loose way as for missing books (section 15), so `Mistborn` finds `The Mistborn Saga`. For any other series, or when the name doesn't match, give its Audible link or ASIN.
 - **An author**: the first check only notes the books Audible already has, so a long back catalog doesn't flood the list. Books not out yet, and any book that turns up later, are wanted. Set `min_release_year` to also want the books from that year on. Podcasts and abridged editions are left out, and so are books where the author is only a narrator or co-credit under another name.
 - Books already in the library (same ASIN, or same title and author) are never added. New books are sent as a `missing` notification.
 - With `auto_grab: true` (17.1), a watched book is grabbed as soon as it's out and a release scores well enough.
