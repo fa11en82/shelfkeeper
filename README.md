@@ -135,3 +135,22 @@ docs/GUIDE.md         every feature and option
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+### Third-party licenses
+
+shelfkeeper uses these libraries, each under its own license. They aren't part of this repository; the Docker image
+includes them.
+
+| Library | Used for | License |
+|---|---|---|
+| [requests](https://github.com/psf/requests) | talking to ABS, download clients, Audible, Prowlarr | Apache-2.0 |
+| [PyYAML](https://github.com/yaml/pyyaml) | reading `config.yml` | MIT |
+| [Pillow](https://github.com/python-pillow/Pillow) | drawing overlays on covers | MIT-CMU |
+| [Flask](https://github.com/pallets/flask) | the web UI | BSD-3-Clause |
+| [waitress](https://github.com/Pylons/waitress) | serving the web UI | ZPL-2.1 |
+| [mutagen](https://github.com/quodlibet/mutagen) | reading audio tags during intake | **GPL-2.0-or-later** |
+| [DejaVu fonts](https://dejavu-fonts.github.io/) | overlay text (in the image) | Bitstream Vera / free |
+
+**The Docker image includes mutagen, which is licensed under GPL-2.0-or-later.** Its source and license text are in
+the image (`/usr/local/lib/python3.12/site-packages/mutagen` and its `COPYING` file) and at the link above.
+shelfkeeper's own code stays MIT. The image also contains Python and Debian packages, each under its own license.
