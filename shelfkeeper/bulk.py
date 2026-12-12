@@ -115,12 +115,12 @@ def run_scan(api, cfg, lib_name, path):
         label = os.path.basename(local)
         row = {"id": str(i), "path": os.path.relpath(local, path), "files": len(_audio_files(local))}
         try:
-            p = plan_book(local, label, style, ic, None, aud)
+            p = plan_book(local, label, style, ic, None, aud, strip_author=True)
         except Exception as e:  # noqa: BLE001  (unreadable tags and the like)
             row.update(status="error", detail=str(e)[:200])
             rows.append(row)
             continue
-        row.update(dest=p["rel"], how=p["how"], authors=p["authors"],
+        row.update(dest=p["rel"], how=p["how"], authors=p["authors"], source=p["source"], new_author=p["new_author"],
                    sources={k: v for k, v in p["details"].items()})
         if os.path.exists(p["dest"]) or p["dup"]:
             row.update(status="exists", dest=p["dup"] or p["rel"], detail="already in the library")
@@ -182,7 +182,8 @@ def run_import(api, cfg, state, ids, mode, dry, notifier=None):
                 imported += 1
                 key = f"bulk:{os.path.join(base, row['path'])}"
                 done[key] = {"name": row["path"], "status": "imported" if row["status"] == "ready" else "unorganized",
-                             "library": lib_name, "dest": row["dest"], "author_source": row["how"],
+                             "library": lib_name, "dest": row["dest"], "author_source": row.get("source"),
+                             "new_author": row.get("new_author", False),
                              "sources": row.get("sources"), "at": time.time(), "bulk": True}
                 state.save()
                 log.info("[%s] bulk import: %s  ->  %s  (%s, %s)", lib_name, row["path"], row["dest"], row["how"], mode)
