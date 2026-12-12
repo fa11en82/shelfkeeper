@@ -108,10 +108,12 @@ def create_app(runner, config_path):
             kw["reset_covers"] = True
             label = "reset covers"
         else:
-            kw["only"] = only or None
+            folders = [str(x).strip() for x in (body.get("folders") or []) if str(x).strip()][:2000]
+            kw["only"] = only or (["folders"] if folders else None)
+            kw["folders"] = folders or None
             if body.get("library"):
                 kw["library"] = [str(body["library"])]
-            label = "manual: " + (", ".join(only) if only and len(only) < len(STEPS) else
+            label = f"manual: fix {len(folders)} folder(s)" if folders and not only else "manual: " + (", ".join(only) if only and len(only) < len(STEPS) else
                                   "all steps" if only else "main run")
         if kw["dry_run"]:
             label += " (dry run)"
@@ -120,6 +122,28 @@ def create_app(runner, config_path):
         if not runner.start(label, **kw):
             return jsonify(error="a run is already in progress"), 409
         return jsonify(started=label)
+
+    @app.get("/api/folders/no-author")
+    def folders_no_author():
+        """Book folders sitting straight in the library folder, with no author folder above them."""
+        from .api import ABS, ABSError
+        from .items import Book
+        try:
+            cfg = load(config_path)
+            api = ABS(cfg.url, cfg.token, timeout=cfg.settings["request_timeout"], dry_run=True)
+            want = request.args.get("library") or None
+            out = []
+            for lib in api.libraries():
+                if lib["name"] not in cfg.libraries or (want and lib["name"] != want):
+                    continue
+                for it in api.items(lib["id"]):
+                    b = Book.from_api(it)
+                    if not b.missing and not b.is_file and b.rel_path and "/" not in b.rel_path.strip("/"):
+                        out.append({"library": lib["name"], "path": b.rel_path, "title": b.title,
+                                    "author": ", ".join(b.authors)})
+        except (ConfigError, ABSError) as e:
+            return jsonify(ok=False, error=str(e)), 400
+        return jsonify(ok=True, folders=sorted(out, key=lambda x: x["path"].lower()))
 
     # ------------------------------------------------------------ tokens --
     @app.get("/api/tokens")

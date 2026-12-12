@@ -87,9 +87,10 @@ Repeat until the log shows what you want.
 **Dashboard**
 - **Status**: what's running now, the last run and its result, the next scheduled run, and whether the config is in dry-run mode.
 - **Needs review**: appears only when intake has a download for you to decide on (see 7.6).
-- **Run now**: choose steps, a library, and dry run or live, then **Run**. Steps that run on command only (**folders**, unless you changed it) start unticked: tick them to include them. Only one run happens at a time. Starting one while another is running is refused.
+- **Run now**: choose steps, a library, and dry run or live, then **Run**. Steps that run on command only (**folders**, unless you changed it) start unticked. Folder correction only touches the folders you point it at: use **Fix folders** for that. Only one run happens at a time. Starting one while another is running is refused.
+- **Fix folders**: folder correction for the folders you list, one per line, relative to the library folder (`Wicked [B002V8N45C]`, `Star Wars Saga`) or as a full path. **No author folder** fills in the book folders that sit straight in the library folder. **Preview** writes the moves to the log, **Move** does them (see 8).
 - **Undo**: **Undo last folder moves** and **Restore original covers**. Both follow the Dry run switch.
-- **Jobs**: every scheduled job: the main run, steps on their own schedule (`step_schedules` below), steps that run on command only (**Folders** by default) and the download check. Each shows when it runs, its next and last run, **Run now** and **Pause** (on-command jobs have only **Run now**). A paused job skips its schedule until you resume it, also after a restart (kept in `config/state/jobs.json`).
+- **Jobs**: every scheduled job: the main run, steps on their own schedule (`step_schedules` below), steps that run on command only and the download check. Each shows when it runs, its next and last run, **Run now** and **Pause** (on-command jobs have only **Run now**). A paused job skips its schedule until you resume it, also after a restart (kept in `config/state/jobs.json`).
 - **Log**: streams live. Untick **Follow** to scroll back. Type in the filter box, or pick **Warnings and errors** or **Errors only**, to show only matching lines; **Search all logs** (or Enter) searches the log files too, back to before the last restart, and **Back to live log** returns.
 
 **Config**: edit `config.yml` in the browser. Ctrl+S saves. A saved config applies on the next run, and schedule changes apply straight away.
@@ -129,14 +130,7 @@ The UI asks for the password whenever `WEBUI_PASSWORD` is set. Don't expose port
    ```
    Those steps then leave the main run. Intake has its own `interval_minutes`, so it can't be listed.
 
-   Instead of times, a step can be `manual` (it runs only when you start it: **Run now** on its job, or `--only STEP`) or `run` (it stays in the main run). **Folders is `manual` by default**: renaming folders of books already in your library changes paths that other tools (players, backups, scripts) may rely on, so it never happens on a schedule unless you ask for it:
-   ```yaml
-   settings:
-     step_schedules:
-       folders: run              # rename folders in every scheduled run, as before 1.4.0
-       # folders: "05:00"        # or on times of its own
-   ```
-   New downloads that intake files are still put in the right place straight away; only renaming books already in the library waits for you.
+   Instead of times, a step can be `manual` (it runs only when you start it: **Run now** on its job, or `--only STEP`) or `run` (it stays in the main run). **Folders is `manual` by default**, and it only renames the folders you point it at (see 8). New downloads that intake files are still put in the right place straight away.
 3. To try one live run first, untick **Dry run** on the Dashboard and click **Run**.
 
 Each run goes through the steps in this order: **intake → metadata → folders → files → collections → covers → missing → search**. A step runs only if its section is in the config. Intake also runs on its own every few minutes (see 7).
@@ -327,13 +321,18 @@ Imports show on the **History** tab with the intake ones, and are sent as `impor
 
 ## 8. Folder correction
 
-Renames book folders into one layout, by default `Author/Series/01 - Title`.
+Renames book folders into one layout, by default `Author/Series/01 - Title`. **It only touches the folders you point it at**: renaming books already in your library changes paths that other tools (players, backups, scripts) may rely on, so nothing is renamed on a schedule or across the whole library unless you choose that.
 
 1. Mount the library into shelfkeeper with **the same host folder and the same container path** as in your ABS container. If the paths differ, set `folders.path_map` (`ABS path: container path`).
-2. On the Dashboard, tick only **folders**, keep **Dry run**, and click **Run**. Read the `move A -> B` lines.
-3. When they look right, run it live: untick **Dry run** and **Run** again, or **Run now** on the **Folders** job (with `dry_run: false`). Each run moves at most `max_moves_per_run` folders; run it again for the next batch.
+2. On the Dashboard, under **Fix folders**, list the folders to fix, one per line: relative to the library folder (`Wicked [B002V8N45C]`) or a full path. A folder can hold many books (`Star Wars Saga` fixes every book inside it). **No author folder** fills in every book folder that sits straight in the library folder, with no author folder above it.
+3. Click **Preview** and read the `move A -> B` lines in the log. Remove any folder you want left alone.
+4. Click **Move**. Each run moves at most `max_moves_per_run` folders; click again for the next batch.
 
-Folder correction runs **only when you start it**: scheduled runs leave it out and log `folders: renamed only on command`. To have it run on a schedule, set `settings.step_schedules: { folders: run }` (every main run) or give it times of its own (see 5).
+From the command line: `docker compose run --rm shelfkeeper --run --folder "Wicked [B002V8N45C]" --folder "Star Wars Saga"` (add `--dry-run` to preview). Over the API: `POST /api/run` with `{"action": "run", "folders": ["..."]}`.
+
+To check **every** book instead, as before 1.4.0, set `folders.scope: library`. It then runs on command (the **Folders** job, or `--only folders`), or on a schedule with `settings.step_schedules: { folders: run }` (see 5).
+
+Books with more than one author go under the first author Audiobookshelf lists: fix the order there first if needed.
 
 How it works:
 - **Renamed, never copied.** Folders are renamed on the same disk. A renamed folder keeps its inode, and ABS uses that to recognise the book, so progress, bookmarks and collections stay. Moves across disks are refused.
@@ -538,8 +537,9 @@ A token works only on `/api/` and can't create or revoke tokens. A read-only tok
 | Endpoint | What it does |
 |---|---|
 | `GET /api/status` | Version, current and last run, next scheduled run, config state. |
-| `POST /api/run` | Start a run. Body: `only` (list of steps), `library`, `dry_run`; or `action`: `undo_moves` / `reset_covers`. 409 while a run is going. |
+| `POST /api/run` | Start a run. Body: `only` (list of steps), `library`, `dry_run`, `folders` (folders to fix: implies `only: ["folders"]`); or `action`: `undo_moves` / `reset_covers`. 409 while a run is going. |
 | `GET /api/jobs` | Scheduled jobs with next and last run. |
+| `GET /api/folders/no-author` | Book folders straight in the library folder, with no author folder above them (`?library=` for one library). |
 | `POST /api/jobs/<id>/run`, `/pause`, `/resume` | Run a job now, or pause or resume its schedule. Ids: `run`, a step name, `intake`. |
 | `GET /api/state` | History: imports, folder moves, unmatched books, collections, missing books. |
 | `GET /api/logs?after=<seq>` | Recent log lines after a sequence number. |
