@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/reading-room.svg" alt="A painted reading room: a fire in the fireplace, a bookshelf with one book wearing headphones, an armchair, and a window onto mountains at sunset" width="100%"></p>
+<p align="center"><img src="docs/reading-room.svg" alt="A pencil sketch of a Victorian reading room: a carved fireplace with a mirror above it, a glass-fronted bookcase with one book wearing headphones, a buttoned wingback chair, and an arched window onto mountains at sunset" width="100%"></p>
 
 # shelfkeeper
 
