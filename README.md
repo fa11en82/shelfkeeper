@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/reading-room.svg" alt="A colored sketch on an old scroll of a Victorian reading room: a big book wearing headphones sits in a green wingback chair, by a fireplace, a bookcase and an arched window onto mountains at sunset" width="100%"></p>
+<p align="center"><img src="docs/reading-room.svg" alt="A colored sketch on an old scroll of a Victorian reading room: a big book titled shelfkeeper, wearing headphones, sits in a green wingback chair, by a fireplace, a bookcase and an arched window onto mountains at sunset" width="100%"></p>
 
 # shelfkeeper
 
