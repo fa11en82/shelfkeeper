@@ -1,4 +1,4 @@
-<p align="center"><img src="shelfkeeper/web/logo.svg" alt="shelfkeeper logo: books on a shelf by a window, one wearing headphones" width="320"></p>
+<p align="center"><img src="docs/reading-room.svg" alt="A painted reading room: a fire in the fireplace, a bookshelf with one book wearing headphones, an armchair, and a window onto mountains at sunset" width="100%"></p>
 
 # shelfkeeper
 
