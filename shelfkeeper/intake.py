@@ -567,13 +567,29 @@ def identify(path, name, style, ic, mam=None, aud=None, grab=None):
     return None, "unknown", [], series, details
 
 
-def plan_book(local, label, style, ic, mam=None, aud=None, grab=None):
-    """Where a download or folder would go in the library (style.root), and why."""
+def _strip_author_prefix(book, names):
+    """'Martha Wells - All Systems Red' -> 'All Systems Red' when the part before the dash is the author
+    (or the author folder). Anything else is kept as it is."""
+    m = re.match(r"^(.+?)\s+[-–—]\s+(.+)$", book)
+    if not m:
+        return book
+    lead = norm_person(m.group(1))
+    if lead and any(lead == norm_person(n) for n in names if n):
+        return m.group(2).strip() or book
+    return book
+
+
+def plan_book(local, label, style, ic, mam=None, aud=None, grab=None, strip_author=False):
+    """Where a download or folder would go in the library (style.root), and why.
+    strip_author: drop a leading 'Author - ' from the book folder's name (it's already in the author folder)."""
     folder, source, authors, series, details = identify(local, label, style, ic, mam, aud, grab)
     unknown = folder is None
     if unknown:
         folder = style.clean(ic["unknown_author_folder"])
     book = style.clean(os.path.splitext(label)[0] if os.path.isfile(local) else os.path.basename(local))
+    as_named = book
+    if strip_author and not unknown:
+        book = _strip_author_prefix(book, [folder, *authors])
     parts = [folder]
     sub = None if unknown or not ic["nest_series"] else style.series_folder(folder, series)
     if sub:
@@ -584,7 +600,9 @@ def plan_book(local, label, style, ic, mam=None, aud=None, grab=None):
         (", new author folder" if new_author else "") + (", series folder" if sub else "")
     return {"parts": parts, "dest": os.path.join(style.root, *parts), "rel": os.path.join(*parts),
             "unknown": unknown, "source": source, "authors": authors, "series": series, "details": details,
-            "new_author": new_author, "how": how, "dup": None if unknown else style.existing_copy(folder, book)}
+            "new_author": new_author, "how": how,
+            "dup": None if unknown else style.existing_copy(folder, book)
+            or (style.existing_copy(folder, as_named) if as_named != book else None)}
 
 
 def place(local, dest, mode):
