@@ -87,9 +87,9 @@ Repeat until the log shows what you want.
 **Dashboard**
 - **Status**: what's running now, the last run and its result, the next scheduled run, and whether the config is in dry-run mode.
 - **Needs review**: appears only when intake has a download for you to decide on (see 7.6).
-- **Run now**: choose steps, a library, and dry run or live, then **Run**. Only one run happens at a time. Starting one while another is running is refused.
+- **Run now**: choose steps, a library, and dry run or live, then **Run**. Steps that run on command only (**folders**, unless you changed it) start unticked: tick them to include them. Only one run happens at a time. Starting one while another is running is refused.
 - **Undo**: **Undo last folder moves** and **Restore original covers**. Both follow the Dry run switch.
-- **Jobs**: every scheduled job: the main run, steps on their own schedule (`step_schedules` below) and the download check. Each shows when it runs, its next and last run, **Run now** and **Pause**. A paused job skips its schedule until you resume it, also after a restart (kept in `config/state/jobs.json`).
+- **Jobs**: every scheduled job: the main run, steps on their own schedule (`step_schedules` below), steps that run on command only (**Folders** by default) and the download check. Each shows when it runs, its next and last run, **Run now** and **Pause** (on-command jobs have only **Run now**). A paused job skips its schedule until you resume it, also after a restart (kept in `config/state/jobs.json`).
 - **Log**: streams live. Untick **Follow** to scroll back. Type in the filter box, or pick **Warnings and errors** or **Errors only**, to show only matching lines; **Search all logs** (or Enter) searches the log files too, back to before the last restart, and **Back to live log** returns.
 
 **Config**: edit `config.yml` in the browser. Ctrl+S saves. A saved config applies on the next run, and schedule changes apply straight away.
@@ -128,6 +128,15 @@ The UI asks for the password whenever `WEBUI_PASSWORD` is set. Don't expose port
        covers: ["01:00", "13:00"]
    ```
    Those steps then leave the main run. Intake has its own `interval_minutes`, so it can't be listed.
+
+   Instead of times, a step can be `manual` (it runs only when you start it: **Run now** on its job, or `--only STEP`) or `run` (it stays in the main run). **Folders is `manual` by default**: renaming folders of books already in your library changes paths that other tools (players, backups, scripts) may rely on, so it never happens on a schedule unless you ask for it:
+   ```yaml
+   settings:
+     step_schedules:
+       folders: run              # rename folders in every scheduled run, as before 1.4.0
+       # folders: "05:00"        # or on times of its own
+   ```
+   New downloads that intake files are still put in the right place straight away; only renaming books already in the library waits for you.
 3. To try one live run first, untick **Dry run** on the Dashboard and click **Run**.
 
 Each run goes through the steps in this order: **intake → metadata → folders → files → collections → covers → missing → search**. A step runs only if its section is in the config. Intake also runs on its own every few minutes (see 7).
@@ -322,7 +331,9 @@ Renames book folders into one layout, by default `Author/Series/01 - Title`.
 
 1. Mount the library into shelfkeeper with **the same host folder and the same container path** as in your ABS container. If the paths differ, set `folders.path_map` (`ABS path: container path`).
 2. On the Dashboard, tick only **folders**, keep **Dry run**, and click **Run**. Read the `move A -> B` lines.
-3. When they look right, go live.
+3. When they look right, run it live: untick **Dry run** and **Run** again, or **Run now** on the **Folders** job (with `dry_run: false`). Each run moves at most `max_moves_per_run` folders; run it again for the next batch.
+
+Folder correction runs **only when you start it**: scheduled runs leave it out and log `folders: renamed only on command`. To have it run on a schedule, set `settings.step_schedules: { folders: run }` (every main run) or give it times of its own (see 5).
 
 How it works:
 - **Renamed, never copied.** Folders are renamed on the same disk. A renamed folder keeps its inode, and ABS uses that to recognise the book, so progress, bookmarks and collections stay. Moves across disks are refused.
