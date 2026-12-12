@@ -1,0 +1,225 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" role="img" aria-labelledby="title desc">
+  <title id="title">shelfkeeper</title>
+  <desc id="desc">A painted reading room: a crackling fireplace, a tall bookshelf with one book wearing headphones, an armchair on a rug, and a window looking out on a mountain range at sunset.</desc>
+  <defs>
+    <!-- painterly look: wobbly brush edges, streaky strokes, canvas grain -->
+    <filter id="brush" x="-3%" y="-3%" width="106%" height="106%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.018 0.03" numOctaves="3" seed="11" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="10" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter>
+    <filter id="glowBlur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="22"/></filter>
+    <filter id="strokes" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.006 0.11" numOctaves="2" seed="3"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.25  0 0 0 0 0.16  0 0 0 0 0.08  0 0 0 1.6 -0.75"/>
+    </filter>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="5"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0.3  0 0 0 0 0.22  0 0 0 0 0.12  0 0 0 0.9 -0.3"/>
+    </filter>
+
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2e2a5c"/>
+      <stop offset="0.35" stop-color="#7a3f6e"/>
+      <stop offset="0.62" stop-color="#e06a4a"/>
+      <stop offset="0.8" stop-color="#f6a54a"/>
+      <stop offset="1" stop-color="#fde3a0"/>
+    </linearGradient>
+    <radialGradient id="sunGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff3c4"/>
+      <stop offset="0.35" stop-color="#ffd27a" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#ff9a4a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a2c22"/>
+      <stop offset="1" stop-color="#7c4a30"/>
+    </linearGradient>
+    <radialGradient id="fireLight" cx="0.2" cy="0.72" r="0.65">
+      <stop offset="0" stop-color="#ffb35c" stop-opacity="0.75"/>
+      <stop offset="0.45" stop-color="#e07a3a" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#e07a3a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5a3420"/>
+      <stop offset="1" stop-color="#2e1a10"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8a5532"/>
+      <stop offset="1" stop-color="#5c3520"/>
+    </linearGradient>
+    <linearGradient id="stone" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a08a78"/>
+      <stop offset="1" stop-color="#6e5a4c"/>
+    </linearGradient>
+    <linearGradient id="curtain" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5a1a1e"/>
+      <stop offset="0.3" stop-color="#8e2f2c"/>
+      <stop offset="0.55" stop-color="#6a2022"/>
+      <stop offset="0.8" stop-color="#9a3a30"/>
+      <stop offset="1" stop-color="#5a1a1e"/>
+    </linearGradient>
+    <linearGradient id="velvet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3f6b4c"/>
+      <stop offset="1" stop-color="#1f3a2a"/>
+    </linearGradient>
+    <linearGradient id="flame" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#ffe9a8"/>
+      <stop offset="0.4" stop-color="#ffb347"/>
+      <stop offset="1" stop-color="#e2502a"/>
+    </linearGradient>
+    <clipPath id="pane"><rect x="712" y="122" width="376" height="332" rx="4"/></clipPath>
+  </defs>
+
+  <g filter="url(#brush)">
+    <!-- wall and floor -->
+    <rect width="1200" height="675" fill="url(#wall)"/>
+    <path d="M0 528 L1200 522 L1200 675 L0 675 Z" fill="url(#floor)"/>
+    <g stroke="#24140c" stroke-width="3" opacity="0.5">
+      <path d="M0 560 L1200 556"/><path d="M0 600 L1200 598"/><path d="M0 642 L1200 641"/>
+    </g>
+    <!-- wainscot -->
+    <rect x="0" y="420" width="1200" height="108" fill="#3e2318" opacity="0.55"/>
+    <path d="M0 420 L1200 418" stroke="#8a5532" stroke-width="6"/>
+
+    <!-- window: sunset over a mountain range -->
+    <rect x="700" y="110" width="400" height="356" rx="8" fill="#4b2c1c"/>
+    <g clip-path="url(#pane)">
+      <rect x="712" y="122" width="376" height="332" fill="url(#sky)"/>
+      <path d="M712 205 C790 196 850 214 930 205 S1050 196 1088 208" stroke="#f3a0a0" stroke-width="7" fill="none" opacity="0.45"/>
+      <path d="M740 250 C820 242 880 256 960 248 S1060 240 1088 250" stroke="#ffc27a" stroke-width="5" fill="none" opacity="0.5"/>
+      <circle cx="912" cy="318" r="110" fill="url(#sunGlow)"/>
+      <circle cx="912" cy="318" r="32" fill="#fff0c0"/>
+      <!-- far range -->
+      <path d="M712 352 L760 312 L792 330 L838 282 L872 318 L900 336 L930 342 L962 322 L992 290 L1036 326 L1088 300 L1088 454 L712 454 Z" fill="#8a5a8c" opacity="0.85"/>
+      <!-- snow caps catching the light -->
+      <path d="M838 282 L826 296 L842 292 L852 300 Z M992 290 L980 304 L996 300 L1006 306 Z" fill="#ffd9b8"/>
+      <!-- middle range -->
+      <path d="M712 386 L748 352 L790 378 L836 340 L880 380 L930 350 L978 384 L1030 352 L1088 380 L1088 454 L712 454 Z" fill="#5a3a6a"/>
+      <!-- near hills and pines -->
+      <path d="M712 420 C760 400 820 414 870 404 S980 396 1088 412 L1088 454 L712 454 Z" fill="#2c2340"/>
+      <g fill="#1c1628">
+        <path d="M740 420 l10 -34 l10 34 Z"/><path d="M762 418 l8 -26 l8 26 Z"/>
+        <path d="M1020 414 l11 -38 l11 38 Z"/><path d="M1046 416 l8 -27 l8 27 Z"/>
+      </g>
+    </g>
+    <!-- mullions -->
+    <g fill="#4b2c1c">
+      <rect x="895" y="118" width="10" height="340"/>
+      <rect x="708" y="282" width="384" height="9"/>
+    </g>
+    <!-- sill -->
+    <rect x="688" y="458" width="424" height="18" rx="4" fill="url(#wood)"/>
+    <!-- plant on the sill -->
+    <path d="M1000 458 l6 -26 h28 l6 26 Z" fill="#a4552f"/>
+    <g fill="#4e7a3e"><ellipse cx="1010" cy="420" rx="9" ry="22" transform="rotate(-25 1010 420)"/><ellipse cx="1020" cy="412" rx="9" ry="26"/><ellipse cx="1032" cy="422" rx="9" ry="21" transform="rotate(28 1032 422)"/></g>
+    <!-- curtains -->
+    <path d="M662 92 C676 200 668 330 690 486 L726 486 C716 340 720 200 712 92 Z" fill="url(#curtain)"/>
+    <path d="M1138 92 C1124 200 1132 330 1110 486 L1074 486 C1084 340 1080 200 1088 92 Z" fill="url(#curtain)"/>
+    <rect x="650" y="84" width="500" height="12" rx="6" fill="#3a2016"/>
+
+    <!-- sunset light on the floor -->
+    <path d="M712 528 L1090 524 L1180 675 L640 675 Z" fill="#ffb066" opacity="0.18"/>
+
+    <!-- bookshelf -->
+    <rect x="430" y="140" width="222" height="390" fill="#3a2016"/>
+    <rect x="442" y="150" width="198" height="370" fill="#24140c"/>
+    <g fill="url(#wood)">
+      <rect x="436" y="232" width="210" height="12"/><rect x="436" y="326" width="210" height="12"/>
+      <rect x="436" y="420" width="210" height="12"/><rect x="430" y="514" width="222" height="16"/>
+    </g>
+    <!-- books, shelf 1 -->
+    <g>
+      <rect x="448" y="170" width="16" height="62" fill="#8e2f2c"/><rect x="465" y="176" width="13" height="56" fill="#c9a24a"/>
+      <rect x="479" y="166" width="18" height="66" fill="#2f5a6e"/><rect x="498" y="180" width="12" height="52" fill="#6e4a7a"/>
+      <rect x="511" y="172" width="17" height="60" fill="#3f6b4c"/>
+      <!-- the book wearing headphones -->
+      <rect x="532" y="168" width="22" height="64" rx="2" fill="#d8783a"/>
+      <path d="M527 192 C527 154 559 154 559 192" stroke="#d9d2c4" stroke-width="6" fill="none"/>
+      <rect x="520" y="184" width="12" height="20" rx="4" fill="#e8e0d0"/><rect x="554" y="184" width="12" height="20" rx="4" fill="#e8e0d0"/>
+      <rect x="566" y="184" width="14" height="48" fill="#a33b2f" transform="rotate(-14 580 232)"/>
+      <rect x="600" y="178" width="15" height="54" fill="#c9a24a"/><rect x="616" y="172" width="18" height="60" fill="#2f5a6e"/>
+    </g>
+    <!-- shelf 2 -->
+    <g>
+      <rect x="448" y="266" width="20" height="60" fill="#3f6b4c"/><rect x="469" y="258" width="14" height="68" fill="#8e2f2c"/>
+      <rect x="484" y="270" width="16" height="56" fill="#c9a24a"/><rect x="501" y="262" width="13" height="64" fill="#6e4a7a"/>
+      <rect x="515" y="274" width="19" height="52" fill="#2f5a6e"/><rect x="535" y="264" width="15" height="62" fill="#d8783a"/>
+      <rect x="560" y="304" width="70" height="11" fill="#8e2f2c"/><rect x="564" y="293" width="62" height="11" fill="#c9a24a"/>
+      <rect x="568" y="282" width="56" height="11" fill="#3f6b4c"/>
+    </g>
+    <!-- shelf 3 -->
+    <g>
+      <rect x="448" y="356" width="15" height="64" fill="#c9a24a"/><rect x="464" y="362" width="18" height="58" fill="#2f5a6e"/>
+      <rect x="483" y="352" width="14" height="68" fill="#a33b2f"/><rect x="498" y="366" width="20" height="54" fill="#3f6b4c"/>
+      <rect x="519" y="358" width="15" height="62" fill="#6e4a7a"/><rect x="535" y="364" width="13" height="56" fill="#d8783a"/>
+      <rect x="549" y="354" width="18" height="66" fill="#8e2f2c"/><rect x="568" y="368" width="15" height="52" fill="#c9a24a"/>
+      <circle cx="608" cy="404" r="14" fill="#b8a27e"/><rect x="598" y="404" width="20" height="16" fill="#8a7458"/>
+    </g>
+    <!-- shelf 4 -->
+    <g>
+      <rect x="448" y="452" width="22" height="62" fill="#2f5a6e"/><rect x="471" y="460" width="16" height="54" fill="#8e2f2c"/>
+      <rect x="488" y="448" width="15" height="66" fill="#3f6b4c"/><rect x="504" y="458" width="18" height="56" fill="#c9a24a"/>
+      <rect x="523" y="452" width="14" height="62" fill="#6e4a7a"/><rect x="538" y="462" width="20" height="52" fill="#a33b2f"/>
+      <rect x="559" y="450" width="16" height="64" fill="#d8783a"/><rect x="576" y="458" width="15" height="56" fill="#2f5a6e"/>
+      <rect x="592" y="454" width="19" height="60" fill="#3f6b4c"/><rect x="612" y="462" width="22" height="52" fill="#8e2f2c"/>
+    </g>
+
+    <!-- fireplace -->
+    <rect x="80" y="262" width="320" height="266" fill="url(#stone)"/>
+    <g stroke="#5a4a3e" stroke-width="3" fill="none" opacity="0.7">
+      <path d="M80 318 H400 M80 374 H400 M80 430 H400 M80 486 H400"/>
+      <path d="M150 262 V318 M260 262 V318 M340 262 V318 M110 318 V374 M370 318 V374 M120 430 V486 M360 430 V486 M150 486 V528 M330 486 V528"/>
+    </g>
+    <path d="M142 528 V380 C142 330 338 330 338 380 V528 Z" fill="#1a0e0a"/>
+    <rect x="62" y="240" width="356" height="24" rx="4" fill="url(#wood)"/>
+    <!-- on the mantel: candles, a clock, a few books -->
+    <rect x="96" y="206" width="12" height="34" fill="#f2e6c8"/><path d="M102 196 c5 6 4 10 0 12 c-4 -2 -5 -6 0 -12 Z" fill="#ffcf6a"/>
+    <rect x="118" y="216" width="11" height="24" fill="#f2e6c8"/><path d="M123.5 207 c4 5 3 8 0 10 c-3 -2 -4 -5 0 -10 Z" fill="#ffcf6a"/>
+    <circle cx="240" cy="210" r="26" fill="#c9a24a"/><circle cx="240" cy="210" r="19" fill="#f2e6c8"/>
+    <path d="M240 210 V197 M240 210 L249 214" stroke="#3a2016" stroke-width="3"/>
+    <rect x="216" y="232" width="48" height="8" fill="#8a5532"/>
+    <rect x="330" y="198" width="14" height="42" fill="#2f5a6e"/><rect x="345" y="204" width="12" height="36" fill="#8e2f2c"/>
+    <rect x="358" y="200" width="15" height="40" fill="#c9a24a"/>
+    <!-- logs and fire -->
+    <rect x="168" y="496" width="150" height="18" rx="9" fill="#4a2a18" transform="rotate(-6 240 505)"/>
+    <rect x="164" y="500" width="150" height="18" rx="9" fill="#5c3520" transform="rotate(7 240 509)"/>
+    <g>
+      <path d="M180 506 C168 470 196 452 192 420 C214 446 214 470 206 488 C222 470 226 436 240 402 C258 440 266 466 256 492 C272 476 276 452 290 436 C302 470 296 494 288 506 Z" fill="url(#flame)"/>
+      <path d="M206 506 C200 484 216 470 216 452 C232 470 236 488 230 506 Z M244 506 C240 482 252 466 256 448 C270 470 270 490 262 506 Z" fill="#fff1b8" opacity="0.85"/>
+    </g>
+    <rect x="132" y="520" width="216" height="10" rx="3" fill="#2a1a12"/>
+
+    <!-- rug -->
+    <ellipse cx="420" cy="612" rx="330" ry="52" fill="#7a2e2a"/>
+    <ellipse cx="420" cy="612" rx="296" ry="40" fill="none" stroke="#c9a24a" stroke-width="5" opacity="0.7"/>
+    <ellipse cx="420" cy="612" rx="250" ry="28" fill="#8e3a30"/>
+
+    <!-- armchair, turned toward the fire -->
+    <path d="M470 600 L478 640 M640 600 L632 640" stroke="#2a1a12" stroke-width="10"/>
+    <path d="M450 470 C444 410 470 380 530 380 C600 380 642 400 646 456 L652 600 L452 604 Z" fill="url(#velvet)"/>
+    <path d="M430 520 C424 486 444 472 470 474 C488 476 494 496 492 520 L494 606 L436 608 Z" fill="#2f5a3c"/>
+    <path d="M610 516 C606 486 622 470 646 472 C670 474 680 492 676 520 L670 604 L618 606 Z" fill="#284a34"/>
+    <path d="M480 540 C520 526 600 526 628 540 L628 586 L480 588 Z" fill="#33593f"/>
+    <!-- an open book on the seat -->
+    <path d="M520 534 C540 524 556 526 560 532 C566 526 584 524 600 534 L598 546 C584 540 568 540 560 546 C552 540 536 540 522 546 Z" fill="#f2e6c8"/>
+    <path d="M560 532 V546" stroke="#b8a27e" stroke-width="2"/>
+
+    <!-- side table with a cup of tea -->
+    <rect x="700" y="520" width="90" height="12" rx="4" fill="url(#wood)"/>
+    <path d="M712 532 L706 612 M778 532 L784 612" stroke="#4a2a18" stroke-width="8"/>
+    <path d="M728 498 h28 v14 c0 8 -28 8 -28 0 Z" fill="#e8dcc0"/><path d="M756 502 c8 0 8 10 0 10" stroke="#e8dcc0" stroke-width="3" fill="none"/>
+    <path d="M736 492 c-4 -8 4 -12 0 -20 M746 492 c-4 -8 4 -12 0 -20" stroke="#f2e6c8" stroke-width="2" fill="none" opacity="0.5"/>
+  </g>
+
+  <!-- firelight and sunset glow -->
+  <rect width="1200" height="675" fill="url(#fireLight)"/>
+  <ellipse cx="240" cy="470" rx="120" ry="80" fill="#ff9a40" opacity="0.35" filter="url(#glowBlur)"/>
+  <ellipse cx="912" cy="330" rx="150" ry="100" fill="#ffb066" opacity="0.22" filter="url(#glowBlur)"/>
+
+  <!-- brush strokes and canvas grain over everything -->
+  <rect width="1200" height="675" filter="url(#strokes)" opacity="0.18" style="mix-blend-mode:multiply"/>
+  <rect width="1200" height="675" filter="url(#grain)" opacity="0.2" style="mix-blend-mode:multiply"/>
+  <!-- a soft vignette like an old canvas -->
+  <radialGradient id="vig" cx="0.5" cy="0.5" r="0.75"><stop offset="0.6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#140a05" stop-opacity="0.55"/></radialGradient>
+  <rect width="1200" height="675" fill="url(#vig)"/>
+</svg>
