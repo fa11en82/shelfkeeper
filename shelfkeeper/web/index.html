@@ -182,6 +182,18 @@ tr.rej td { color: var(--muted); }
       </div>
 
       <div class="card">
+        <h2>Fix folders</h2>
+        <textarea id="fixPaths" spellcheck="false" rows="5" style="width:100%;font:12px/1.4 var(--mono)" placeholder="One folder per line, relative to the library folder (or a full path)&#10;e.g.  Wicked [B002V8N45C]&#10;      Star Wars Saga"></textarea>
+        <div class="actions">
+          <select id="fixLib"><option value="">All libraries</option></select>
+          <button class="btn" id="fixFind" title="Fill in the book folders that have no author folder above them">No author folder</button>
+          <button class="btn" id="fixPreview">Preview</button>
+          <button class="btn primary" id="fixMove">Move</button>
+        </div>
+        <p class="hint" id="fixNote">Renames only the books in these folders into your folder template. Preview writes the moves to the log; Move does them (at most <code>max_moves_per_run</code> a run). Undo with <b>Undo last folder moves</b>.</p>
+      </div>
+
+      <div class="card">
         <h2>Undo</h2>
         <div class="actions" style="margin-top:0">
           <button class="btn danger" id="undoBtn">Undo last folder moves</button>
@@ -471,6 +483,7 @@ async function refreshStatus() {
     $("lib").innerHTML = `<option value="">All libraries</option>` +
       c.libraries.map((l) => `<option>${esc(l)}</option>`).join("");
     $("impLib").innerHTML = c.libraries.map((l) => `<option>${esc(l)}</option>`).join("");
+    $("fixLib").innerHTML = $("lib").innerHTML;
     $("wLib").innerHTML = $("impLib").innerHTML;
   }
   const busy = !!s.running;
@@ -491,6 +504,29 @@ $("runBtn").addEventListener("click", () => {
   const live = !$("dry").checked;
   start({ action: "run", only, library: $("lib").value || null },
     live ? "Run for real? This changes your Audiobookshelf library." : null);
+});
+function fixPaths() { return $("fixPaths").value.split("\n").map((s) => s.trim()).filter(Boolean); }
+async function fixRun(dry) {
+  const folders = fixPaths();
+  if (!folders.length) return alert("Enter at least one folder.");
+  if (!dry && !confirm(`Rename the books in ${folders.length} folder(s) for real?`)) return;
+  try {
+    await api("/api/run", { method: "POST", body: JSON.stringify({ action: "run", folders, dry_run: dry,
+      library: $("fixLib").value || null }) });
+  } catch (e) { alert(e.message); }
+  refreshStatus();
+}
+$("fixPreview").addEventListener("click", () => fixRun(true));
+$("fixMove").addEventListener("click", () => fixRun(false));
+$("fixFind").addEventListener("click", async () => {
+  $("fixFind").disabled = true;
+  try {
+    const lib = $("fixLib").value;
+    const d = await api("/api/folders/no-author" + (lib ? `?library=${encodeURIComponent(lib)}` : ""));
+    $("fixPaths").value = d.folders.map((f) => f.path).join("\n");
+    $("fixNote").textContent = `${d.folders.length} book folder(s) with no author folder above them. Remove any you want left alone, then Preview.`;
+  } catch (e) { alert(e.message); }
+  $("fixFind").disabled = false;
 });
 $("undoBtn").addEventListener("click", () => start({ action: "undo_moves" },
   $("dry").checked ? null : "Move the last run's folders back to where they were?"));

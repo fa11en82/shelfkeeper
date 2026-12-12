@@ -47,7 +47,7 @@ CLEANUP_KEYS = {"enabled", "filter", "genre_map", "drop_genres", "split_genres",
                 "series_map", "publisher_map", "language_map", "normalize_initials",
                 "strip_title_patterns"}
 FOLDER_KEYS = {"enabled", "filter", "template", "template_no_sequence", "template_no_series",
-               "path_map", "max_moves_per_run", "scan_wait_seconds"}
+               "path_map", "max_moves_per_run", "scan_wait_seconds", "scope"}
 LIBRARY_KEYS = {"collections", "dynamic_collections", "overlays", "assets", "metadata", "folders", "files", "intake", "missing",
                 "search", "watch"}
 
@@ -79,6 +79,8 @@ def _check_metadata(m, where):
 
 def _check_folders(fc, where):
     _check_keys(fc, FOLDER_KEYS, where)
+    if fc.get("scope", "selected") not in ("selected", "library"):
+        raise ConfigError(f"{where}.scope: 'selected' (only folders you point it at) or 'library' (every book)")
     if fc.get("filter") is not None:
         validate_filter(fc["filter"], f"{where}.filter")
     if fc.get("path_map") is not None and not isinstance(fc["path_map"], dict):

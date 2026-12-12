@@ -1,6 +1,9 @@
 """Folder correction: move book folders into a consistent layout such as
 Author/Series/01 - Title.
 
+By default (folders.scope: selected) only the folders you point it at are touched: --folder PATH, the
+Dashboard's Fix folders box, or "folders" in POST /api/run. scope: library checks every book.
+
 Folders are *renamed* (never copied), so they keep their inode and
 Audiobookshelf keeps the same book, id, progress and collections after its
 rescan. Every move is written to state/moves.jsonl and can be undone with
@@ -77,13 +80,47 @@ def _prune_empty(d, stop):
         d = os.path.dirname(d)
 
 
-def run_folders(api, library, books, fcfg, state, dry):
-    """Returns the number of folders moved (or that would move in a dry run)."""
+def _norm_target(t):
+    t = posixpath.normpath(str(t).strip().replace("\\", "/"))
+    return "" if t in (".", "/") else t
+
+
+def pick_targets(books, targets, pm, lib_name):
+    """The books inside the folders given (paths relative to the library folder, or full paths as ABS or
+    this container sees them). Logs the folders that hold no book."""
+    targets = [t for t in (_norm_target(x) for x in targets or []) if t]
+    hits, picked = {t: 0 for t in targets}, []
+    for b in books:
+        paths = {posixpath.normpath(b.path), posixpath.normpath(pm.local(b.path))}
+        rel = posixpath.normpath(b.rel_path) if b.rel_path else None
+        for t in targets:
+            cands = paths if t.startswith("/") else ({rel} if rel else set())
+            if any(p == t or p.startswith(t.rstrip("/") + "/") for p in cands):
+                hits[t] += 1
+                picked.append(b)
+                break
+    for t, n in hits.items():
+        if not n:
+            log.warning("[%s] folders: no book found in '%s' (give it relative to the library folder, "
+                        "or as a full path)", lib_name, t)
+    return picked
+
+
+def run_folders(api, library, books, fcfg, state, dry, targets=None):
+    """Returns the number of folders moved (or that would move in a dry run).
+    With scope 'selected' (the default) only books inside `targets` are considered."""
     if not fcfg or not fcfg.get("enabled", True):
         return 0
+    pm = PathMap(fcfg.get("path_map"))
+    if fcfg.get("scope", "selected") == "selected":
+        if not targets:
+            log.info("[%s] folders: nothing to do - point it at the folders to fix (Dashboard > Fix folders, "
+                     "or --folder PATH)", library["name"])
+            return 0
+        books = pick_targets(books, targets, pm, library["name"])
+        log.info("[%s] folders: %d book(s) in the %d folder(s) given", library["name"], len(books), len(targets))
     lib_folders = {f["id"]: f["fullPath"].rstrip("/")
                    for f in api.get_library(library["id"]).get("folders", [])}
-    pm = PathMap(fcfg.get("path_map"))
     limit = int(fcfg.get("max_moves_per_run", 50))
     run_id = time.strftime("%Y%m%d-%H%M%S")
     planned, moved, conflicts, unreachable, singles = set(), 0, 0, 0, 0

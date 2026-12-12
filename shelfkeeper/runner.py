@@ -63,7 +63,7 @@ LOG_BUFFER = LogBuffer()
 def make_args(config, **kw):
     d = dict(config=config, run=True, dry_run=None, library=None, only=None,
              collections_only=False, covers_only=False, reset_covers=False,
-             undo_moves=False, debug=False)
+             undo_moves=False, debug=False, folders=None)
     d.update(kw)
     return types.SimpleNamespace(**d)
 
@@ -106,6 +106,9 @@ def run_once(args, info=None):
         only.add("collections")
     if args.covers_only:
         only.add("covers")
+    targets = getattr(args, "folders", None) or None
+    if targets and not only:
+        only = {"folders"}  # pointing at folders means: fix those folders
     if not only:        # a plain run is the main run: steps on their own times or on command only are left out
         only = set(main_steps(settings))
     manual = [st for st, v in (settings.get("step_schedules") or {}).items() if v == "manual" and st not in only]
@@ -158,9 +161,9 @@ def run_once(args, info=None):
 
             # 2. folders: rename into the template layout, then let ABS rescan
             if "folders" in manual and lib_cfg.folders and lib_cfg.folders.get("enabled", True):
-                log.info("[%s] folders: renamed only on command (Jobs > Folders > Run now, or --only folders)", name)
+                log.info("[%s] folders: renamed only on command (Dashboard > Fix folders, or --folder PATH)", name)
             if want("folders") and lib_cfg.folders:
-                if run_folders(api, library, books, lib_cfg.folders, state, dry) and not dry:
+                if run_folders(api, library, books, lib_cfg.folders, state, dry, targets) and not dry:
                     wait = int(lib_cfg.folders.get("scan_wait_seconds", 60))
                     log.info("waiting %ds for the library scan", wait)
                     time.sleep(wait)
@@ -288,7 +291,10 @@ def job_list(cfg):
     own = cfg.settings.get("step_schedules") or {}
     main = main_steps(cfg.settings)
     jobs = [{"id": "run", "label": "Scheduled run", "steps": main, "times": cfg.settings["schedule"]}]
+    whole = any(l.folders and l.folders.get("scope", "selected") == "library" for l in cfg.libraries.values())
     for st in STEPS:
+        if st == "folders" and not whole and own.get(st, "run") == "manual":
+            continue        # folders fixes only what you point it at: the Fix folders box, not a job
         if own.get(st, "run") == "manual":
             jobs.append({"id": st, "label": f"{st.capitalize()}", "steps": [st], "times": [], "manual": True})
         elif own.get(st, "run") != "run":

@@ -103,13 +103,14 @@ libraries:
     # Renames book folders into one layout. Needs the library mounted into this
     # container (see docker-compose.yml). Moves are renames on the same disk, so
     # ABS keeps the same book, progress and collections. Undo: --undo-moves
-    # Runs ONLY ON COMMAND (Jobs > Folders > Run now, or --run --only folders);
-    # to rename on a schedule: settings.step_schedules: { folders: run }
+    # Only renames the folders you point it at: Dashboard > Fix folders, or
+    # --run --folder "Some Folder". scope: library checks every book instead.
     folders:
       template: "{author}/{series}/{series_sequence_padded} - {title}"
       template_no_sequence: "{author}/{series}/{title}"
       template_no_series: "{author}/{title}"
       max_moves_per_run: 50
+      # scope: selected               # selected (default): only folders you point it at; library: every book
       scan_wait_seconds: 60
       # path_map:                       # only if the library path differs between ABS and shelfkeeper
       #   /audiobooks: /data/audiobooks  # ABS path: container path
