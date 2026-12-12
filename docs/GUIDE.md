@@ -96,12 +96,16 @@ Repeat until the log shows what you want.
 
 **Import**: bulk import from a folder (see 7.9).
 
+**Wanted**: the books you want, from missing books, watched series and authors, or added by hand, with their last search and best result, and **Search**, **Skip** and **Remove** (see 17.1).
+
 **History**
 - Counters for collections, covers, matches, folder moves and imported downloads.
 - **Downloads (intake)**: every download intake looked at, what it decided and where the book went.
 - **Folder moves**: every move, from → to.
 - **No match found**: books no metadata provider matched.
 - **Managed collections**: collections shelfkeeper created or adopted.
+- **Missing from your series**: the books you don't have yet, with **Search** and **Want** (see 15 and 17).
+- **Sent to download (Prowlarr)**: every release sent to the download client, and whether it arrived (see 17).
 
 **Settings**
 - **Appearance** sets the theme: **Light**, **Dark** or **Match system** (the default). The sun/moon button at the top right of every page switches between light and dark too. The choice is saved in your browser.
@@ -126,7 +130,7 @@ The UI asks for the password whenever `WEBUI_PASSWORD` is set. Don't expose port
    Those steps then leave the main run. Intake has its own `interval_minutes`, so it can't be listed.
 3. To try one live run first, untick **Dry run** on the Dashboard and click **Run**.
 
-Each run goes through the steps in this order: **intake → metadata → folders → files → collections → covers → missing**. A step runs only if its section is in the config. Intake also runs on its own every few minutes (see 7).
+Each run goes through the steps in this order: **intake → metadata → folders → files → collections → covers → missing → search**. A step runs only if its section is in the config. Intake also runs on its own every few minutes (see 7).
 
 ## 6. Metadata
 
