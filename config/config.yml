@@ -45,6 +45,11 @@ libraries:
     #   settle_minutes: 5                 # files must be unchanged this long (sync tools still writing)
     #   mode: hardlink                    # hardlink (default: keeps seeding, no extra space; copies when the
     #                                     #   download and library aren't in one mount) | copy | move (stops seeding)
+    #   convert:                          # (on by default) anything but one .m4b becomes one new .m4b with
+    #     chapters: files                 #   chapters: the release's own, else Audible's (via ABS), else one per file
+    #     regions: [us, ca, uk, au]       # Audible regions tried for chapters
+    #     tolerance_seconds: 30           # Audible's runtime must match this closely
+    #     bitrate: 128k                   # mp3 etc. are encoded to AAC at most this; AAC is joined as is
     #   after_import:                     # once the book is copied into the library (a book that was
     #                                     #   already there waits on the Dashboard for your review):
     #     category: seeding               # move the download to this category (qBittorrent with Automatic

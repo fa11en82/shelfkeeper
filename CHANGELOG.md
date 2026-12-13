@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.9.0 (2026-12-12)
+
+**Intake converts to one m4b with chapters** (`intake.convert`, on by default; guide 7.5, **One m4b with chapters**)
+- A download that isn't a single `.m4b` (several mp3/m4b/m4a files, one mp3, flac, opus...) becomes one new `.m4b` in the library. AAC sources are joined without re-encoding; others are encoded to AAC at the source's bitrate (at most `bitrate`, default 128k).
+- Chapters: the release's own (shifted across files), else Audible's for the book's ASIN through ABS's chapter lookup, trying `regions` (default us, ca, uk, au) and only when the runtime matches within `tolerance_seconds` (also with Audible's intro/outro branding trimmed), else one per file. `chapters: audible` prefers Audible's.
+- Title, authors and cover are written into the m4b; its length is checked before the book appears. On any failure the book is imported as it is, with the reason in the log, History and notification.
+- The download's own files are untouched, so it keeps seeding. A single `.m4b` download is still hardlinked.
+- The image now includes ffmpeg (Debian's package), so it's larger: about 210 MB to download instead of about 50 MB.
+
+**Docs:** step-by-step category setup for every download client, how to make downloads land in the category automatically, and what existing users should do with the downloads they already have (guide 7.2).
+
+**Upgrading:** intake now converts by default. Set `intake.convert: false` to keep importing the files as they are.
+
 ## 1.8.0 (2026-12-12)
 
 **Hardlink is the default for intake and bulk import** (guide 7.5)

@@ -41,7 +41,7 @@ from difflib import SequenceMatcher
 
 import requests
 
-from . import clients
+from . import clients, convert
 from .clients import IntakeError
 from .folders import PathMap
 from .notify import Notifier, TITLES
@@ -66,7 +66,8 @@ DEFAULTS = {
     "max_per_run": 20,
     "replace": {":": "꞉", "?": "_", "*": "_", '"': "'", "<": "_", ">": "_", "|": "_", "\\": "-", "/": "-"},
 }
-INTAKE_KEYS = set(DEFAULTS) | {"client", "qbittorrent", "path_map", "library_path", "discord_webhook", "mam", "after_import"}
+INTAKE_KEYS = set(DEFAULTS) | {"client", "qbittorrent", "path_map", "library_path", "discord_webhook", "mam", "after_import",
+                               "convert"}
 AFTER_KEYS = {"category", "tags", "tracker_tags"}
 AUDIBLE_HOSTS = {"us": "api.audible.com", "uk": "api.audible.co.uk", "ca": "api.audible.ca", "au": "api.audible.com.au",
                  "de": "api.audible.de", "fr": "api.audible.fr", "it": "api.audible.it", "es": "api.audible.es",
@@ -105,6 +106,7 @@ def check_config(ic, where, config_error):
             raise config_error(f"{where}.{k} must be one of {list(allowed)}")
     if ic.get("audible_region") not in (None, *AUDIBLE_HOSTS):
         raise config_error(f"{where}.audible_region must be one of {sorted(AUDIBLE_HOSTS)} or null")
+    convert.check_config(ic.get("convert"), f"{where}.convert", config_error)
     if ic.get("mam") is not None:
         raise config_error(f"{where}.mam: MyAnonamouse support was removed in shelfkeeper 1.6.0 - MAM's rule 1.7 "
                            "doesn't allow AI-written tools to use its site or API. Delete the mam setting "
@@ -485,6 +487,8 @@ def identify(path, name, style, ic, aud=None):
     details = {k: v for k, v in found.items() if v}
     if a:
         details["Audible ASIN"] = a["asin"]
+        if a.get("title"):
+            details["Audible title"] = a["title"]
     rules = getattr(style, "rules", None)
     if rules is not None and rules.active:
         # libraries.<name>.authors: roles out, main author first; teams and anthologies get their folder
@@ -543,19 +547,21 @@ def plan_book(local, label, style, ic, aud=None, strip_author=False):
            "author not found" if unknown else f"author from {source}") + \
         (", new author folder" if new_author else "") + (", series folder" if sub else "")
     return {"parts": parts, "dest": os.path.join(style.root, *parts), "rel": os.path.join(*parts),
-            "unknown": unknown, "source": source, "authors": authors, "series": series, "details": details,
+            "title": details.get("Audible title") or as_named, "unknown": unknown, "source": source, "authors": authors, "series": series, "details": details,
             "new_author": new_author, "how": how,
             "dup": None if unknown else style.existing_copy(folder, book)
             or (style.existing_copy(folder, as_named) if as_named != book else None)}
 
 
 def hardlinked(path):
-    """True when any file in path (a file or folder) has another hardlink, e.g. the download
+    """True when any audio file in path (a file or folder) has another hardlink, e.g. the download
     it was linked from. Writing into such a file changes the download too."""
     if os.path.isfile(path):
         return os.stat(path).st_nlink > 1
     for root, _dirs, files in os.walk(path):
         for f in files:
+            if os.path.splitext(f)[1].lower() not in AUDIO_EXT:
+                continue
             try:
                 if os.lstat(os.path.join(root, f)).st_nlink > 1:
                     return True
@@ -577,6 +583,65 @@ def place(local, dest, mode):
     else:
         _copy(local, dest, link=mode == "hardlink")
     return mode == "hardlink" and hardlinked(dest)
+
+
+def place_converted(local, dest, mode, pl, meta, filename, timeout_minutes):
+    """Like place, but the audio becomes one new m4b (convert.build); other files (cover, .opf...)
+    are linked / copied as usual. The download's audio is kept, except with mode: move."""
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    tmp = dest + ".shelfkeeper-partial"
+    if os.path.exists(tmp):
+        shutil.rmtree(tmp)
+    os.makedirs(tmp)
+    fn = _link_or_copy if mode == "hardlink" else shutil.copyfile
+    try:
+        if os.path.isdir(local):
+            for f in _walk_files(local):
+                base = os.path.basename(f)
+                if SKIP_RE.search(base) or os.path.splitext(base)[1].lower() in AUDIO_EXT:
+                    continue
+                to = os.path.join(tmp, os.path.relpath(f, local))
+                os.makedirs(os.path.dirname(to), exist_ok=True)
+                fn(f, to)
+        convert.build(pl, os.path.join(tmp, filename), meta, convert.find_cover(local), timeout_minutes)
+        os.rename(tmp, dest)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    if mode == "move":
+        shutil.rmtree(local) if os.path.isdir(local) else os.remove(local)
+    return hardlinked(dest)
+
+
+_ffmpeg_warned = []
+
+
+def plan_convert(local, p, ic, api, name, label):
+    """-> a convert plan, or None (not needed, off, or can't)."""
+    cc = convert.settings(ic.get("convert"))
+    afiles = _audio_files(local)
+    if not cc["enabled"] or not convert.needed(afiles):
+        return None
+    if not convert.available():
+        if not _ffmpeg_warned:
+            _ffmpeg_warned.append(1)
+            log.warning("intake: ffmpeg isn't installed, so downloads aren't converted to m4b "
+                        "(it is in the shelfkeeper image)")
+        return None
+    try:
+        pl = convert.plan(local, afiles, cc, api, (p["details"] or {}).get("Audible ASIN"))
+    except convert.ConvertError as e:
+        log.warning("[%s] intake: can't convert '%s' to m4b (%s); it's imported as it is", name, label, e)
+        return None
+    pl["timeout"] = cc["timeout_minutes"]
+    return pl
+
+
+def _meta_for(p, style):
+    title = p.get("title") or p["parts"][-1]
+    authors = ", ".join(p.get("authors") or [])
+    return ({"title": title, "album": title, "artist": authors, "album_artist": authors},
+            (style.clean(title).strip(" .") or "book")[:150] + ".m4b")
 
 
 # ------------------------------------------------------------- the step --
@@ -752,25 +817,42 @@ def run_intake(api, library, lib_folders, ic, state, dry, notifier=None, authors
                 notes["review"].append(f"🔎 **{label}** is already in the library at `{rel}`. Nothing was copied and the "
                              f"download stays in `{ic['category']}`. Review it in shelfkeeper (Dashboard → Needs review).")
             continue
+        pl = plan_convert(local, p, ic, api, name, label)
         if dry:
-            log.info("[dry-run] [%s] intake: %s  ->  %s  (%s)", name, label, rel, how)
+            log.info("[dry-run] [%s] intake: %s  ->  %s  (%s)%s", name, label, rel, how,
+                     f"; would convert: {pl['summary']}" if pl else "")
             _after_import(dc, t, ic, {}, name, dry)
             imported += 1
             continue
+        converted = conv_note = None
         try:
-            linked = place(local, dest, ic["mode"])
+            if pl:
+                meta, fname = _meta_for(p, style)
+                log.info("[%s] intake: '%s': converting %s", name, label, pl["summary"])
+                try:
+                    linked = place_converted(local, dest, ic["mode"], pl, meta, fname, pl["timeout"])
+                    converted = pl["summary"]
+                except convert.ConvertError as e:
+                    conv_note = f"not converted to m4b: {e}"
+                    log.warning("[%s] intake: '%s' %s; importing it as it is", name, label, conv_note)
+                    linked = place(local, dest, ic["mode"])
+            else:
+                linked = place(local, dest, ic["mode"])
         except (OSError, IntakeError) as e:
             log.error("[%s] intake: '%s' failed: %s", name, label, e)
             done[h] = {"name": label, "status": "error", "detail": str(e)[:200], "at": time.time()}
             continue
         status = "unorganized" if unknown else "imported"
         done[h] = {"name": label, "status": status, "library": name, "dest": rel, "author_source": source, "sources": details,
-                           "new_author": new_author, "at": time.time(), "linked": linked}
+                           "new_author": new_author, "at": time.time(), "linked": linked,
+                           **({"converted": converted} if converted else {}),
+                           **({"detail": conv_note} if conv_note else {})}
         _after_import(dc, t, ic, done[h], name)
         state.save()
         log.info("[%s] intake: %s  ->  %s  (%s)", name, label, rel, how)
         notes["import"].append(("📥" if not unknown else "❓") + f" **{label}** → `{rel}`"
-                     + (" (author not found, please sort it)" if unknown else f" ({how})"))
+                     + (" (author not found, please sort it)" if unknown else f" ({how})")
+                     + (" as one m4b" if converted else "") + (f" ⚠️ {conv_note}" if conv_note else ""))
         imported += 1
     if imported and not dry:
         api.scan_library(library["id"], name)
