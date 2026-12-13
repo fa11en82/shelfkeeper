@@ -14,7 +14,8 @@ settings:
   delete_removed_collections: true  # delete collections shelfkeeper made that you remove from this file
   delete_below_minimum: true
   asset_directory: /config/assets   # custom covers: assets/<Library name>/<ASIN or "Author - Title">.jpg
-  # notifications:                  # optional; types: discord ntfy pushover apprise webhook (see the guide, 13)
+  # notifications:                  # optional; easiest in the web UI: Settings > Notifications. Types: discord
+  #                                 #   email gotify lunasea ntfy pushbullet pushover slack telegram webhook apprise
   #   - type: discord
   #     webhook: ${DISCORD_WEBHOOK}
   #     events: [import, review, error]   # also: run (a summary after each run)
