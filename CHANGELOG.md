@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.7 (2026-12-13)
+
+- Intake book folder names drop `(Unabridged)`, `(Abridged)` and `[ASIN]` from the title (`Dirk Gently's Holistic Detective Agency꞉ Dirk Gently, Book 1`, not `… (Unabridged)`).
+
 ## 1.9.6 (2026-12-13)
 
 - **Intake names the book's folder after its title** (`intake.folder_name: title`, the new default): Audible's title, else the files' album tag, else the download name cleaned of the author, `[ASIN]`, bitrate and the like. `Blessed by Death_ An Archmage's Second Life [B0HBHZX2QN].m4b` → `Euterpe/Blessed by Death꞉ An Archmage's Second Life`. Only the library folder is named this way; the download is never renamed or changed. `folder_name: download` keeps the old behaviour. Bulk import uses the same naming.
