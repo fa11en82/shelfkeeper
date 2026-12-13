@@ -197,9 +197,11 @@ def create_app(runner, config_path):
                         continue
                     new = rules.for_book(b).order(b.authors)
                     folder = "/".join(target_parts(b, lc.folders or {}, rules)[:1])
-                    plain = "/".join(target_parts(b, lc.folders or {}, None)[:1])
-                    # only what the rules change (not folder-template differences such as initials)
-                    if new != b.authors or folder != plain:
+                    plain = "/".join(target_parts(b, lc.folders or {}, None, rules.tops)[:1])
+                    # only what the rules change: the author list, or a move the rules cause (not one the
+                    # folder template alone would make, and not "stays where it is")
+                    top = b.rel_path.strip("/").split("/")[0] if "/" in b.rel_path.strip("/") else ""
+                    if new != b.authors or (folder != top and folder != plain):
                         out.append({"library": lib["name"], "path": b.rel_path, "title": b.title,
                                     "authors": b.authors, "new_authors": new, "folder": folder})
         except (ConfigError, ABSError) as e:

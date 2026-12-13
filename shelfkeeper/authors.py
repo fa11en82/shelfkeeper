@@ -13,9 +13,14 @@ One set of rules, used in three places:
       teams:                        # these authors together get one shared folder
         - [Sharon Lee, Steve Miller]
       team_join: " & "              # "Sharon Lee & Steve Miller"
-      anthology: { min_authors: 4, folder: Anthologies }
+      anthology: { min_authors: 5, folder: Anthologies }
       unclear: review               # main_author: library and no co-author stands out: review (the
                                     # _unorganized folder, until you decide) or first (first-listed)
+      keep_current: true            # a book already in one of its authors' folders (or in a folder named
+                                    # for all of them) keeps that author as the lead and stays there
+
+Order of the rules: a team's folder, then the anthology folder, then primary pairs, then the folder
+the book is in now (keep_current), then main_author / never_main. never_main always applies.
 """
 import re
 from collections import Counter
@@ -24,6 +29,23 @@ ROLE_RE = re.compile(r"\s+[-–—]\s+([A-Za-z][A-Za-z /&,]*)$")
 KNOWN_ROLES = ("translator", "illustrator", "foreword", "introduction", "afterword", "editor", "producer",
                "adaptation", "adapter", "creator", "contributor", "narrator", "editor introduction")
 DEFAULT_ANTHOLOGY_FOLDER = "Anthologies"
+FOLDER_SPLIT = re.compile(r"\s*(?:,|&|\band\b|;)\s*", re.I)
+
+
+def folder_key(name):
+    """Spelling-proof key for a folder name: 'J. N. Chaney' = 'J.N. Chaney', 'Chugong' = 'Chu-Gong'."""
+    from .intake import _fold
+    return re.sub(r"[^a-z0-9]", "", _fold(str(name or "")).lower())
+
+
+def existing_tops(books):
+    """The library's author folders as they are spelled now, by folder_key."""
+    tops = {}
+    for b in books or []:
+        top = _top(getattr(b, "rel_path", ""))
+        if top:
+            tops.setdefault(folder_key(top), top)
+    return tops
 
 
 def _key(name):
@@ -64,6 +86,7 @@ class AuthorRules:
             a = a if isinstance(a, dict) else {}
             self.anthology = (int(a.get("min_authors", 4)), str(a.get("folder", DEFAULT_ANTHOLOGY_FOLDER)))
         self.unclear_mode = cfg.get("unclear", "review")
+        self.keep_current = bool(cfg.get("keep_current", True))
         self.count = Counter()
         self.own = Counter({_key(f): 1 for f in folders or []})   # person -> books in a folder of their own
         for b in books or []:
@@ -72,7 +95,9 @@ class AuthorRules:
             top = _top(b.rel_path)
             if top:
                 self.own[_key(top)] += 1
+        self.tops = existing_tops(books)
         self.here = None                # the folder of the book being looked at (doesn't count for itself)
+        self.here_name = None
 
     @property
     def active(self):
@@ -100,7 +125,28 @@ class AuthorRules:
         """Judge this book without counting the folder it sits in now as evidence."""
         top = _top(getattr(book, "rel_path", ""))
         self.here = _key(top) if top else None
+        rel = (getattr(book, "rel_path", "") or "").strip("/")
+        # keep_current looks at the author folder, or, for a book folder straight in the library
+        # folder, at its own name ('Douglas Adams' holding Last Chance to See)
+        self.here_name = top or (rel if rel and "/" not in rel else None)
         return self
+
+    def _current(self, names):
+        """keep_current: -> ('one', index) when the book sits in the folder of one of these authors,
+        ('all', folder) when the folder names all of them ('A, B' / 'A & B'), else None."""
+        if not self.keep_current or not self.here_name or len(names) < 2:
+            return None
+        keys = [_key(role_of(n)[0]) for n in names]
+        hk = _key(self.here_name)
+        if hk in keys:
+            i = keys.index(hk)
+            if keys[i] in self.never and any(k not in self.never for k in keys):
+                return None                                   # never_main still wins
+            return "one", i
+        parts = {_key(p) for p in FOLDER_SPLIT.split(self.here_name) if p.strip()}
+        if len(parts) >= 2 and parts == set(keys):
+            return "all", self.here_name
+        return None
 
     def _primary_lead(self, keys):
         for k in keys:                                        # primary: { minor: main }
@@ -119,7 +165,7 @@ class AuthorRules:
         if len(names) < 2 or self.special_folder(names):
             return False
         keys = [_key(role_of(n)[0]) for n in names]
-        if self._primary_lead(keys) is not None:
+        if self._primary_lead(keys) is not None or self._current(names):
             return False
         scores = sorted((self._score(n) for n in names), reverse=True)
         return scores[0] == scores[1]
@@ -132,6 +178,11 @@ class AuthorRules:
             return names
         keys = [_key(role_of(n)[0]) for n in names]
         lead = self._primary_lead(keys)
+        cur = self._current(names) if lead is None else None
+        if cur and cur[0] == "one":
+            lead = cur[1]
+        elif cur:
+            return names                                      # a folder for all of them: as listed
         if lead is None and (self.main == "library" or self.never):
             best = max(range(len(names)), key=lambda i: (self._score(names[i]), -i))
             if self.main == "library":
@@ -160,6 +211,10 @@ class AuthorRules:
         special = self.special_folder(names)
         if special:
             return special
+        if self._primary_lead([_key(role_of(n)[0]) for n in self.strip(names)]) is None:
+            cur = self._current(self.strip(names))
+            if cur and cur[0] == "all":
+                return cur[1]
         if self.unclear(names):
             return None
         ordered = self.order(names)
@@ -168,7 +223,8 @@ class AuthorRules:
 
 def check(cfg, where):
     """Config validation for libraries.<name>.authors; raises ValueError with a message."""
-    allowed = {"drop_roles", "main_author", "never_main", "primary", "teams", "team_join", "anthology", "unclear"}
+    allowed = {"drop_roles", "main_author", "never_main", "primary", "teams", "team_join", "anthology", "unclear",
+               "keep_current"}
     bad = set(cfg) - allowed
     if bad:
         raise ValueError(f"{where}: unknown key(s) {', '.join(sorted(bad))} (use {' '.join(sorted(allowed))})")
@@ -181,6 +237,8 @@ def check(cfg, where):
     for t in cfg.get("teams") or []:
         if not isinstance(t, list) or len(t) < 2:
             raise ValueError(f"{where}.teams: each team is a list of 2 or more names")
+    if "keep_current" in cfg and not isinstance(cfg["keep_current"], bool):
+        raise ValueError(f"{where}.keep_current: true or false")
     a = cfg.get("anthology")
     if a not in (None, False, True) and not (isinstance(a, dict) and set(a) <= {"min_authors", "folder"}):
         raise ValueError(f"{where}.anthology: true, or {{ min_authors: 4, folder: Anthologies }}")

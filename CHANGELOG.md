@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.2 (2026-12-12)
+
+- **Books keep the author folder you filed them under** (`authors.keep_current`, on by default): a co-authored book that's already in one of its authors' folders (or a folder named for all of them) keeps that author as the lead and stays put, instead of moving to the co-author with the most books. A book folder straight in the library folder that's named after one of its authors counts too (`Douglas Adams` holding *Last Chance to See* → `Douglas Adams/Last Chance to See`). Series and franchise folders aren't author folders, so their books are still filed by the rules. `never_main` and `primary` still win.
+- **Fix: folder correction reuses the author folder you already have**, whatever its spelling (`J. N. Chaney` vs `J.N. Chaney`, `Chugong` vs `Chu-Gong`), instead of making a second folder for the same person. This applied without an `authors` section too.
+- **Author fixes** lists only real changes: books whose authors stay the same and that stay in their folder are no longer listed.
+- The example's anthology threshold is now 5 authors (4 caught one author's books with a few co-writers).
+
 ## 1.9.1 (2026-12-12)
 
 - **Bulk import can convert to one m4b** too: **Convert to one m4b** on the Import tab (ticked at first), or `"convert": true` in `POST /api/import/run`. It works like intake's conversion, with the library's `intake.convert` settings; rows that would be converted say `→ one m4b`.
