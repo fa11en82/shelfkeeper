@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.5 (2026-12-13)
+
+- **Fix (1.9.4): moving a book folder named after its author** (`Douglas Adams` → `Douglas Adams/Last Chance to See`) moved the folder's sub-folders too. Now only the book's own files move; sub-folders stay where they are. Those sub-folders are usually other books, which ABS doesn't see while they sit inside a book's folder: after the move they show up in ABS as books of their own.
+
 ## 1.9.4 (2026-12-13)
 
 - **Conflict review: keep the better copy.** When folder correction finds a book's folder already taken, the second copy waits in the review folder as before; **Needs review** now has **Compare…**, which shows both copies (length, bitrate, codec, channels, files, size) with a suggestion (a much shorter copy looks incomplete; otherwise the higher bitrate). **Keep this copy** replaces the library copy; **Keep library copy** removes the review copy (ABS entry and files). Command line: `--conflicts` and `--resolve-conflict PATH --keep new|old`. API: `GET /api/folders/conflicts/compare?id=`, `POST /api/folders/conflicts/resolve`.

@@ -213,16 +213,26 @@ def run_folders(api, library, books, fcfg, state, dry, targets=None, rules=None)
             continue
         try:
             if nest:
-                tmp = cur + ".shelfkeeper-tmp"
-                os.rename(cur, tmp)
+                # only the book's own files go into the new folder; sub-folders (other books, which
+                # ABS can't see while they sit inside a book's folder) stay where they are
+                os.makedirs(tgt)
+                done_names = []
                 try:
-                    os.makedirs(cur)
-                    os.rename(tmp, tgt)
+                    for n in sorted(os.listdir(cur)):
+                        p = os.path.join(cur, n)
+                        if p == tgt or (os.path.isdir(p) and n != "@eaDir"):
+                            continue
+                        os.rename(p, os.path.join(tgt, n))
+                        done_names.append(n)
                 except OSError:
-                    if os.path.isdir(cur) and not os.listdir(cur):
-                        os.rmdir(cur)
-                    os.rename(tmp, cur)           # put it back as it was
+                    for n in done_names:          # put it back as it was
+                        os.rename(os.path.join(tgt, n), os.path.join(cur, n))
+                    os.rmdir(tgt)
                     raise
+                left = [n for n in os.listdir(cur) if n != os.path.basename(tgt)]
+                if left:
+                    log.info("'%s': %d sub-folder(s) of %s stay where they are (books of their own)",
+                             b.title, len(left), rel_from)
             elif cur.lower() == tgt.lower():  # case-only rename: go via a temp name
                 tmp = cur + ".shelfkeeper-tmp"
                 os.rename(cur, tmp)
@@ -348,15 +358,17 @@ def undo_moves(state, dry):
     undone = 0
     for e in reversed(batch):
         nest = os.path.dirname(e["to"]) == e["from"]        # 'Douglas Adams' -> 'Douglas Adams/Last Chance...'
-        if nest and os.path.isdir(e["to"]) and os.listdir(e["from"]) == [os.path.basename(e["to"])]:
+        if nest and os.path.isdir(e["to"]):
             if dry:
                 log.info("[dry-run] move back  %s  ->  %s", e["to"], e["from"])
             else:
                 try:
-                    tmp = e["from"] + ".shelfkeeper-tmp"
-                    os.rename(e["to"], tmp)
-                    os.rmdir(e["from"])
-                    os.rename(tmp, e["from"])
+                    for n in os.listdir(e["to"]):
+                        if os.path.exists(os.path.join(e["from"], n)):
+                            raise OSError(f"{n} exists in {e['from']}")
+                    for n in os.listdir(e["to"]):
+                        os.rename(os.path.join(e["to"], n), os.path.join(e["from"], n))
+                    os.rmdir(e["to"])
                     log.info("moved back  %s  ->  %s", e["to"], e["from"])
                 except OSError as err:
                     log.error("undo '%s' failed: %s", e["title"], err)
