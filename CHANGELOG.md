@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.10.0 (2026-12-13)
+
+- **New notification agents**, matching the ones Seerr and the *arr apps offer: **Email** (SMTP with STARTTLS, SSL or none), **Gotify**, **LunaSea**, **Pushbullet**, **Slack** and **Telegram** (with topics and silent sends), next to Discord, ntfy, Pushover, Apprise and webhooks. Discord can send embeds with an avatar; webhooks take an `auth_header` and a JSON `payload` template (`{{event}}`, `{{subject}}`, `{{message}}`, `{{lines}}`). Every agent can be switched off with `enabled: false` and keeps its settings.
+- **A new Settings page** with four sections, in the style of Seerr's settings:
+  - **General**: dry run, run times, run on start and the ABS timeout as switches and fields, saved into `settings:` in config.yml without touching the rest of the file (comments included; previous version in `config.yml.bak`). Appearance is here too.
+  - **Notifications**: a page per agent with an **Enable agent** switch, its settings, the notification types it gets, **Save changes**, **Test** (before saving) and **Remove**; **Test all saved agents** below.
+  - **API tokens** and **About** (version, config file, links).
+- API: `GET /api/settings`, `PUT /api/settings/general`, `PUT /api/settings/notifications`, and `POST /api/notify/test` takes an unsaved `{target}`.
+- Test-all only counts enabled agents.
+
 ## 1.9.8 (2026-12-13)
 
 - Documentation: **what's required and what's optional**. The guide's *Before you start* lists everything shelfkeeper needs to run (Audiobookshelf 2.x and an API key, Docker, the config and library folders) and every optional service with what it adds and what it needs (download clients or a watch folder, sync tools, Audible's catalog, ABS's metadata providers, Hardcover, Open Library, notifications, a reverse proxy). Short version in the README.

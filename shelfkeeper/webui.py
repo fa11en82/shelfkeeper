@@ -331,15 +331,108 @@ def create_app(runner, config_path):
         log.info("config saved from the web UI (previous version in config.yml.bak)")
         return jsonify(ok=True)
 
+    # ---------------------------------------------------------- settings --
+    def _read_text():
+        if not os.path.exists(config_path):
+            return ""
+        with open(config_path, encoding="utf-8") as f:
+            return f.read()
+
+    def _write_text(text, what):
+        err, _ = _validate(text)
+        if err:
+            return jsonify(ok=False, error=err), 400
+        if os.path.exists(config_path):
+            shutil.copy(config_path, config_path + ".bak")
+        tmp = config_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, config_path)
+        log.info("settings: %s saved from the web UI (previous config in config.yml.bak)", what)
+        return jsonify(ok=True)
+
+    @app.get("/api/settings")
+    def settings_get():
+        """The Settings page: general settings and notification agents as written in config.yml
+        (${ENV} references are shown as they are, never their values)."""
+        from .notify import AGENTS, DEFAULT_EVENTS, TITLES
+        from .settings_edit import raw_settings, GENERAL_KEYS
+        try:
+            s = raw_settings(_read_text())
+        except Exception as e:  # noqa: BLE001  (YAML syntax error: the Config tab shows it)
+            return jsonify(ok=False, error=f"config.yml can't be read: {e}"), 400
+        return jsonify(ok=True, version=__version__, config_path=config_path,
+                       general={k: s.get(k) for k in GENERAL_KEYS},
+                       notifications=s.get("notifications") or [],
+                       agents={k: {"label": a["label"], "fields": [
+                           {"key": f[0], "label": f[1], "kind": f[2], "required": f[3], "help": f[4]}
+                           for f in a["fields"]]} for k, a in AGENTS.items()},
+                       events=[{"key": e, "label": TITLES.get(e, e), "default": e in DEFAULT_EVENTS} for e in EVENTS])
+
+    @app.put("/api/settings/general")
+    def settings_general():
+        from .settings_edit import set_setting, GENERAL_KEYS
+        body = request.get_json(silent=True) or {}
+        text = _read_text()
+        for k in GENERAL_KEYS:
+            if k in body:
+                v = body[k]
+                if k == "schedule" and isinstance(v, str):
+                    v = [x.strip() for x in v.split(",") if x.strip()]
+                text = set_setting(text, k, v)
+        return _write_text(text, "general settings")
+
+    @app.put("/api/settings/notifications")
+    def settings_notifications():
+        """Save one agent: {type, target} replaces the first target of that type (or adds one);
+        {type, remove: true} removes it. Other targets are kept as they are."""
+        from .notify import AGENTS
+        from .settings_edit import raw_settings, set_setting
+        body = request.get_json(silent=True) or {}
+        kind = body.get("type")
+        if kind not in AGENTS:
+            return jsonify(ok=False, error="unknown notification type"), 400
+        text = _read_text()
+        targets = list(raw_settings(text).get("notifications") or [])
+        at = next((i for i, t in enumerate(targets) if isinstance(t, dict) and t.get("type") == kind), None)
+        if body.get("remove"):
+            if at is not None:
+                targets.pop(at)
+        else:
+            got = {k: v for k, v in (body.get("target") or {}).items() if v not in (None, "", []) and k != "type"}
+            order = ["name", *[f[0] for f in AGENTS[kind]["fields"]], "enabled", "events"]
+            t = {"type": kind, **{k: got[k] for k in order if k in got},
+                 **{k: v for k, v in got.items() if k not in order}}
+            if at is None:
+                targets.append(t)
+            else:
+                targets[at] = t
+        text = set_setting(text, "notifications", targets, remove=not targets)
+        return _write_text(text, f"{kind} notifications")
+
     # ----------------------------------------------------- notifications --
     @app.post("/api/notify/test")
     def notify_test():
-        try:
-            targets = load(config_path).settings.get("notifications") or []
-        except ConfigError as e:
-            return jsonify(ok=False, error=str(e)), 400
+        """Test every saved target, or (with {target}) one target from the Settings form, unsaved."""
+        from .config import _sub_env
+        from .notify import check_config
+        body = request.get_json(silent=True) or {}
+        if body.get("target"):
+            t = {k: v for k, v in body["target"].items() if v not in (None, "", [])}
+            try:
+                t = _sub_env(t)
+                check_config([t], "test", ConfigError)
+            except ConfigError as e:
+                return jsonify(ok=False, error=str(e)), 400
+            targets = [{**t, "enabled": True}]
+        else:
+            try:
+                targets = load(config_path).settings.get("notifications") or []
+            except ConfigError as e:
+                return jsonify(ok=False, error=str(e)), 400
+        targets = [t for t in targets if t.get("enabled") is not False]
         if not targets:
-            return jsonify(ok=False, error="no targets under settings.notifications"), 400
+            return jsonify(ok=False, error="no enabled agents saved (Settings > Notifications)"), 400
         # every target gets one message, whatever events it picked
         n = Notifier([{**t, "events": list(EVENTS)} for t in targets])
         sent = n.send("run", ["✅ Test message from **shelfkeeper**. Notifications work."], title="shelfkeeper: test")

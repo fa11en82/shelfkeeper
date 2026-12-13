@@ -52,7 +52,7 @@ None of these are needed for shelfkeeper to run. Each adds a feature; leave it o
 | **ABS's metadata providers** (Audible, Google Books, Open Library, iTunes…) | Matching books (section 6) | Set in the config (`metadata.match.providers`); no accounts |
 | **Hardcover** | Fills in what Audible doesn't have: descriptions, genres, series (section 6.1) | A free API token (`HARDCOVER_TOKEN`, scope read:catalog) |
 | **Open Library** | The same, as a second source | Internet access; no account |
-| **Notifications**: Discord, ntfy, Pushover, Apprise or any webhook | Messages about runs, imports, reviews and errors (section 14) | The webhook URL, topic or keys |
+| **Notifications**: Discord, email (SMTP), Gotify, LunaSea, ntfy, Pushbullet, Pushover, Slack, Telegram, any webhook, or Apprise | Messages about imports, reviews, errors, runs and new books in your series (section 14) | The agent's webhook, token or SMTP server; set up in **Settings → Notifications** |
 | **A reverse proxy** (SWAG, Traefik, Caddy, nginx…) | HTTPS and a name for the web UI | Point it at port 8585. Keep `WEBUI_PASSWORD` set |
 
 Not used and not needed: Prowlarr and indexers (removed in 1.7.0, see 17.3), and MyAnonamouse (removed in 1.6.0).
@@ -126,10 +126,13 @@ Repeat until the log shows what you want.
 - **Managed collections**: collections shelfkeeper created or adopted.
 - **Missing from your series**: the books you don't have yet, with **Want** (see 15 and 17).
 
-**Settings**
-- **Appearance** sets the theme: **Light**, **Dark** or **Match system** (the default). The sun/moon button at the top right of every page switches between light and dark too. The choice is saved in your browser.
-- **Notifications**: **Send test notification** sends one message to every target in `settings.notifications` (see 14).
+**Settings** (1.10.0) has four sections along the top:
+- **General**: **Dry run**, **Run times**, **Run on start** and the ABS request timeout, as switches and fields. **Save changes** writes them into `settings:` in config.yml; the rest of the file, comments included, is left as it is, and the previous version goes to `config.yml.bak`. Below them, **Appearance** sets the theme: **Light**, **Dark** or **Match system** (the default), saved in your browser; the sun/moon button at the top right switches too.
+- **Notifications**: one page per agent (Discord, Email, Gotify, LunaSea, ntfy, Pushbullet, Pushover, Slack, Telegram, Webhook, Apprise). Each has **Enable agent**, its settings, the **Notification types** it gets, **Save changes**, **Test** (sends a test with what's in the form, before saving) and **Remove**. A green dot in the list marks an enabled agent, orange a disabled one. **Test all saved agents** sends one message to every enabled agent in config.yml. See 14.
 - **API tokens**: create and revoke tokens for scripts (see 16).
+- **About**: the version, the config file in use, and links to the wiki, changelog, source and image.
+
+Libraries, intake, authors and the other per-library settings stay on the **Config** tab.
 
 The UI asks for the password whenever `WEBUI_PASSWORD` is set. Don't expose port 8585 to the internet. Put it behind your reverse proxy with authentication if you need remote access.
 
@@ -685,48 +688,73 @@ Back up the whole `config/` folder. It holds your rules, the state and the cover
 
 ## 14. Notifications
 
-shelfkeeper can tell you when something happens. Add targets under `settings:`; each one picks its events.
+shelfkeeper can tell you when something happens. The easiest way to set it up is **Settings → Notifications** in the web UI: pick an agent, switch on **Enable agent**, fill in its settings, tick the **Notification types**, click **Test**, then **Save changes**. It's saved under `settings.notifications` in config.yml, where you can also write it by hand.
 
-| Event | Sent when |
+**Notification types** (`events:`):
+
+| Type | Sent when |
 |---|---|
 | `import` | Intake put a download in the library (one message per check, listing every book). |
-| `review` | A download is waiting under **Needs review** on the Dashboard. |
-| `error` | A run, or the intake check, logged an error. The message holds the first 10 error lines. A config that stops loading is reported too, to the targets of the last config that worked. |
+| `review` | A download, or a book in the review folder, is waiting under **Needs review** on the Dashboard. |
+| `error` | A run, or the intake check, logged an error. The message holds the first 10 error lines. A config that stops loading is reported too, to the agents of the last config that worked. |
 | `run` | A run finished, with how long it took and its result. Not sent for the 10-minute intake check. |
 | `missing` | A book you don't have appeared in one of your series (see 15). Not sent for what the first check finds. |
 
-Without `events:`, a target gets `import`, `review`, `error` and `missing`. (`grab` was for Prowlarr grabs, removed in 1.7.0; it's accepted and ignored.) Dry runs send nothing.
+Without `events:`, an agent gets `import`, `review`, `error` and `missing`. (`grab` was for Prowlarr grabs, removed in 1.7.0; it's accepted and ignored.) Dry runs send nothing.
+
+**Agents** (the ones the *arr apps and Seerr offer, plus Apprise). Required settings in bold:
+
+| Agent (`type:`) | Settings | Notes |
+|---|---|---|
+| Discord (`discord`) | **`webhook`**, `username`, `avatar_url`, `embed` | `embed: true` sends a coloured card (green import, orange review, red error) instead of text |
+| Email (`email`) | **`host`**, `port`, `security` (`starttls` default, `ssl`, `none`), `username`, `password`, **`from`**, `sender_name`, **`to`** (one or more) | Plain text and HTML. Gmail and similar need an app password |
+| Gotify (`gotify`) | **`url`**, **`token`** (an application token), `priority` | Markdown; errors priority 8, the rest 5 |
+| LunaSea (`lunasea`) | **`webhook`** (a device or user webhook), `profile` | |
+| ntfy (`ntfy`) | **`topic`**, `url` (default ntfy.sh), `token` or `username`/`password`, `priority`, `tags` | Errors priority 4 |
+| Pushbullet (`pushbullet`) | **`access_token`**, `channel_tag` | |
+| Pushover (`pushover`) | **`app_token`**, **`user_key`**, `priority`, `device`, `sound` | HTML; errors priority 1 |
+| Slack (`slack`) | **`webhook`** (an Incoming Webhook) | |
+| Telegram (`telegram`) | **`bot_token`** (from @BotFather), **`chat_id`**, `thread_id` (a topic in a group), `silent` | |
+| Webhook (`webhook`) | **`url`**, `auth_header`, `payload`, `headers` | See below |
+| Apprise (`apprise`) | **`url`** (an Apprise API server), `key` or `urls`, `tag`, `token` | Reaches 100+ more services |
+
+Every agent also takes `enabled: false` (keep it, send nothing; the **Enable agent** switch), `name:` (a label in the log) and `events:`. An agent can be listed more than once (two Discord channels, say); the Settings page edits the first of each type and leaves the others as they are.
+
+**Webhook payload.** Without `payload`, the webhook gets `{"event", "title", "lines", "text"}`. With it, you write the JSON yourself, and `{{event}}`, `{{subject}}`, `{{message}}` and `{{lines}}` (a JSON list) are filled in, the way Seerr's webhook works:
+
+```yaml
+    - type: webhook
+      url: https://example.local/hook
+      auth_header: Bearer ${HOOK_TOKEN}
+      payload: '{"app": "shelfkeeper", "type": "{{event}}", "title": "{{subject}}", "body": "{{message}}"}'
+```
+
+Written by hand:
 
 ```yaml
 settings:
   notifications:
     - type: discord
       webhook: ${DISCORD_WEBHOOK}
-    - type: ntfy
-      topic: shelfkeeper              # https://ntfy.sh/shelfkeeper, or your own server:
-      # url: https://ntfy.example.com
-      # token: ${NTFY_TOKEN}          # or username: / password:
-      # priority: 3                   # 1-5; errors default to 4
-      events: [import, review, error, run, missing]
-    - type: pushover
-      app_token: ${PUSHOVER_APP_TOKEN}
-      user_key: ${PUSHOVER_USER_KEY}
-      # priority: 0                   # errors default to 1; device: and sound: are optional
-    - type: apprise                   # an Apprise API server: reaches Slack, Telegram, Gotify, email and 100+ more
-      url: http://apprise:8000
-      key: shelfkeeper                # a saved Apprise config (optional tag: limits it), or instead:
-      # urls: "tgram://bot-token/chat-id, mailto://user:pass@example.com"
-      # token: ${APPRISE_TOKEN}       # if the Apprise server wants one
-    - type: webhook                   # your own endpoint: POSTs {event, title, lines, text} as JSON
-      url: http://example.local/hook
-      # headers: { Authorization: "Bearer ${HOOK_TOKEN}" }
+      embed: true
+    - type: telegram
+      bot_token: ${TELEGRAM_BOT_TOKEN}
+      chat_id: "123456789"
+      events: [import, review, error]
+    - type: email
+      host: smtp.gmail.com
+      username: me@gmail.com
+      password: ${SMTP_PASSWORD}
+      from: me@gmail.com
+      to: [me@gmail.com]
       events: [error]
+    - type: ntfy
+      topic: shelfkeeper
+      enabled: false
 ```
 
-- Keep tokens in `.env` and use `${VAR}`, like the ABS token. Failed sends are logged without the URL, because it usually holds a token.
-- `name:` (optional) labels a target in the log.
-- Discord, ntfy and Apprise get Markdown, Pushover gets the same text as HTML, and the webhook gets plain text.
-- To check your targets, save the config and click **Send test notification** on the Settings tab.
+- Keep tokens and passwords in `.env` and write `${VAR}`, like the ABS token; the Settings page shows `${VAR}` as it is, never the value. Failed sends are logged without the URL, because it usually holds a token.
+- Discord, ntfy, Gotify and Apprise get Markdown; Pushover, Telegram and email get HTML; Slack gets its own bold; LunaSea, Pushbullet and webhooks get plain text.
 
 Logs are in `config/logs/shelfkeeper.log`, and in `docker compose logs -f shelfkeeper`. Add `--debug` to a command-line run for more detail.
 
@@ -784,7 +812,12 @@ A token works only on `/api/` and can't create or revoke tokens. A read-only tok
 | `GET /api/config`, `PUT /api/config`, `POST /api/config/validate` | Read, save (checked first) or check `config.yml` as `{"text": "..."}`. |
 | `POST /api/intake/resolve` | Settle a download that needs review: `{"hash": ..., "action": "keep" / "retry" / "ignore"}`. |
 | `GET /api/import`, `POST /api/import/scan`, `POST /api/import/run` | Bulk import: the last scan, scan `{"library", "path"}`, import `{"ids", "mode", "dry_run", "convert"}` (`convert`: true = one m4b, as the **Convert to one m4b** box). |
-| `POST /api/notify/test` | Send a test message to every notification target. |
+| `POST /api/notify/test` | Send a test message to every enabled agent; with `{"target": {...}}`, to that one agent only (unsaved, as the Settings page's **Test**). |
+| `GET /api/settings` | The Settings page's data: general settings and notification agents as written in config.yml (`${VAR}` shown as written), the agents' fields, the notification types. |
+| `PUT /api/settings/general` | Save `dry_run`, `schedule` (list or comma-separated), `run_on_start`, `request_timeout` into config.yml. |
+| `PUT /api/settings/notifications` | Save one agent: `{"type": "telegram", "target": {...}}` replaces the first agent of that type (or adds it); `{"type": ..., "remove": true}` removes it. |
+| `GET /api/folders/conflicts/compare?id=` | Compare the two copies of a book whose folder was taken (length, bitrate, codec, files, size) with a suggestion. |
+| `POST /api/folders/conflicts/resolve` | `{"id": ..., "keep": "new" / "old"}`: keep the review copy (replacing the library copy) or the library copy. |
 | `GET /api/wanted` | The wanted list. |
 | `POST /api/wanted` | Add a book: `{"library", "book": {"title", "authors", "asin", "series", "sequence", "release_date"}}`. |
 | `POST /api/wanted/skip`, `/unskip`, `/remove` | Change one entry: `{"library", "key"}` (`key` from `GET /api/wanted`). |

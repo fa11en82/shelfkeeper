@@ -87,6 +87,34 @@ select, textarea, input[type=text] { font: inherit; color: var(--ink); backgroun
 .seg label:has(input:checked) { background: var(--chip); color: var(--ink); font-weight: 600; }
 .seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .hint { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+.subnav { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 16px; flex-wrap: wrap; }
+.subnav button { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 8px 14px;
+  font: inherit; font-weight: 600; cursor: pointer; margin-bottom: -1px; }
+.subnav button.on { color: var(--ink); border-bottom-color: var(--accent); }
+.field { display: grid; grid-template-columns: 220px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); align-items: start; }
+.field:last-of-type { border-bottom: 0; }
+.field > label { font-weight: 600; padding-top: 6px; }
+.field .req { color: var(--bad); margin-left: 2px; }
+.field input[type=text], .field input[type=password], .field input[type=number], .field select, .field textarea { width: 100%; max-width: 460px; }
+input[type=password], input[type=number] { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.toggle { position: relative; display: inline-block; width: 40px; height: 22px; margin-top: 4px; }
+.toggle input { opacity: 0; width: 0; height: 0; }
+.toggle span { position: absolute; inset: 0; background: var(--line); border-radius: 22px; cursor: pointer; transition: .15s; }
+.toggle span::before { content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .15s; }
+.toggle input:checked + span { background: var(--accent); }
+.toggle input:checked + span::before { transform: translateX(18px); }
+.toggle input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.agents { display: grid; grid-template-columns: 200px 1fr; gap: 16px; max-width: 980px; }
+.agentlist { display: flex; flex-direction: column; gap: 4px; }
+.agentlist button { text-align: left; background: none; border: 1px solid transparent; border-radius: 8px; padding: 8px 12px;
+  font: inherit; color: var(--ink); cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+.agentlist button.on { background: var(--chip); border-color: var(--line); font-weight: 600; }
+.agentlist .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.agentlist .dot.on { background: var(--good); } .agentlist .dot.off { background: var(--warn); }
+.evlist { display: flex; flex-direction: column; gap: 8px; }
+.evlist label { display: flex; gap: 8px; align-items: flex-start; }
+@media (max-width: 760px) { .field { grid-template-columns: 1fr; } .agents { grid-template-columns: 1fr; }
+  .agentlist { flex-direction: row; flex-wrap: wrap; } }
 #log { background: var(--log-bg); color: var(--log-ink); font: 12.5px/1.55 var(--mono);
   border-radius: 8px; padding: 12px; height: 420px; overflow: auto; white-space: pre-wrap;
   overflow-wrap: anywhere; margin: 0; }
@@ -262,22 +290,67 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
 
   <!-- SETTINGS -->
   <section id="tab-settings" class="hidden">
-    <div class="card" style="max-width:520px">
-      <h2>Appearance</h2>
-      <div class="seg" role="radiogroup" aria-label="Theme">
-        <label><input type="radio" name="theme" value="light"> Light</label>
-        <label><input type="radio" name="theme" value="dark"> Dark</label>
-        <label><input type="radio" name="theme" value="system"> Match system</label>
+    <div class="subnav" role="tablist">
+      <button data-sub="general" class="on">General</button>
+      <button data-sub="notifications">Notifications</button>
+      <button data-sub="tokens">API tokens</button>
+      <button data-sub="about">About</button>
+    </div>
+
+    <div id="sub-general">
+      <div class="card" style="max-width:760px">
+        <h2>General settings</h2>
+        <div class="field"><label for="gDry">Dry run</label>
+          <div><label class="toggle"><input type="checkbox" id="gDry"><span></span></label>
+          <p class="hint">On: every step only logs what it would change. Turn it off once the log looks right.</p></div></div>
+        <div class="field"><label for="gSched">Run times</label>
+          <div><input type="text" id="gSched" placeholder="03:00, 15:00" style="width:220px">
+          <p class="hint">Daily run times (24-hour, the container's time zone), comma-separated.</p></div></div>
+        <div class="field"><label for="gStart">Run on start</label>
+          <div><label class="toggle"><input type="checkbox" id="gStart"><span></span></label>
+          <p class="hint">Run once when the container starts.</p></div></div>
+        <div class="field"><label for="gTimeout">ABS request timeout</label>
+          <div><input type="number" id="gTimeout" min="5" style="width:100px"> seconds</div></div>
+        <div class="actions"><button class="btn primary" id="gSave">Save changes</button><span class="msg" id="gMsg"></span></div>
+        <p class="hint">Saved into <code>settings:</code> in config.yml (the rest of the file is left as it is; the previous version goes to config.yml.bak). Libraries, intake and the other per-library settings are on the <b>Config</b> tab.</p>
       </div>
-      <p class="hint">Saved in this browser. The button at the top right switches between light and dark on any page.</p>
+      <div class="card" style="max-width:760px; margin-top:16px">
+        <h2>Appearance</h2>
+        <div class="seg" role="radiogroup" aria-label="Theme">
+          <label><input type="radio" name="theme" value="light"> Light</label>
+          <label><input type="radio" name="theme" value="dark"> Dark</label>
+          <label><input type="radio" name="theme" value="system"> Match system</label>
+        </div>
+        <p class="hint">Saved in this browser. The button at the top right switches between light and dark on any page.</p>
+      </div>
     </div>
-    <div class="card" style="max-width:520px; margin-top:16px">
-      <h2>Notifications</h2>
-      <p class="hint">Set up under <code>settings.notifications</code> on the Config tab (Discord, ntfy, Pushover, Apprise or a webhook). Save the config first, then send a test to every target.</p>
-      <div class="actions"><button class="btn" id="notifyTestBtn">Send test notification</button>
-        <span class="msg" id="notifyMsg"></span></div>
+
+    <div id="sub-notifications" class="hidden">
+      <div class="agents">
+        <div class="agentlist" id="agentList"></div>
+        <div class="card agentform">
+          <h2 id="agTitle">Notifications</h2>
+          <div id="agForm"></div>
+          <div class="field"><label>Notification types</label><div id="agEvents" class="evlist"></div></div>
+          <div class="actions">
+            <button class="btn primary" id="agSave">Save changes</button>
+            <button class="btn" id="agTest">Test</button>
+            <button class="btn danger hidden" id="agRemove">Remove</button>
+            <span class="msg" id="agMsg"></span>
+          </div>
+          <p class="hint" id="agNote"></p>
+        </div>
+      </div>
+      <div class="card" style="max-width:760px; margin-top:16px">
+        <h2>All agents</h2>
+        <p class="hint" style="margin-top:0">Sends one test message to every enabled agent saved in config.yml.</p>
+        <div class="actions"><button class="btn" id="notifyTestBtn">Test all saved agents</button>
+          <span class="msg" id="notifyMsg"></span></div>
+      </div>
     </div>
-    <div class="card" style="max-width:760px; margin-top:16px">
+
+    <div id="sub-tokens" class="hidden">
+    <div class="card" style="max-width:760px">
       <h2>API tokens</h2>
       <p class="hint" style="margin-top:0">For scripts and other apps: send <code>Authorization: Bearer &lt;token&gt;</code> to the <code>/api/</code> endpoints instead of the password. A read-only token can only read. The guide lists the endpoints.</p>
       <div class="actions">
@@ -293,6 +366,19 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
       <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Name</th><th>Access</th><th>Created</th><th>Last used</th><th></th></tr></thead>
         <tbody id="tokBody"></tbody></table></div>
       <p class="hint hidden" id="tokWarn" style="color:var(--warn)">WEBUI_PASSWORD isn't set, so the API is open to your whole network with or without a token.</p>
+    </div>
+    </div>
+
+    <div id="sub-about" class="hidden">
+      <div class="card" style="max-width:760px">
+        <h2>About shelfkeeper</h2>
+        <div class="row"><span>Version</span><b id="abVer">–</b></div>
+        <div class="row"><span>Config file</span><b id="abCfg">–</b></div>
+        <div class="row"><span>Documentation</span><b><a href="https://github.com/fa11en82/shelfkeeper/wiki" target="_blank" rel="noopener">Wiki</a></b></div>
+        <div class="row"><span>What's new</span><b><a href="https://github.com/fa11en82/shelfkeeper/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a></b></div>
+        <div class="row"><span>Source</span><b><a href="https://github.com/fa11en82/shelfkeeper" target="_blank" rel="noopener">GitHub</a></b></div>
+        <div class="row"><span>Image</span><b><a href="https://hub.docker.com/r/fa11en82/shelfkeeper" target="_blank" rel="noopener">Docker Hub</a></b></div>
+      </div>
     </div>
   </section>
 
@@ -931,6 +1017,113 @@ $("tokBody").addEventListener("click", async (e) => {
 });
 
 // -------------------------------------------------------- notifications
+// ------------------------------------------------------------- settings
+document.querySelectorAll(".subnav button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll(".subnav button").forEach((x) => x.classList.toggle("on", x === b));
+  ["general", "notifications", "tokens", "about"].forEach((t) => $("sub-" + t).classList.toggle("hidden", t !== b.dataset.sub));
+}));
+let SET = null, AGENT = null;
+async function loadSettings() {
+  try { SET = await api("/api/settings"); } catch (e) { return; }
+  if (!SET.ok) { $("gMsg").textContent = SET.error; $("gMsg").className = "msg bad"; return; }
+  const g = SET.general;
+  $("gDry").checked = g.dry_run !== false;
+  $("gSched").value = Array.isArray(g.schedule) ? g.schedule.join(", ") : (g.schedule || "");
+  $("gStart").checked = g.run_on_start !== false;
+  $("gTimeout").value = g.request_timeout || "";
+  $("abVer").textContent = SET.version; $("abCfg").textContent = SET.config_path;
+  renderAgents();
+}
+function savedOf(type) { return (SET.notifications || []).filter((t) => t && t.type === type); }
+function renderAgents() {
+  $("agentList").innerHTML = Object.entries(SET.agents).map(([k, a]) => {
+    const t = savedOf(k)[0];
+    const dot = !t ? "" : t.enabled === false ? "off" : "on";
+    return `<button data-agent="${k}" class="${k === AGENT ? "on" : ""}"><span>${esc(a.label)}</span><span class="dot ${dot}" title="${!t ? "not set up" : dot === "on" ? "enabled" : "disabled"}"></span></button>`;
+  }).join("");
+  showAgent(AGENT || Object.keys(SET.agents)[0]);
+}
+function fieldHtml(f, v) {
+  const id = "af-" + f.key, req = f.required ? `<span class="req">*</span>` : "";
+  let input;
+  if (f.kind === "bool") input = `<label class="toggle"><input type="checkbox" id="${id}" ${v ? "checked" : ""}><span></span></label>`;
+  else if (f.kind.startsWith("select:")) input = `<select id="${id}"><option value=""></option>` +
+    f.kind.slice(7).split("|").map((o) => `<option ${v === o ? "selected" : ""}>${o}</option>`).join("") + `</select>`;
+  else if (f.kind === "json") input = `<textarea id="${id}" rows="6" spellcheck="false" style="font-family:var(--mono)">${esc(v == null ? "" : typeof v === "string" ? v : JSON.stringify(v, null, 2))}</textarea>`;
+  else if (f.kind === "map") input = `<textarea id="${id}" rows="3" spellcheck="false" placeholder="Header: value">${esc(v ? Object.entries(v).map(([a, b]) => a + ": " + b).join("\n") : "")}</textarea>`;
+  else if (f.kind === "list") input = `<input type="text" id="${id}" value="${esc(Array.isArray(v) ? v.join(", ") : v || "")}">`;
+  else input = `<input type="${f.kind === "password" ? "password" : f.kind === "number" ? "number" : "text"}" id="${id}" value="${esc(v == null ? "" : String(v))}" autocomplete="off">`;
+  return `<div class="field"><label for="${id}">${esc(f.label)}${req}</label><div>${input}${f.help ? `<p class="hint">${esc(f.help)}</p>` : ""}</div></div>`;
+}
+function showAgent(k) {
+  AGENT = k;
+  document.querySelectorAll(".agentlist button").forEach((b) => b.classList.toggle("on", b.dataset.agent === k));
+  const a = SET.agents[k], saved = savedOf(k), t = saved[0] || {};
+  $("agTitle").textContent = a.label;
+  $("agForm").innerHTML = `<div class="field"><label for="af-enabled">Enable agent</label><div><label class="toggle"><input type="checkbox" id="af-enabled" ${saved.length && t.enabled !== false ? "checked" : ""}><span></span></label></div></div>` +
+    a.fields.map((f) => fieldHtml(f, t[f.key])).join("");
+  const ev = t.events ? (Array.isArray(t.events) ? t.events : [t.events]) : SET.events.filter((e) => e.default).map((e) => e.key);
+  const desc = { import: "A download was put in the library", review: "A download or book is waiting for you on the Dashboard",
+    error: "A run logged errors, or a download couldn't be imported", run: "A run finished (a short summary)",
+    missing: "A book you don't have yet appeared in one of your series" };
+  $("agEvents").innerHTML = SET.events.map((e) => `<label><input type="checkbox" value="${e.key}" ${ev.includes(e.key) ? "checked" : ""}>` +
+    `<span><b>${esc(e.label)}</b><br><span class="hint" style="margin:0">${esc(desc[e.key] || "")}</span></span></label>`).join("");
+  $("agRemove").classList.toggle("hidden", !saved.length);
+  $("agMsg").textContent = "";
+  $("agNote").innerHTML = (saved.length > 1 ? `${saved.length - 1} more ${esc(a.label)} target(s) in config.yml are kept as they are (edit those on the Config tab). ` : "") +
+    `Tip: write a secret as <code>\${VAR}</code> and put it in your .env, so config.yml never holds it.`;
+}
+function collectAgent() {
+  const a = SET.agents[AGENT], t = {};
+  for (const f of a.fields) {
+    const el = $("af-" + f.key); let v;
+    if (f.kind === "bool") v = el.checked || undefined;
+    else if (f.kind === "list") v = el.value.split(",").map((x) => x.trim()).filter(Boolean);
+    else if (f.kind === "number") v = el.value === "" ? undefined : Number(el.value);
+    else if (f.kind === "map") { v = {}; el.value.split("\n").forEach((l) => { const i = l.indexOf(":"); if (i > 0) v[l.slice(0, i).trim()] = l.slice(i + 1).trim(); });
+      if (!Object.keys(v).length) v = undefined; }
+    else v = el.value.trim() || undefined;
+    if (v !== undefined && !(Array.isArray(v) && !v.length)) t[f.key] = v;
+  }
+  if (!$("af-enabled").checked) t.enabled = false;
+  t.events = [...$("agEvents").querySelectorAll("input:checked")].map((x) => x.value);
+  return t;
+}
+function agMsg(text, ok) { $("agMsg").textContent = text; $("agMsg").className = "msg " + (ok ? "ok" : "bad"); }
+$("agentList").addEventListener("click", (ev) => { const b = ev.target.closest("button[data-agent]"); if (b) showAgent(b.dataset.agent); });
+$("agSave").addEventListener("click", async () => {
+  try {
+    const r = await api("/api/settings/notifications", { method: "PUT", body: JSON.stringify({ type: AGENT, target: collectAgent() }) });
+    if (!r.ok) return agMsg(r.error || "failed", false);
+    agMsg("Saved.", true); const keep = AGENT; await loadSettings(); AGENT = keep; showAgent(keep); agMsg("Saved.", true);
+  } catch (e) { agMsg(e.message, false); }
+});
+$("agTest").addEventListener("click", async () => {
+  agMsg("Sending…", true);
+  try {
+    const r = await api("/api/notify/test", { method: "POST", body: JSON.stringify({ target: { type: AGENT, ...collectAgent() } }) });
+    agMsg(r.ok ? "Test sent. Check that it arrived." : (r.error || "failed: the log says why"), r.ok);
+  } catch (e) { agMsg(e.message, false); }
+});
+$("agRemove").addEventListener("click", async () => {
+  if (!confirm(`Remove the ${SET.agents[AGENT].label} agent from config.yml?`)) return;
+  try {
+    const r = await api("/api/settings/notifications", { method: "PUT", body: JSON.stringify({ type: AGENT, remove: true }) });
+    if (!r.ok) return agMsg(r.error || "failed", false);
+    const keep = AGENT; await loadSettings(); showAgent(keep); agMsg("Removed.", true);
+  } catch (e) { agMsg(e.message, false); }
+});
+$("gSave").addEventListener("click", async () => {
+  const m = $("gMsg");
+  const body = { dry_run: $("gDry").checked, schedule: $("gSched").value, run_on_start: $("gStart").checked };
+  if ($("gTimeout").value) body.request_timeout = Number($("gTimeout").value);
+  try {
+    const r = await api("/api/settings/general", { method: "PUT", body: JSON.stringify(body) });
+    m.textContent = r.ok ? "Saved. It applies from the next run." : (r.error || "failed"); m.className = "msg " + (r.ok ? "ok" : "bad");
+    if (r.ok) loadSettings();
+  } catch (e) { m.textContent = e.message; m.className = "msg bad"; }
+});
+loadSettings();
 $("notifyTestBtn").addEventListener("click", async () => {
   const m = $("notifyMsg"), b = $("notifyTestBtn");
   b.disabled = true; m.textContent = "Sending…"; m.className = "msg";
