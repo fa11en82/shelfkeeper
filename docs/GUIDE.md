@@ -184,7 +184,7 @@ To check **every** book instead, as before 1.5.0, set `metadata.scope: library`.
 - **Matching** runs ABS's own quick match, the same as the Match button. It tries each provider in order until one matches.
   - **A book is only matched again when its match is wrong or missing** (since 1.11.0, `length_check`). Shelfkeeper compares the length Audible gives for the book's ASIN with the length of its files:
     - within `tolerance_minutes` (5): the match is right and the book is left alone, even when you point at it;
-    - further off: it's matched to an Audible edition whose length fits (its details replaced, as the old ones belong to another edition). If no edition fits, it's left as it is and the log says so. That's often a sign the files themselves are incomplete or doubled;
+    - further off: **nothing is changed on its own.** The Audible edition whose length fits is saved as a suggestion and shown on the Dashboard under **Match suggestions** (book, current edition and length, suggested edition, narrators and length). **Apply** a suggestion, or select several and **Apply selected**, to match the book to that edition: its details are then replaced by the edition's, as the current ones belong to another edition. **Dismiss** keeps the current match and stops suggesting it (pointing Fix metadata at the book suggests again). Suggestions are found on a dry run too: finding one changes nothing. If no edition fits, the book is left as it is and only the log says so. That's often a sign the files themselves are incomplete or doubled;
     - no ASIN, or one Audible doesn't know in any region: it counts as not matched.
 
     Lengths come from Audible's public catalog, 50 books a request, and are kept for 30 days in `state/runtimes.json`. `length_check: false` turns this off: then a book you point at is matched even if nothing is missing.
@@ -817,6 +817,8 @@ A token works only on `/api/` and can't create or revoke tokens. A read-only tok
 | `GET /api/folders/no-author` | Book folders straight in the library folder, with no author folder above them (`?library=` for one library). |
 | `GET /api/authors/changes` | Books whose author list or author folder the `authors` rules would change, with the new list and folder (`?library=`). |
 | `POST /api/folders/review/dismiss` | Take a book off the review list (`{"id": "..."}`); it stays where it is. |
+| `POST /api/metadata/suggestions/apply` | Match books to their suggested Audible edition (details replaced): `{"ids": ["<item id>", ...]}` or `{"ids": "all"}`, optional `"dry_run"`. Runs in the background like a run. The suggestions are in `GET /api/state` (`match_suggestions`). |
+| `POST /api/metadata/suggestions/dismiss` | Keep the current match and stop suggesting: `{"ids": [...]}` or `"all"`. |
 | `GET /api/metadata/needs-match` | Books missing what `metadata.match.when_missing` lists (an ASIN by default), and books whose Audible length is more than `length_check.tolerance_minutes` from their files (`why`), with their folder paths (`?library=` for one library). |
 | `POST /api/jobs/<id>/run`, `/pause`, `/resume` | Run a job now, or pause or resume its schedule. Ids: `run`, a step name, `intake`. |
 | `GET /api/state` | History: imports, folder moves, unmatched books, collections, missing books. |

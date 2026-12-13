@@ -169,7 +169,7 @@ def run_once(args, info=None):
                              "Fix metadata, or --book PATH)", name)
                     mbooks = []
                 if mbooks:
-                    changed = run_matching(api, mbooks, lib_cfg.metadata.get("match"), state, dry, chosen)
+                    changed = run_matching(api, mbooks, lib_cfg.metadata.get("match"), state, dry, chosen, name)
                     if changed:
                         books = load_books()
                         ids = {b.id for b in mbooks}

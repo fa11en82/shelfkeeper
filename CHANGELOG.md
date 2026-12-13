@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.12.0 (2026-12-13)
+
+- **A wrong match is only suggested, never replaced on its own** (changes 1.11.0). When a book's Audible length is more than 5 minutes from its files, the edition that fits is saved as a suggestion and shown on the Dashboard under **Match suggestions**: book, the current edition and its length, the suggested edition with its narrators and length. **Apply** or **Dismiss** each one, or select several (or all) and apply or dismiss them together. Applying matches the book to that edition with its details replaced; it follows the Dry run switch. Dismissed suggestions aren't made again until you point Fix metadata at the book.
+- Suggestions are kept in `state/match-suggestions.json` and are found on a dry run too (finding one changes nothing in Audiobookshelf).
+- API: `POST /api/metadata/suggestions/apply` and `/dismiss` (`{"ids": [...]}` or `"all"`); `GET /api/state` lists `match_suggestions`.
+
 ## 1.11.0 (2026-12-13)
 
 - **Matching only corrects a match that's wrong or missing** (`metadata.match.length_check`, on by default). Shelfkeeper compares the length Audible gives for a book's ASIN with the length of its files. Within 5 minutes (`tolerance_minutes`) the match is right and the book is left alone, even when you point at it. Further off, it's matched to the Audible edition whose length fits, or left as it is when none does. A book with no ASIN, or one no Audible region knows, counts as not matched. Lengths come from Audible's public catalog, 50 books a request, cached 30 days in `state/runtimes.json`.

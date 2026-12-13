@@ -486,6 +486,39 @@ def create_app(runner, config_path):
         finally:
             runner._lock.release()
 
+    @app.post("/api/metadata/suggestions/<any(apply, dismiss):action>")
+    def match_suggestions(action):
+        """Apply suggested Audible editions (match each book to it, details replaced) or dismiss them.
+        Body: {"ids": [...] or "all", "dry_run": bool (default: settings.dry_run)}."""
+        from .lengths import apply_suggestions, dismiss_suggestions, load_suggestions
+        body = request.get_json(silent=True) or {}
+        live = {k for k, v in load_suggestions(state_dir).items() if not v.get("dismissed")}
+        ids = live if body.get("ids") == "all" else [str(i) for i in (body.get("ids") or []) if str(i) in live]
+        if not ids:
+            return jsonify(ok=False, error="no such suggestion"), 404
+        if action == "dismiss":
+            if not runner._lock.acquire(blocking=False):
+                return jsonify(ok=False, error="a run is in progress; try again in a moment"), 409
+            try:
+                return jsonify(ok=True, dismissed=dismiss_suggestions(state_dir, ids))
+            finally:
+                runner._lock.release()
+        dry = body.get("dry_run")
+        ids = sorted(ids)
+
+        def job(cfg, api, state, notifier):
+            d = cfg.settings.get("dry_run", False) if dry is None else bool(dry)
+            api.dry_run = d
+            mc = {}
+            for lc in cfg.libraries.values():
+                mc = ((lc.metadata or {}).get("match") or {}) or mc
+            done, failed = apply_suggestions(api, state_dir, ids, d, bool(mc.get("override_cover", False)))
+            log.info("suggestions: %s%d applied, %d failed", "[dry-run] " if d else "", done, failed)
+        label = f"apply {len(ids)} match suggestion(s)" + (" (dry run)" if dry else "")
+        if not runner.start_job(label, job):
+            return jsonify(ok=False, error="a run is already in progress"), 409
+        return jsonify(ok=True, started=label)
+
     @app.post("/api/folders/review/dismiss")
     def folder_review_dismiss():
         """Take a book off the folder review list (it stays where it is)."""
@@ -582,6 +615,10 @@ def create_app(runner, config_path):
         return jsonify(ok=True)
 
     # ----------------------------------------------------------- history --
+    def _suggestions():
+        from .lengths import load_suggestions
+        return load_suggestions(state_dir)
+
     @app.get("/api/state")
     def state():
         st = State(state_dir).data
@@ -619,6 +656,8 @@ def create_app(runner, config_path):
             intake=intake_history(st)[:300],
             folder_review=sorted(({"id": k, **v} for k, v in (st.get("folder_review") or {}).items()),
                                  key=lambda r: r.get("title", "").lower()),
+            match_suggestions=sorted(({"id": k, **v} for k, v in _suggestions().items() if not v.get("dismissed")),
+                                     key=lambda r: (r.get("path") or r.get("title") or "").lower()),
             missing=_with_wanted(missing_rows(st), st.get("wanted") or {}),
             wanted=wanted.rows(st),
         )

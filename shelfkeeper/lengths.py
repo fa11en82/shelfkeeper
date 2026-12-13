@@ -3,8 +3,9 @@ of the book's files. Used by metadata matching (metadata.match.length_check):
 
   - a book with an ASIN whose Audible length is within tolerance_minutes (5) of its files is left alone, even
     when you point shelfkeeper at it: its match is right;
-  - a book whose Audible length is further off is matched again, to an Audible edition whose length fits;
-    if none fits, it is left as it is and the log says so;
+  - a book whose Audible length is further off is never changed on its own: the Audible edition whose length
+    fits is saved as a suggestion (state/match-suggestions.json), to apply or dismiss on the Dashboard, one by
+    one or in bulk. If none fits, it is left as it is and the log says so;
   - a book with no ASIN, or one Audible doesn't know in any region, counts as not matched.
 
 Audible's public catalog (no login) gives up to 50 ASINs per request; lengths are kept in state/runtimes.json for
@@ -147,8 +148,8 @@ def verdict(b, runtimes, lc):
 
 
 def best_edition(b, lc, timeout=20):
-    """The ASIN of the Audible edition of this book whose length is closest to the files', within tolerance;
-    None when there is none."""
+    """The Audible edition of this book whose length is closest to the files', within tolerance, as
+    {asin, title, authors, narrators, runtime, region}; None when there is none."""
     want = b.duration / 60 if b.duration else None
     if not want:
         return None
@@ -163,8 +164,91 @@ def best_edition(b, lc, timeout=20):
                 if b.authors and not _overlap(p["authors"], b.authors):
                     continue
                 off = abs(p["runtime"] - want)
-                if off <= lc["tol"] and (best is None or off < best[0]):
-                    best = (off, p["asin"], region)
+                if p.get("asin") and p["asin"] != b.asin and off <= lc["tol"] and (best is None or off < best[0]):
+                    best = (off, dict(p, region=region))
         if best:
             break
     return best[1] if best else None
+
+
+# --------------------------------------------------------- suggestions --
+PROVIDER = {"us": "audible", "uk": "audible.uk", "ca": "audible.ca", "au": "audible.au"}
+
+
+def _sugg_path(state_dir):
+    return os.path.join(state_dir, "match-suggestions.json")
+
+
+def load_suggestions(state_dir):
+    """{book id: suggestion}. Its own file: suggestions are kept even on a dry run (finding one changes
+    nothing in Audiobookshelf)."""
+    try:
+        with open(_sugg_path(state_dir)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_suggestions(state_dir, data):
+    path = _sugg_path(state_dir)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=1)
+    os.replace(tmp, path)
+
+
+def suggestion(b, library, runtimes, edition):
+    aud = runtimes.get(b.asin) or 0
+    return {"library": library, "path": b.rel_path, "title": b.title, "author": ", ".join(b.authors),
+            "narrators": ", ".join(b.narrators), "asin": b.asin, "minutes": aud, "file_minutes": file_minutes(b),
+            "new_asin": edition["asin"], "new_title": edition.get("title") or "",
+            "new_authors": ", ".join(edition.get("authors") or []),
+            "new_narrators": ", ".join(edition.get("narrators") or []),
+            "new_minutes": edition.get("runtime") or 0, "region": edition.get("region") or "us", "at": time.time()}
+
+
+def apply_suggestions(api, state_dir, ids, dry, override_cover=False):
+    """Match each book to its suggested edition (details replaced: the old ones belong to another edition).
+    Returns (applied, failed). Applied suggestions leave the list; failed ones stay."""
+    sugg = load_suggestions(state_dir)
+    applied = failed = 0
+    for i in ids:
+        s = sugg.get(i)
+        if not s:
+            continue
+        try:
+            r = api.match_item(i, s["title"], PROVIDER.get(s.get("region"), "audible"), title=s["title"],
+                               author=(s.get("author") or "").split(", ")[0] or None, asin=s["new_asin"],
+                               override_cover=override_cover, override_details=True)
+        except Exception as e:  # noqa: BLE001 - one book failing mustn't stop the rest
+            log.warning("suggestion for '%s' not applied: %s", s["title"], e)
+            failed += 1
+            continue
+        if r.get("dry_run"):
+            log.info("[dry-run] would match '%s' to Audible %s (%s, %s)", s["title"], s["new_asin"],
+                     s["new_title"], hm(s["new_minutes"]))
+            continue
+        if r.get("libraryItem") is not None:
+            log.info("'%s' matched to Audible %s (%s, %s; was %s, %s)", s["title"], s["new_asin"], s["new_title"],
+                     hm(s["new_minutes"]), s["asin"], hm(s["minutes"]))
+            sugg.pop(i, None)
+            applied += 1
+        else:
+            log.warning("suggestion for '%s' not applied: %s", s["title"], r.get("warning") or "no match")
+            failed += 1
+    if not dry:
+        save_suggestions(state_dir, sugg)
+    return applied, failed
+
+
+def dismiss_suggestions(state_dir, ids):
+    """Take suggestions off the list for good: the book's match is kept and not suggested again (until you
+    point shelfkeeper at the book)."""
+    sugg = load_suggestions(state_dir)
+    n = 0
+    for i in ids:
+        if i in sugg:
+            sugg[i] = {"dismissed": True, "title": sugg[i].get("title"), "at": time.time()}
+            n += 1
+    save_suggestions(state_dir, sugg)
+    return n

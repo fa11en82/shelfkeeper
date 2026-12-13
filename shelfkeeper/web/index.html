@@ -186,6 +186,20 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
         <b>Compare…</b> (when the book's folder was already taken): the two copies side by side (length, bitrate, format) with a suggestion; keep either one.
         <b>Dismiss</b>: take it off this list and leave it where it is.</p>
     </div>
+    <div class="card hidden" id="suggCard" style="margin-bottom:16px">
+      <h2>Match suggestions</h2>
+      <p class="hint" style="margin-top:0">Books matched to an Audible edition whose length is more than 5 minutes from their files, with the edition that fits. Nothing changes until you apply a suggestion.</p>
+      <div class="actions" style="margin-bottom:8px">
+        <button class="btn" id="suggApplySel">Apply selected</button>
+        <button class="btn" id="suggDismissSel">Dismiss selected</button>
+        <span class="hint" id="suggNote" style="margin:0"></span>
+      </div>
+      <div class="scroll"><table><thead><tr><th><input type="checkbox" id="suggAll" title="Select all"></th><th>Book</th><th>Matched now</th><th>Suggested</th><th></th></tr></thead>
+        <tbody id="suggBody"></tbody></table></div>
+      <p class="hint"><b>Apply</b>: match the book to the suggested edition; its details (title, narrators, description, series…) are replaced by that edition's, as the current ones belong to another edition. Follows the <b>Dry run</b> switch above.
+        <b>Dismiss</b>: keep the current match and don't suggest it again (until you point Fix metadata at the book).
+        A big gap with no edition that fits often means the files are incomplete or doubled; those books are only in the log.</p>
+    </div>
     <div class="grid">
       <div class="card">
         <h2>Status</h2>
@@ -627,7 +641,7 @@ $("mdFind").addEventListener("click", async () => {
     $("mdPaths").value = d.books.map((b) => b.path).join("\n");
     const off = d.books.filter((b) => b.why && b.why !== "missing").length;
     $("mdNote").textContent = `${d.books.length - off} book(s) missing details` +
-      (off ? `, ${off} matched to an edition whose length is more than 5 minutes off` : "") +
+      (off ? `, ${off} matched to an edition whose length is more than 5 minutes off (Update only suggests a new edition for those, under Match suggestions)` : "") +
       ". Remove any you want left alone, then Preview.";
   } catch (e) { alert(e.message); }
   $("mdFind").disabled = false;
@@ -842,6 +856,47 @@ $("reviewBody").addEventListener("click", async (ev) => {
 });
 loadReview();
 setInterval(loadReview, 30000);
+
+// ---------------------------------------------------------- suggestions
+const hmin = (m) => m ? `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m` : "?";
+async function loadSugg() {
+  let d;
+  try { d = await api("/api/state"); } catch (e) { return; }
+  const rows = d.match_suggestions || [];
+  const keep = new Set([...document.querySelectorAll("#suggBody input:checked")].map((x) => x.value));
+  $("suggCard").classList.toggle("hidden", !rows.length);
+  $("suggNote").textContent = rows.length ? `${rows.length} suggestion(s)` : "";
+  $("suggBody").innerHTML = rows.map((r) =>
+    `<tr><td><input type="checkbox" value="${esc(r.id)}"${keep.has(r.id) ? " checked" : ""}></td>` +
+    `<td class="path">${esc(r.path || r.title)}<div class="hint" style="margin:0">${esc(r.title)} · files ${hmin(r.file_minutes)}</div></td>` +
+    `<td>${esc(r.asin)} · <b>${hmin(r.minutes)}</b><div class="hint" style="margin:0">${esc(r.narrators || "")}</div></td>` +
+    `<td>${esc(r.new_asin)} (${esc(r.region || "us")}) · <b>${hmin(r.new_minutes)}</b><div class="hint" style="margin:0">${esc(r.new_title)}` +
+    `${r.new_narrators ? " · narrated by " + esc(r.new_narrators) : ""}</div></td>` +
+    `<td style="white-space:nowrap"><button class="btn" data-s="apply" data-id="${esc(r.id)}">Apply</button> ` +
+    `<button class="btn" data-s="dismiss" data-id="${esc(r.id)}">Dismiss</button></td></tr>`).join("");
+}
+async function suggDo(action, ids) {
+  if (!ids.length) { alert("Select a suggestion first."); return; }
+  const dry = $("dry").checked;
+  if (action === "apply" && !dry && !confirm(`Match ${ids.length} book(s) to the suggested edition? Their details are replaced by that edition's.`)) return;
+  if (action === "dismiss" && ids.length > 1 && !confirm(`Dismiss ${ids.length} suggestion(s)?`)) return;
+  try {
+    const r = await api(`/api/metadata/suggestions/${action}`, { method: "POST", body: JSON.stringify({ ids, dry_run: dry }) });
+    if (!r.ok) alert(r.error || "failed");
+  } catch (e) { alert(e.message); }
+  refreshStatus();
+  setTimeout(loadSugg, 1500);
+}
+$("suggBody").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-s]");
+  if (b) suggDo(b.dataset.s, [b.dataset.id]);
+});
+const suggSel = () => [...document.querySelectorAll("#suggBody input:checked")].map((x) => x.value);
+$("suggAll").addEventListener("change", () => document.querySelectorAll("#suggBody input").forEach((x) => { x.checked = $("suggAll").checked; }));
+$("suggApplySel").addEventListener("click", () => suggDo("apply", suggSel()));
+$("suggDismissSel").addEventListener("click", () => suggDo("dismiss", suggSel()));
+loadSugg();
+setInterval(loadSugg, 30000);
 
 // ------------------------------------------------------------- history
 async function loadHistory() {

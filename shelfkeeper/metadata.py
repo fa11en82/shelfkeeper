@@ -13,7 +13,8 @@ import time
 from .api import ABSError
 from .artwork import make_square, sha
 from .items import Book, matches, _as_list
-from .lengths import audible_runtimes, best_edition, hm, length_cfg, verdict
+from .lengths import (audible_runtimes, best_edition, hm, length_cfg, load_suggestions, save_suggestions,
+                      suggestion, verdict)
 
 log = logging.getLogger("shelfkeeper.metadata")
 
@@ -32,7 +33,7 @@ MISSING_CHECKS = {
 
 
 # ------------------------------------------------------------- matching --
-def run_matching(api, books, mcfg, state, dry, chosen=False):
+def run_matching(api, books, mcfg, state, dry, chosen=False, library=""):
     """Quick-match books that are missing data. Returns how many were updated.
     chosen=True: these are books you pointed at - match them even if nothing is missing or they were
     matched before (override_details / override_cover still decide what may be replaced)."""
@@ -49,9 +50,17 @@ def run_matching(api, books, mcfg, state, dry, chosen=False):
                                 getattr(state, "dir", None)) if lc else {}
     verdicts = {b.id: verdict(b, runtimes, lc) for b in cand} if lc else {}
 
+    sdir = getattr(state, "dir", None)
+    sugg = load_suggestions(sdir) if (lc and sdir) else {}
+    suggested = 0
+
     todo = []
     for b in cand:
         v, why = verdicts.get(b.id, (None, ""))
+        if v != "off" and b.id in sugg:
+            sugg.pop(b.id)                          # fixed in the meantime (by hand, or applied elsewhere)
+        if v == "off" and not chosen and b.id in sugg:
+            continue                                # already suggested, or dismissed
         if chosen:
             # a book you point at is matched again only when its match is wrong or missing (length_check)
             if v == "ok":
@@ -88,13 +97,20 @@ def run_matching(api, books, mcfg, state, dry, chosen=False):
         v, why = verdicts.get(b.id, (None, ""))
         asin, details = b.asin or None, bool(mcfg.get("override_details", False))
         if lc and v in ("off", "unmatched"):
-            # pick the Audible edition whose length fits the files, so ABS doesn't take the first search hit
+            # the Audible edition whose length fits the files, so ABS doesn't take the first search hit
             # (or the same wrong ASIN again)
             fit = best_edition(b, lc)
+            if fit and v == "off":
+                # a book that has a match is never re-matched on its own: suggest it, you decide (Dashboard)
+                sugg[b.id] = suggestion(b, library, runtimes, fit)
+                suggested += 1
+                log.info("match: '%s': %s; suggested: Audible %s '%s' (%s, narrated by %s) - apply it on the "
+                         "Dashboard", b.title, why, fit["asin"], fit["title"], hm(fit.get("runtime") or 0),
+                         ", ".join(fit.get("narrators") or []) or "?")
+                continue
             if fit:
-                log.info("match: '%s': %s -> Audible edition %s fits", b.title, why, fit)
-                asin = fit
-                details = details or v == "off"     # a wrong match's details are replaced, not just filled in
+                log.info("match: '%s': %s -> Audible edition %s fits", b.title, why, fit["asin"])
+                asin = fit["asin"]
             elif v == "off":
                 log.info("match: '%s' left as is: %s, and no Audible edition is within %s of the files",
                          b.title, why, hm(lc["tol"]))
@@ -135,7 +151,10 @@ def run_matching(api, books, mcfg, state, dry, chosen=False):
         if result and not dry:
             state.matches[b.id] = {"result": result, "at": now, "provider": used,
                                    "title": b.title, "author": ", ".join(b.authors)}
-    log.info("match: %d updated, %d unmatched", updated, unmatched)
+    if lc and sdir:
+        save_suggestions(sdir, sugg)
+    log.info("match: %d updated, %d unmatched%s", updated, unmatched,
+             f", {suggested} new suggestion(s) on the Dashboard" if suggested else "")
     return updated
 
 

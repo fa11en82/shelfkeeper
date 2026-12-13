@@ -98,9 +98,9 @@ libraries:
         override_cover: false
         # square_covers: pad              # a cover a match brings in that isn't square: pad (whole cover on a
                                           # blurred square, the default), crop (centre square), or false
-        # length_check:                  # re-match a book only when its match is wrong or missing: Audible's
-        #   tolerance_minutes: 5        # length for its ASIN more than this from its files (on by default;
-        #   regions: [us, ca, uk, au]   # false = match every book you point at)
+        # length_check:                  # a matched book is left alone unless Audible's length for its ASIN is
+        #   tolerance_minutes: 5        # more than this from its files; then the edition that fits is only
+        #   regions: [us, ca, uk, au]   # suggested (Dashboard > Match suggestions). false = match every book
         retry_unmatched_days: 30
         max_per_run: 100
 
