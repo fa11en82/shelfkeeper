@@ -87,7 +87,7 @@ libraries:
       # enrich:
       #   sources: [hardcover, openlibrary]  # tried in order
       #   fields: [isbn, original_year, series]
-      #   hardcover_token: ${HARDCOVER_TOKEN:-}   # hardcover.app > Settings > Hardcover API (free)
+      #   hardcover_token: ${HARDCOVER_TOKEN:-}   # hardcover.app > Settings > Hardcover API (free; scope read:catalog only)
       #   contact_email: ${OPENLIBRARY_CONTACT:-} # Open Library asks apps to identify themselves
       #   original_year: tag                # tag: add "First published 1839"; year: replace the year
       #   original_year_tag: "First published {year}"
