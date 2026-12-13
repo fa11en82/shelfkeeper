@@ -64,6 +64,10 @@ class ABS:
         data = self._req("GET", f"/api/libraries/{library_id}/collections").json()
         return data.get("results", data.get("collections", []))
 
+    def get(self, path, params=None):
+        """A read-only GET, as JSON (e.g. ABS's chapter lookup)."""
+        return self._req("GET", path, params=params).json()
+
     def get_item(self, item_id):
         return self._req("GET", f"/api/items/{item_id}", params={"expanded": 1}).json()
 

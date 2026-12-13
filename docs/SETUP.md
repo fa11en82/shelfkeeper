@@ -119,7 +119,8 @@ right after them; the rest of the setup is the same.
 
 1. **Category:** in qBittorrent, add a category (for example `audiobooks`) with its own save path, and add a second
    one (for example `seeding`) for after the import. Set the category on your audiobook torrents, or have your
-   download tool (an *arr app, autobrr, an RSS rule) set it.
+   download tool (autobrr, an RSS rule) set it. Step by step for every client, and what to do with downloads you
+   already have: [guide 7.2](GUIDE.md#72-the-download-client), under **Setting up the categories**.
 2. **Automatic Torrent Management (optional but useful):** in **Tools → Options → Downloads**, set **Default Torrent
    Management Mode** to **Automatic**. Then a torrent's files move to the `seeding` folder when intake changes its
    category, which takes them out of the folder being watched or synced.
@@ -137,7 +138,8 @@ prints a version number. `Forbidden` means a wrong key, or the WebUI only accept
 #### Other download clients
 
 Do the same three things in your client: a category (or label) for audiobooks, ideally a second one for after the
-import, and a way for shelfkeeper to log in. Then use `client:` in step 6 instead of `qbittorrent:`, with the `type`
+import, and a way for shelfkeeper to log in. Step-by-step instructions per client are in
+[guide 7.2](GUIDE.md#72-the-download-client), under **Setting up the categories**. Then use `client:` in step 6 instead of `qbittorrent:`, with the `type`
 and keys from the [guide, 7.2](GUIDE.md#72-the-download-client):
 
 | Client | Category | Login |

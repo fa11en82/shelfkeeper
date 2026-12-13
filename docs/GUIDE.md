@@ -306,6 +306,54 @@ Notes per client:
   `settle_minutes` and no temporary files (`.part`, `.!qB`, Syncthing's) are left. `path` is the folder **inside the
   container**, so `path_map` isn't needed. With `mode: copy` the originals stay; use `mode: move` to empty the folder.
 
+#### Setting up the categories in your download client
+
+Intake works on its own once every audiobook download lands in **one category** (or label) that nothing else uses. You need two:
+
+| Category | What it's for | Save path (example) |
+|---|---|---|
+| `audiobooks` | Intake watches this one: every new audiobook download goes here | `/data/downloads/audiobooks` |
+| `seeding` | Intake moves a download here after importing it (`after_import.category`), so it's never looked at twice | `/data/downloads/seeding` |
+
+The names are up to you; `category:` and `after_import.category` in the config must match them exactly, capitals included. Keep both save paths on the **same disk as the library**, inside the one folder you mount into shelfkeeper and ABS (section 7.5): then hardlinks work, and moving a download to `seeding` is an instant rename that keeps the library's hardlinked copy intact.
+
+**qBittorrent**
+1. In the left sidebar under **Categories**, right-click → **Add category…**. Name `audiobooks`, save path `/data/downloads/audiobooks`. Do the same for `seeding` (`/data/downloads/seeding`).
+2. **Tools → Options → Downloads**: set **Default Torrent Management Mode** to **Automatic**, and **When Category Save Path changed** to **Relocate torrent**. Automatic mode is what puts a torrent in its category's folder, and moves it when intake changes the category.
+3. When you add a torrent, pick `audiobooks` under **Category** in the add dialog. For RSS: **View → RSS Reader → RSS Downloader**, edit the rule and set **Assign Category** to `audiobooks`.
+
+**Transmission**
+- Transmission has no categories. Use a download folder of its own: when you add a torrent, set **Destination folder** to `/data/downloads/audiobooks`, and set `category: audiobooks` (the last folder name). Transmission 4 also has labels (torrent **Properties**); a label named `audiobooks` works too.
+- `after_import.category` swaps the label; it doesn't move files.
+
+**Deluge**
+1. **Preferences → Plugins**: tick **Label** (web UI: the same, then reload the page).
+2. In the sidebar under **Labels**, right-click → **Add Label** `audiobooks`, then **Label Options → Folders**: tick **Apply folder settings** and set the download folder (and optionally **Move completed to**). Add `seeding` the same way.
+3. A label is set after adding a torrent (right-click → **Label**). To make it automatic, in **Label Options → Trackers** list the trackers whose torrents should get the label.
+
+**rTorrent / ruTorrent**
+1. When adding a torrent, type `audiobooks` in the **Label** field (or right-click a torrent → **Labels → New label**).
+2. Optional: the **autotools** plugin (**Settings → Autotools**) can move finished torrents by label, and its watch-folder option can give everything dropped in a folder a label.
+
+**SABnzbd**
+1. **Config → Categories**: add `audiobooks`, with **Folder/Path** `audiobooks` (relative to the completed folder) or a full path; add `seeding` if you like (finished jobs can't be changed, so `after_import` does nothing here).
+2. When adding an NZB, pick the category, or map your indexers' audiobook category to it under **Config → Categories → Indexer Categories / Groups** (e.g. `audio.audiobook`).
+
+**NZBGet**
+1. **Settings → Categories**: set **Category1.Name** to `audiobooks` and **Category1.DestDir** to the folder; add a second category `seeding` the same way. **Save all changes** and reload.
+2. Pick the category when adding an NZB, or set it in the tool that sends NZBs.
+
+**Anything else** (aria2, JDownloader, a manual copy...): use `type: folder` and make the downloader save finished books into that folder.
+
+**Making it automatic.** Whatever adds the downloads has to set the category: an RSS rule, autobrr (the **Category** field of a filter's action), a browser extension's "add with category" setting, or the client's own watch folder (qBittorrent: **Options → Downloads → Monitored folder**, with the download path set to the category's folder). shelfkeeper itself never adds downloads (section 17.3); it imports whatever finishes in the category.
+
+**For existing users** (a client full of audiobooks already):
+1. Create the two categories as above.
+2. Downloads that are **already in your library**: put them in `seeding`, not `audiobooks`. In `audiobooks`, intake would find them already in the library and list each under **Needs review** (nothing is overwritten, but it's noise).
+3. Downloads **not yet in the library**: set them to `audiobooks`. Intake imports them on its next check.
+4. With qBittorrent in Automatic mode, changing the category moves the files to the category's folder. If they're on another disk, that's a slow copy, and existing hardlinks to them become separate copies. Pick save paths on the same disk to avoid that.
+5. Set `category:` / `after_import.category` and `path_map` (the client's save path → the same folder inside shelfkeeper) in the config, then try it with a dry run (section 7.8) before turning intake on for real.
+
 ### 7.3 Finding the author
 
 Intake reconciles two sources:
@@ -351,7 +399,40 @@ Files are placed under a temporary `*.shelfkeeper-partial` name and the size is 
 - **Merging into one m4b** is fine: it writes a new file and only takes the originals out of the library folder.
 - Covers, `metadata.json`/`.opf` and folder moves are separate files or renames, so they're fine too.
 
+**Converting to one m4b (1.9.0).** A download that isn't a single `.m4b` (mp3s, several m4b or m4a files, one mp3, flac, opus...) is built into **one new `.m4b` with chapters** in the library; see **One m4b with chapters** below. Its other files (cover, `.opf`...) are linked or copied as above. The download's own audio files are left as they are, so it keeps seeding; the m4b is a new file and takes its own space. A single `.m4b` download is linked as it is.
+
 For hardlinks to work in Docker, the download folder and the library must be inside the **same container mount** (for example `- /srv/media:/srv/media`, holding both). Two separate mounts count as two file systems even on the same disk, and intake then copies (the log says so once). Set `mode: copy` to always copy.
+
+#### One m4b with chapters
+
+```yaml
+      convert:                      # on by default; convert: false imports the files as they are
+        chapters: files             # files: keep the release's chapters, else Audible's | audible: Audible's first
+        regions: [us, ca, uk, au]   # Audible regions to try for chapters, like ABS's region picker
+        tolerance_seconds: 30       # Audible's runtime must match the audio this closely
+        bitrate: 128k               # the most to encode at (the source's bitrate if lower)
+        timeout_minutes: 240
+```
+
+What happens to each download that isn't already one `.m4b`:
+
+1. **Order.** Files go in disc/track order when every file has those tags, otherwise in natural name order (`2` before `10`, `CD1/` before `CD2/`).
+2. **Audio.** AAC files (m4b, m4a, aac) with the same sample rate and channels are joined **without re-encoding**: no quality loss, and it takes seconds. Anything else (mp3, flac, opus...) is encoded to AAC with ffmpeg at the source's bitrate, at most `bitrate`; a 10-hour mp3 book takes a few minutes.
+3. **Chapters**, with the default `chapters: files`:
+   - the release's own chapters when it has real ones (a file with two or more), each file's chapters shifted by the length of the files before it;
+   - otherwise **Audible's chapters** for the book's ASIN (when intake found the book on Audible, 7.3). They're fetched through Audiobookshelf's own chapter lookup, the same as **Lookup** in ABS's chapter editor, trying each of `regions` in turn. They're used only when Audible's runtime matches the audio within `tolerance_seconds`; a release with Audible's "This is Audible" intro and outro cut off is matched too, with the chapters shifted to fit. When several regions match, the closest wins;
+   - otherwise one chapter per file, named from the file's title tag (or its name).
+   With `chapters: audible`, Audible's chapters are tried first, then the release's.
+4. **Tags and cover.** The m4b gets the title, author(s), and the cover (a `cover.jpg`/`folder.jpg` in the download, or the first file's embedded picture). ABS reads them on its scan.
+5. **Check.** The m4b is written under a temporary name, its length is checked against the files', and only then does the book folder get its real name. There must be free space for it first.
+
+If anything goes wrong (a damaged file, no ffmpeg, a timeout), the book is imported **as it is**, and the log, the History tab and the notification say why. Nothing is lost; ABS's **merge into one m4b** (section 9.1) can still do it later.
+
+The log shows what was done, e.g.:
+```
+[Audiobooks] intake: 'Some Book': converting 12 mp3 files -> one m4b (AAC 64k), 38 chapters from Audible us, runtime within 1s, Audible branding trimmed
+```
+A dry run shows the same line as `would convert: ...` without writing anything.
 
 ### 7.6 After the import, and reviews
 
