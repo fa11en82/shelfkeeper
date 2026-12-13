@@ -40,11 +40,29 @@ def _short_titles(title):
     return out
 
 
-def _isbn13(isbns):
-    """The first ISBN-13 (978/979) in the list, else the first ISBN-10."""
+def _isbn13(isbns, english=True):
+    """An ISBN-13 from the list: for English books one from an English-language group (978-0, 978-1,
+    979-8) first, as sources list every translation's ISBNs too. Else the first ISBN-13, then ISBN-10."""
     clean = [re.sub(r"[^0-9Xx]", "", str(i)) for i in isbns or []]
-    return next((i for i in clean if len(i) == 13 and i[:3] in ("978", "979")), None) or \
-        next((i.upper() for i in clean if len(i) == 10), None)
+    thirteen = [i for i in clean if len(i) == 13 and i[:3] in ("978", "979")]
+    if english:
+        en = [i for i in thirteen if i[:4] in ("9780", "9781", "9798")]
+        if en:
+            return en[0]
+        return next((i.upper() for i in clean if len(i) == 10 and i[0] in "01"), None) or \
+            (thirteen[0] if thirteen else None)
+    return (thirteen[0] if thirteen else None) or next((i.upper() for i in clean if len(i) == 10), None)
+
+
+def _pos(p):
+    """6.0 -> '6', 1.5 -> '1.5', None -> None"""
+    if p in (None, ""):
+        return None
+    try:
+        f = float(p)
+        return str(int(f)) if f.is_integer() else str(f)
+    except (TypeError, ValueError):
+        return str(p)
 
 
 def _year(v):
@@ -74,11 +92,15 @@ class Source:
         if self.dead:
             return None
         try:
+            author = book.authors[0] if book.authors else ""
             for title in _short_titles(book.title):
-                for hit in self._search(title, book.authors[0] if book.authors else ""):
-                    if any(_same_title(hit["title"], t) for t in _short_titles(book.title)) and \
-                            (not book.authors or _overlap(hit["authors"], book.authors)):
-                        return hit
+                # title + author first; then the title alone, as popular books drown in summaries
+                # and study guides when the author's name is in the query
+                for a in ([author, ""] if author else [""]):
+                    for hit in self._search(title, a):
+                        if any(_same_title(hit["title"], t) for t in _short_titles(book.title)) and \
+                                (not book.authors or _overlap(hit["authors"], book.authors)):
+                            return hit
         except requests.HTTPError as e:
             code = e.response.status_code if e.response is not None else 0
             if code in (401, 403, 429):
@@ -97,8 +119,7 @@ class Hardcover(Source):
     min_gap = 1.1                       # free plan: 60 a minute
     URL = "https://api.hardcover.app/v1/graphql"
     QUERY = """query Find($q: String!) {
-  search(query: $q, query_type: "Book", per_page: 5, fields: "title,alternative_titles,author_names",
-         weights: "5,3,2") { results }
+  search(query: $q, query_type: "Book", per_page: 10) { results }
 }"""
 
     def __init__(self, token, timeout=30):
@@ -127,7 +148,7 @@ class Hardcover(Source):
             elif doc.get("series_names"):
                 series = (doc["series_names"][0], doc.get("featured_series_position"))
             out.append({"title": doc.get("title") or "", "authors": doc.get("author_names") or [],
-                        "isbn": _isbn13(doc.get("isbns")), "year": _year(doc.get("release_year")),
+                        "isbns": doc.get("isbns") or [], "year": _year(doc.get("release_year")),
                         "series": series, "source": self.name})
         return out
 
@@ -148,7 +169,7 @@ class OpenLibrary(Source):
                        timeout=self.timeout)
         r.raise_for_status()
         return [{"title": d.get("title") or "", "authors": d.get("author_name") or [],
-                 "isbn": _isbn13(d.get("isbn")), "year": _year(d.get("first_publish_year")),
+                 "isbns": d.get("isbn") or [], "year": _year(d.get("first_publish_year")),
                  "series": None, "source": self.name} for d in r.json().get("docs") or []]
 
 
@@ -229,8 +250,9 @@ def run_enrich(api, books, ecfg, state, dry, chosen=False):
             hit = src.lookup(b)
             if not hit:
                 continue
-            if "isbn" in want and "isbn" not in found and hit["isbn"]:
-                found["isbn"] = (hit["isbn"], src.name)
+            isbn = _isbn13(hit.get("isbns"), english=(b.language or "English").lower() in ("english", "en", "eng"))
+            if "isbn" in want and "isbn" not in found and isbn:
+                found["isbn"] = (isbn, src.name)
             if "series" in want and "series" not in found and hit["series"]:
                 found["series"] = (hit["series"], src.name)
             y = hit["year"]
@@ -242,7 +264,7 @@ def run_enrich(api, books, ecfg, state, dry, chosen=False):
             meta["isbn"] = found["isbn"][0]
         if "series" in found:
             (name, pos), _ = found["series"]
-            meta["series"] = [{"name": name, "sequence": str(pos) if pos not in (None, "") else None}]
+            meta["series"] = [{"name": name, "sequence": _pos(pos)}]
         if "original_year" in found:
             y = found["original_year"][0]
             if ecfg.get("original_year", "tag") == "year":
@@ -255,7 +277,7 @@ def run_enrich(api, books, ecfg, state, dry, chosen=False):
         if not meta and tags is None:
             log.info("enrich: nothing found for '%s' (%s)", b.title, ", ".join(want))
             continue
-        what = [f"{k} {v[0] if k != 'series' else '%s #%s' % v[0]} ({v[1]})" for k, v in found.items()
+        what = [f"{k} {v[0] if k != 'series' else '%s #%s' % (v[0][0], _pos(v[0][1]))} ({v[1]})" for k, v in found.items()
                 if k in meta or (k == "original_year" and (tags is not None or "publishedYear" in meta))]
         try:
             api.update_media(b.id, b.title, meta or None, tags)
