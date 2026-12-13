@@ -214,12 +214,11 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
   <button data-tab="missing"><span class="dot" data-fn="missing"></span>Missing books</button>
   <button data-tab="wanted"><span class="dot" data-fn="wanted"></span>Wanted</button>
   <button data-tab="import"><span class="dot" data-fn="import"></span>Bulk import</button>
-  <button data-tab="notifications"><span class="dot" data-fn="notifications"></span>Notifications</button>
   <div class="sidehead">System</div>
   <button data-tab="runs"><span class="dot" data-fn="runs"></span>Runs &amp; jobs</button>
   <button data-tab="log"><span class="dot"></span>Log</button>
   <button data-tab="config"><span class="dot" id="cfgDot"></span>Config</button>
-  <button data-tab="settings"><span class="dot"></span>Settings</button>
+  <button data-tab="settings" title="Settings, including Notifications"><span class="dot" data-fn="notifications"></span>Settings</button>
 </div></aside>
 <main>
   <!-- OVERVIEW -->
@@ -676,7 +675,7 @@ function showPage(t) {
   let sub = null;
   if (t === "notifications") { t = "settings"; sub = "notifications"; }   // its settings live on the Settings page
   if (!PAGES.includes(t)) t = "overview";
-  document.querySelectorAll("#side button").forEach((x) => x.classList.toggle("on", x.dataset.tab === (sub || t)));
+  document.querySelectorAll("#side button").forEach((x) => x.classList.toggle("on", x.dataset.tab === t));
   PAGES.forEach((p) => $("tab-" + p).classList.toggle("hidden", p !== t));
   if (t === "config" && !cfgLoaded) loadConfig();
   if (t === "import") loadImport();
