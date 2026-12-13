@@ -522,11 +522,38 @@ On the review list, **Fix folder…** puts the book's path in the **Fix folders*
 
 How it works:
 - **Renamed, never copied.** Folders are renamed on the same disk. A renamed folder keeps its inode, and ABS uses that to recognise the book, so progress, bookmarks and collections stay. Moves across disks are refused.
-- **Nothing is merged.** If the target exists, the book goes to the review folder instead (see above) and is logged as a conflict. Loose single-file books in the library root are left alone. Empty folders left behind are removed.
+- **Nothing is merged.** If the target exists, the book goes to the review folder instead (see above) and is logged as a conflict. See *Two copies of the same book* below to keep the better one. Loose single-file books in the library root are left alone. Empty folders left behind are removed.
 - **ABS catches up, and it's checked.** After moving, shelfkeeper starts a library scan, waits for it to finish, then checks every moved book in ABS: normally it's the same entry at its new folder (progress kept). If ABS instead added the book again and left the old entry as "missing", the old entry is removed once the new one is confirmed (files are never touched; listening progress on the old entry doesn't carry over, and the log says which book). A book that isn't at its new folder yet is only reported, nothing is removed. Other missing books in the library are left alone. `verify_minutes` (default 30) is the longest it waits; the log ends with `N of N moved book(s) confirmed in ABS`. (`scan_wait_seconds` from before 1.9.3 is no longer used.)
+- **A book folder named after its author** (`Douglas Adams`, holding *Last Chance to See*) moves into a new folder of the same name (`Douglas Adams/Last Chance to See`) (1.9.4).
 - **Undoable.** Every move is written to `config/state/moves.jsonl`, and **Undo last folder moves** reverses the most recent run's moves.
 - **Templates** use the overlay variables plus `{series_sequence_padded}` (`1` → `01`).
 - **Permissions.** The container's `user:` must be allowed to rename folders in the library.
+
+#### Two copies of the same book (conflicts)
+
+When a book's folder is already taken (`John Grisham/The Reckoning` exists, and a second copy of *The Reckoning* wants to go there), the second copy waits in the review folder and **Needs review** shows a **Compare…** button. It reads both copies and shows them side by side:
+
+| | Copy in the review folder | Library copy |
+|---|---|---|
+| Length, bitrate, codec | 17h 37m · 63 kbps aac · stereo | 17h 37m · 34 kbps aac · mono |
+| Files, size | 55 files m4b, 510 MB | 1 file m4b, 256 MB |
+
+It suggests one: when one copy is more than 3% shorter it looks incomplete and the longer one is suggested; otherwise the higher bitrate. You decide:
+
+- **Keep this copy**: the library copy's ABS entry and files are removed, the review copy is renamed into its folder, and the move is checked in ABS.
+- **Keep library copy**: the review copy's ABS entry and files are removed.
+- **Dismiss**: keep both, as they are.
+
+Listening progress belongs to an ABS entry, so it goes with the copy that's removed. With `dry_run` on, the buttons only log what they would do.
+
+From the command line:
+
+```bash
+docker exec shelfkeeper python -m shelfkeeper --conflicts       # list them, with the comparison and a suggestion
+docker exec shelfkeeper python -m shelfkeeper --resolve-conflict "_unorganized/The Reckoning [B07D7JMB27]" --keep new
+```
+
+`--keep new` keeps the copy in the review folder, `--keep old` keeps the library copy. The path can be the review-folder path or the library folder it wanted; `--dry-run` shows what would happen.
 
 ## 9. Audio files: merge and embed metadata
 

@@ -182,6 +182,7 @@ def run_folders(api, library, books, fcfg, state, dry, targets=None, rules=None)
                             "and folders.path_map", cur)
             continue
         reason = review_reason(b, rules)
+        wanted = None
         if cur.lower() != tgt.lower() and (tgt in planned or os.path.exists(tgt)):
             conflicts += 1
             wanted = os.path.relpath(tgt, local_root)
@@ -196,7 +197,10 @@ def run_folders(api, library, books, fcfg, state, dry, targets=None, rules=None)
                 tgt, n = f"{base} ({n})", n + 1
             reason = f"target taken: {wanted}"
             log.warning("'%s': %s already exists - moving it to %s for review", b.title, wanted, review)
-        if tgt.startswith(cur + "/") or cur.startswith(tgt + "/"):
+        # a book folder named after its author ('Douglas Adams' -> 'Douglas Adams/Last Chance to See'):
+        # step aside to a temp name, then move into the new folder of the same name
+        nest = os.path.dirname(tgt) == cur
+        if (tgt.startswith(cur + "/") and not nest) or cur.startswith(tgt + "/"):
             log.warning("skip '%s': target is inside the current folder: %s", b.title, tgt)
             continue
 
@@ -208,12 +212,23 @@ def run_folders(api, library, books, fcfg, state, dry, targets=None, rules=None)
             moved += 1
             continue
         try:
-            os.makedirs(os.path.dirname(tgt), exist_ok=True)
-            if cur.lower() == tgt.lower():  # case-only rename: go via a temp name
+            if nest:
+                tmp = cur + ".shelfkeeper-tmp"
+                os.rename(cur, tmp)
+                try:
+                    os.makedirs(cur)
+                    os.rename(tmp, tgt)
+                except OSError:
+                    if os.path.isdir(cur) and not os.listdir(cur):
+                        os.rmdir(cur)
+                    os.rename(tmp, cur)           # put it back as it was
+                    raise
+            elif cur.lower() == tgt.lower():  # case-only rename: go via a temp name
                 tmp = cur + ".shelfkeeper-tmp"
                 os.rename(cur, tmp)
                 os.rename(tmp, tgt)
             else:
+                os.makedirs(os.path.dirname(tgt), exist_ok=True)
                 os.rename(cur, tgt)
         except OSError as e:
             if e.errno == errno.EXDEV:
@@ -231,7 +246,9 @@ def run_folders(api, library, books, fcfg, state, dry, targets=None, rules=None)
         reviews = state.data.setdefault("folder_review", {})
         if reason:
             reviews[b.id] = {"title": b.title, "library": library["name"], "path": rel_to, "from": rel_from,
-                             "reason": reason, "at": time.time()}
+                             "reason": reason, "at": time.time(), "root": root}
+            if wanted:
+                reviews[b.id]["target"] = wanted     # a conflict: compare the two copies (conflicts.py)
         else:
             reviews.pop(b.id, None)          # filed properly now
         moved += 1
@@ -330,6 +347,23 @@ def undo_moves(state, dry):
     keep = [e for e in entries if e["run"] != last]
     undone = 0
     for e in reversed(batch):
+        nest = os.path.dirname(e["to"]) == e["from"]        # 'Douglas Adams' -> 'Douglas Adams/Last Chance...'
+        if nest and os.path.isdir(e["to"]) and os.listdir(e["from"]) == [os.path.basename(e["to"])]:
+            if dry:
+                log.info("[dry-run] move back  %s  ->  %s", e["to"], e["from"])
+            else:
+                try:
+                    tmp = e["from"] + ".shelfkeeper-tmp"
+                    os.rename(e["to"], tmp)
+                    os.rmdir(e["from"])
+                    os.rename(tmp, e["from"])
+                    log.info("moved back  %s  ->  %s", e["to"], e["from"])
+                except OSError as err:
+                    log.error("undo '%s' failed: %s", e["title"], err)
+                    keep.append(e)
+                    continue
+            undone += 1
+            continue
         if not os.path.isdir(e["to"]) or os.path.exists(e["from"]):
             log.warning("can't undo '%s': %s is gone or %s exists", e["title"], e["to"], e["from"])
             keep.append(e)

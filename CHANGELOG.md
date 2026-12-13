@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.4 (2026-12-13)
+
+- **Conflict review: keep the better copy.** When folder correction finds a book's folder already taken, the second copy waits in the review folder as before; **Needs review** now has **Compare…**, which shows both copies (length, bitrate, codec, channels, files, size) with a suggestion (a much shorter copy looks incomplete; otherwise the higher bitrate). **Keep this copy** replaces the library copy; **Keep library copy** removes the review copy (ABS entry and files). Command line: `--conflicts` and `--resolve-conflict PATH --keep new|old`. API: `GET /api/folders/conflicts/compare?id=`, `POST /api/folders/conflicts/resolve`.
+- **Fix: a book folder named after its author** (`Douglas Adams`, holding *Last Chance to See*) is now moved into `Douglas Adams/Last Chance to See` instead of being skipped ("target is inside the current folder"). Undo handles it too.
+
 ## 1.9.3 (2026-12-13)
 
 - **Folder moves are checked in ABS.** After moving folders, shelfkeeper waits for ABS's library scan to finish (instead of a fixed 60 seconds), checks that every moved book is at its new folder, and removes the old entry when ABS left one behind as "missing" next to a re-added copy (files untouched). Books not confirmed are reported and left alone; other missing books aren't touched. Works the same from the Dashboard's **Fix folders** and `--folder`. New `folders.verify_minutes` (default 30); `scan_wait_seconds` is no longer used and can be removed.

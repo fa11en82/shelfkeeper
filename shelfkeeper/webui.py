@@ -14,6 +14,7 @@ from . import wanted
 from . import bulk
 from .series import report_rows as missing_rows
 from . import __version__
+from .api import ABSError
 from .config import load
 from .items import ConfigError
 from .notify import EVENTS, Notifier
@@ -356,6 +357,32 @@ def create_app(runner, config_path):
             intake_resolve(load(config_path), State(state_dir), str(body.get("hash", "")), str(body.get("action", "")))
             return jsonify(ok=True)
         except (IntakeError, ConfigError) as e:
+            return jsonify(ok=False, error=str(e)), 400
+        finally:
+            runner._lock.release()
+
+    @app.get("/api/folders/conflicts/compare")
+    def conflict_compare():
+        """Compare the two copies of a book whose folder was taken."""
+        from .conflicts import ConflictError, compare
+        try:
+            return jsonify(ok=True, **compare(load(config_path), State(state_dir), request.args.get("id", "")))
+        except (ConflictError, ABSError, ConfigError) as e:
+            return jsonify(ok=False, error=str(e)), 400
+
+    @app.post("/api/folders/conflicts/resolve")
+    def conflict_resolve():
+        """keep: new (the review copy replaces the library copy) or old (remove the review copy)."""
+        from .conflicts import ConflictError, resolve
+        body = request.get_json(silent=True) or {}
+        if not runner._lock.acquire(blocking=False):
+            return jsonify(ok=False, error="a run is in progress; try again in a moment"), 409
+        try:
+            cfg = load(config_path)
+            msg = resolve(cfg, State(state_dir), str(body.get("id", "")), str(body.get("keep", "")),
+                          cfg.settings["dry_run"])
+            return jsonify(ok=True, message=msg)
+        except (ConflictError, ABSError, ConfigError, OSError) as e:
             return jsonify(ok=False, error=str(e)), 400
         finally:
             runner._lock.release()

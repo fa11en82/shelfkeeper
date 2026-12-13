@@ -54,6 +54,14 @@ def main():
                    help="restore every original cover shelfkeeper changed, then exit")
     p.add_argument("--undo-moves", action="store_true",
                    help="move back every folder from the last run that moved folders, then exit")
+    p.add_argument("--conflicts", action="store_true",
+                   help="list the books waiting in the review folder because their folder was taken, comparing "
+                        "the two copies (length, bitrate, format), then exit")
+    p.add_argument("--resolve-conflict", metavar="PATH",
+                   help="resolve one conflict (its review-folder path, target path or item id) with --keep")
+    p.add_argument("--keep", choices=["new", "old"],
+                   help="with --resolve-conflict: new = the review copy replaces the library copy; "
+                        "old = keep the library copy and remove the review copy (files too)")
     p.add_argument("--debug", action="store_true")
     args = p.parse_args()
 
@@ -65,6 +73,17 @@ def main():
     if not os.path.exists(args.config) and os.path.exists(EXAMPLE_CONFIG):
         shutil.copy(EXAMPLE_CONFIG, args.config)
         log.info("no config found - wrote the example to %s (dry_run is on)", args.config)
+
+    if args.conflicts or args.resolve_conflict:
+        from .conflicts import ConflictError, cli
+        from .api import ABSError
+        from .items import ConfigError
+        try:
+            cli(args.config, args.dry_run, args.resolve_conflict, args.keep)
+        except (ConflictError, ABSError, ConfigError) as e:
+            log.error("%s", e)
+            sys.exit(2)
+        sys.exit(0)
 
     if args.run or args.reset_covers or args.undo_moves:
         sys.exit(0 if safe_run(args) != "config error" else 2)
