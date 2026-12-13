@@ -16,6 +16,7 @@ from .files import run_embed, run_merge
 from .folders import PathMap, run_folders, undo_moves
 from .intake import IntakeError, run_intake
 from .items import Book, ConfigError
+from .folders import pick_targets
 from .metadata import run_matching, run_cleanup
 from .notify import ErrorCollector, Notifier
 from .series import run_missing
@@ -63,7 +64,7 @@ LOG_BUFFER = LogBuffer()
 def make_args(config, **kw):
     d = dict(config=config, run=True, dry_run=None, library=None, only=None,
              collections_only=False, covers_only=False, reset_covers=False,
-             undo_moves=False, debug=False, folders=None)
+             undo_moves=False, debug=False, folders=None, books=None)
     d.update(kw)
     return types.SimpleNamespace(**d)
 
@@ -107,8 +108,10 @@ def run_once(args, info=None):
     if args.covers_only:
         only.add("covers")
     targets = getattr(args, "folders", None) or None
-    if targets and not only:
-        only = {"folders"}  # pointing at folders means: fix those folders
+    book_targets = getattr(args, "books", None) or None
+    if (targets or book_targets) and not only:
+        # pointing at folders means: fix those folders; pointing at books: update their metadata
+        only = ({"folders"} if targets else set()) | ({"metadata"} if book_targets else set())
     if not only:        # a plain run is the main run: steps on their own times or on command only are left out
         only = set(main_steps(settings))
     manual = [st for st, v in (settings.get("step_schedules") or {}).items() if v == "manual" and st not in only]
@@ -150,14 +153,28 @@ def run_once(args, info=None):
             log.info("[%s] %d books", name, len(books))
 
             # 1. metadata: match against providers, then rule-based cleanup
+            if "metadata" in manual and lib_cfg.metadata:
+                log.info("[%s] metadata: updated only on command (Dashboard > Fix metadata, or --book PATH)", name)
             if want("metadata") and lib_cfg.metadata:
-                changed = run_matching(api, books, lib_cfg.metadata.get("match"), state, dry)
-                if changed:
-                    books = load_books()
-                if not dry:
-                    state.save()
-                if run_cleanup(api, books, lib_cfg.metadata.get("cleanup"), dry) and not dry:
-                    books = load_books()
+                mbooks, chosen = books, False
+                if book_targets:
+                    pm = PathMap(lib_cfg.folders.get("path_map") if lib_cfg.folders else None)
+                    mbooks, chosen = pick_targets(books, book_targets, pm, name, "metadata"), True
+                    log.info("[%s] metadata: %d book(s) in the %d path(s) given", name, len(mbooks), len(book_targets))
+                elif lib_cfg.metadata.get("scope", "selected") == "selected":
+                    log.info("[%s] metadata: nothing to do - point it at the books to update (Dashboard > "
+                             "Fix metadata, or --book PATH)", name)
+                    mbooks = []
+                if mbooks:
+                    changed = run_matching(api, mbooks, lib_cfg.metadata.get("match"), state, dry, chosen)
+                    if changed:
+                        books = load_books()
+                        ids = {b.id for b in mbooks}
+                        mbooks = [b for b in books if b.id in ids]
+                    if not dry:
+                        state.save()
+                    if run_cleanup(api, mbooks, lib_cfg.metadata.get("cleanup"), dry) and not dry:
+                        books = load_books()
 
             # 2. folders: rename into the template layout, then let ABS rescan
             if "folders" in manual and lib_cfg.folders and lib_cfg.folders.get("enabled", True):
@@ -291,10 +308,11 @@ def job_list(cfg):
     own = cfg.settings.get("step_schedules") or {}
     main = main_steps(cfg.settings)
     jobs = [{"id": "run", "label": "Scheduled run", "steps": main, "times": cfg.settings["schedule"]}]
-    whole = any(l.folders and l.folders.get("scope", "selected") == "library" for l in cfg.libraries.values())
+    whole = {"folders": any(l.folders and l.folders.get("scope", "selected") == "library" for l in cfg.libraries.values()),
+             "metadata": any(l.metadata and l.metadata.get("scope", "selected") == "library" for l in cfg.libraries.values())}
     for st in STEPS:
-        if st == "folders" and not whole and own.get(st, "run") == "manual":
-            continue        # folders fixes only what you point it at: the Fix folders box, not a job
+        if st in whole and not whole[st] and own.get(st, "run") == "manual":
+            continue        # it fixes only what you point it at (the Fix folders / Fix metadata box), not a job
         if own.get(st, "run") == "manual":
             jobs.append({"id": st, "label": f"{st.capitalize()}", "steps": [st], "times": [], "manual": True})
         elif own.get(st, "run") != "run":

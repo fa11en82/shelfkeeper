@@ -1,5 +1,8 @@
 """Metadata: match books with ABS's own providers, then clean fields up with rules.
 
+By default (metadata.scope: selected) only the books you point it at are touched: --book PATH, the
+Dashboard's Fix metadata box, or "books" in POST /api/run. scope: library checks every book.
+
 Everything is written through the Audiobookshelf API (ABS then rewrites its own
 metadata.json), so a later library scan won't undo the changes.
 """
@@ -27,8 +30,10 @@ MISSING_CHECKS = {
 
 
 # ------------------------------------------------------------- matching --
-def run_matching(api, books, mcfg, state, dry):
-    """Quick-match books that are missing data. Returns how many were updated."""
+def run_matching(api, books, mcfg, state, dry, chosen=False):
+    """Quick-match books that are missing data. Returns how many were updated.
+    chosen=True: these are books you pointed at - match them even if nothing is missing or they were
+    matched before (override_details / override_cover still decide what may be replaced)."""
     if not mcfg or not mcfg.get("enabled", True):
         return 0
     providers = _as_list(mcfg.get("providers", ["audible"]))
@@ -38,6 +43,9 @@ def run_matching(api, books, mcfg, state, dry):
 
     todo = []
     for b in books:
+        if chosen:
+            todo.append(b)
+            continue
         if not matches(b, mcfg.get("filter")):
             continue
         if missing and not any(MISSING_CHECKS[m](b) for m in missing):
