@@ -62,6 +62,8 @@ DEFAULTS = {
     "multi_author": "auto",          # auto (library's majority) | combined | first
     "initials": "auto",              # auto | compact ("J.R.R.") | spaced ("J. R. R.") | keep
     "nest_series": True,
+    "folder_name": "title",          # title (Audible's, else the files' album tag, else the cleaned download name)
+                                     #   | download (the download's own name, as before 1.9.6)
     "audible_region": "us",          # Audible catalog used to confirm authors and series; null = off
     "max_per_run": 20,
     "replace": {":": "꞉", "?": "_", "*": "_", '"': "'", "<": "_", ">": "_", "|": "_", "\\": "-", "/": "-"},
@@ -100,7 +102,7 @@ def check_config(ic, where, config_error):
         if ai.get("tracker_tags") is not None and not isinstance(ai["tracker_tags"], dict):
             raise config_error(f"{where}.after_import.tracker_tags: expected 'tracker domain: tag' pairs")
     choices = {"mode": ("copy", "hardlink", "move"), "multi_author": ("auto", "combined", "first"),
-               "initials": ("auto", "compact", "spaced", "keep")}
+               "initials": ("auto", "compact", "spaced", "keep"), "folder_name": ("title", "download")}
     for k, allowed in choices.items():
         if k in ic and ic[k] not in allowed:
             raise config_error(f"{where}.{k} must be one of {list(allowed)}")
@@ -485,6 +487,8 @@ def identify(path, name, style, ic, aud=None):
         found = {"Audible": a["authors"], **found}
         series = a["series"] or series
     details = {k: v for k, v in found.items() if v}
+    if album:
+        details["Album tag"] = album
     if a:
         details["Audible ASIN"] = a["asin"]
         if a.get("title"):
@@ -526,6 +530,20 @@ def _strip_author_prefix(book, names):
     return book
 
 
+def book_title(details, name, people):
+    """The title for the book's folder: Audible's, else the album tag, else the download name without
+    the author, [ASIN], bitrate and the like. None when nothing usable is left."""
+    for t in (details.get("Audible title"), details.get("Album tag")):
+        if t and len(t.strip()) >= 2 and not re.fullmatch(r"\s*(audiobook|unknown|untitled)\s*", t, re.I):
+            return t.strip()
+    s = os.path.splitext(name)[0] if re.search(r"\.(m4b|mp3|m4a)$", name, re.I) else name
+    if " " not in s:
+        s = s.replace("_", " ").replace(".", " ")
+    s = " ".join(JUNK.sub(" ", s).split()).strip(" -_")
+    s = _strip_author_prefix(s, people)
+    return s if len(s) >= 2 else None
+
+
 def plan_book(local, label, style, ic, aud=None, strip_author=False):
     """Where a download or folder would go in the library (style.root), and why.
     strip_author: drop a leading 'Author - ' from the book folder's name (it's already in the author folder)."""
@@ -537,6 +555,13 @@ def plan_book(local, label, style, ic, aud=None, strip_author=False):
     as_named = book
     if strip_author and not unknown:
         book = _strip_author_prefix(book, [folder, *authors])
+    if ic.get("folder_name", "title") == "title":
+        # the book's title, not the release name: 'Blessed by Death꞉ An Archmage's Second Life', not
+        # 'Blessed by Death_ An Archmage's Second Life [B0HBHZX2QN]'. Only the new folder is named; the
+        # download itself is never renamed.
+        named = book_title(details, as_named, [folder, *authors])
+        if named:
+            book = style.clean(named)
     parts = [folder]
     sub = None if unknown or not ic["nest_series"] else style.series_folder(folder, series)
     if sub:

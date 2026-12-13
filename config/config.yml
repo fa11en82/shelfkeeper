@@ -60,6 +60,7 @@ libraries:
     #   multi_author: auto                # auto | combined ("A, B") | first (first author's folder)
     #   initials: auto                    # auto | compact ("J.R.R.") | spaced ("J. R. R.") | keep
     #   nest_series: true                 # use an existing <Author>/<Series> folder when there is one
+    #   folder_name: title                # title: the book's title (Audible's, else the album tag) | download: the download's name
     #   audible_region: us                # Audible catalog that confirms authors/series (us uk ca au de fr it es jp in); null = off
     #   max_per_run: 20
     #   # replace: { ":": "꞉", "?": "_" } # characters not allowed in folder names (these are the defaults)
