@@ -118,7 +118,7 @@ Every function page starts with the same status line, the function's errors from
 
 **Files**, **Collections** (the collections shelfkeeper created or adopted), **Covers** (**Restore original covers**) and **Missing books** (the books of your series you don't have yet, with **Want**; see 15).
 
-**Wanted**: **Find a book** (search Audible by title, author or series and choose what to add; **Library** picks which of your libraries the book is for) and the books you want, from that search, missing books, watched series and authors, or added by hand, with **Skip** and **Remove** (see 17). **Bulk import**: import from a folder (see 7.9). **Notifications** opens its settings.
+**Wanted**: **Find a book** (search Audible by title, author or series and choose what to add; **Library** picks which of your libraries the book is for) and the books you want, from that search, missing books, watched series and authors, or added by hand, with **Skip** and **Remove** (see 17). **Bulk import**: import from a folder (see 7.9). Notifications are under **Settings** (1.14.2); the dot next to **Settings** in the menu shows their status.
 
 **Runs & jobs**
 - **Now**: what's running, the last run and its result, the next scheduled run, the mode, Audiobookshelf and the config.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.14.2 (2026-12-13)
+
+- **Notifications** is no longer in the menu twice: it's only under **Settings** (Settings → Notifications). Its green/red dot is now next to **Settings**, and the Overview card still opens it.
+
 ## 1.14.1 (2026-12-13)
 
 - **Find a book**, series search: a book in two matching series (such as a series and its dramatized edition) is listed once.
