@@ -80,6 +80,8 @@ libraries:
                                         # author genres series year publisher cover
         override_details: false         # true = replace existing fields, false = only fill blanks
         override_cover: false
+        # square_covers: pad              # a cover a match brings in that isn't square: pad (whole cover on a
+                                          # blurred square, the default), crop (centre square), or false
         retry_unmatched_days: 30
         max_per_run: 100
 

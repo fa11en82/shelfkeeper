@@ -42,7 +42,7 @@ POSITIONS = {"top-left", "top", "top-right", "left", "center", "right",
              "bottom-left", "bottom", "bottom-right"}
 ENRICH_KEYS = {"enabled", "sources", "fields", "filter", "original_year", "original_year_tag",
                "hardcover_token", "contact_email", "max_per_run", "retry_days"}
-MATCH_KEYS = {"enabled", "providers", "when_missing", "filter", "override_cover",
+MATCH_KEYS = {"enabled", "providers", "when_missing", "filter", "override_cover", "square_covers",
               "override_details", "retry_unmatched_days", "max_per_run", "rematch"}
 CLEANUP_KEYS = {"enabled", "filter", "genre_map", "drop_genres", "split_genres", "genre_case",
                 "max_genres", "tag_map", "drop_tags", "add_tags", "author_map", "narrator_map",
@@ -73,6 +73,8 @@ def _check_metadata(m, where):
     if m.get("match"):
         mc = m["match"]
         _check_keys(mc, MATCH_KEYS, f"{where}.match")
+        if mc.get("square_covers", "pad") not in ("pad", "crop", False):
+            raise ConfigError(f"{where}.match.square_covers: pad (whole cover on a blurred square), crop, or false")
         bad = set(_as_list(mc.get("when_missing", []))) - set(MISSING_CHECKS)
         if bad:
             raise ConfigError(f"{where}.match.when_missing: unknown {sorted(bad)}; "

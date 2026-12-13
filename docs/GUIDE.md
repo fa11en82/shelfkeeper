@@ -164,6 +164,7 @@ To check **every** book instead, as before 1.5.0, set `metadata.scope: library`.
 - **Matching** runs ABS's own quick match, the same as the Match button. It tries each provider in order until one matches.
   - A book you point at is matched even if nothing is missing or it was matched before. With `scope: library`, only books missing a field in `when_missing` are matched; a matched book isn't matched again, and unmatched books are retried after `retry_unmatched_days`.
   - With `override_details: false` it only fills empty fields.
+  - **Covers come out square.** Audible's covers are square; other providers give tall book covers. When a match brings in a new cover that isn't square, shelfkeeper makes it square: the whole cover centred on a blurred, darkened copy of itself, so nothing is cut off (`square_covers: pad`, the default). `crop` takes the centre square instead; `false` leaves covers as they come. Covers a match didn't change are never touched.
   - `max_per_run` limits each run.
 - **Cleanup** rules run on the same books, and only change something when a rule applies.
 

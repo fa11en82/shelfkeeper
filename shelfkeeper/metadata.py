@@ -11,6 +11,7 @@ import re
 import time
 
 from .api import ABSError
+from .artwork import make_square, sha
 from .items import Book, matches, _as_list
 
 log = logging.getLogger("shelfkeeper.metadata")
@@ -61,8 +62,15 @@ def run_matching(api, books, mcfg, state, dry, chosen=False):
     log.info("match: %d books need matching%s", len(todo),
              f" (doing {limit} this run)" if len(todo) > limit else "")
     updated = unmatched = 0
+    square = mcfg.get("square_covers", "pad")
     for b in todo[:limit]:
         result, used = "unmatched", None
+        before = None
+        if square and not dry and b.cover_path:
+            try:
+                before = sha(api.get_cover_raw(b.id))
+            except ABSError:
+                before = "unknown"
         for prov in providers:
             try:
                 r = api.match_item(
@@ -85,6 +93,8 @@ def run_matching(api, books, mcfg, state, dry, chosen=False):
                 if r.get("updated"):
                     updated += 1
                     log.info("matched '%s' via %s", b.title, prov)
+                    if square and before != "unknown":
+                        _square_new_cover(api, b, before, square)
                 break
         if result == "unmatched":
             unmatched += 1
@@ -94,6 +104,24 @@ def run_matching(api, books, mcfg, state, dry, chosen=False):
                                    "title": b.title, "author": ", ".join(b.authors)}
     log.info("match: %d updated, %d unmatched", updated, unmatched)
     return updated
+
+
+def _square_new_cover(api, b, before, mode):
+    """The match brought a new cover: make it square (Audible's are; book covers from other providers aren't)."""
+    try:
+        data = api.get_cover_raw(b.id)
+    except ABSError as e:
+        log.warning("square cover '%s': %s", b.title, e)
+        return
+    if not data or sha(data) == before:
+        return                                      # no cover, or the match kept the old one
+    sq = make_square(data, mode)
+    if sq:
+        try:
+            api.upload_cover(b.id, sq[0], "cover" + sq[1], b.title)
+            log.info("made the new cover of '%s' square (%s)", b.title, mode)
+        except ABSError as e:
+            log.warning("square cover '%s': %s", b.title, e)
 
 
 # -------------------------------------------------------------- cleanup --

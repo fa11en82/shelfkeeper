@@ -175,6 +175,34 @@ def _matched_overlays(book, overlays):
     return out
 
 
+def make_square(data, mode="pad", tolerance=0.02):
+    """Return (bytes, ext) of a square version of this image, or None if it's already square (within
+    tolerance) or can't be read. pad: the whole cover, centred on a blurred, darkened copy of itself
+    (nothing is cut off); crop: the centre square."""
+    try:
+        src = Image.open(io.BytesIO(data))
+        img = ImageOps.exif_transpose(src).convert("RGB")
+    except (OSError, ValueError):
+        return None
+    W, H = img.size
+    if not W or not H or abs(W - H) / max(W, H) <= tolerance:
+        return None
+    side = max(W, H)
+    if mode == "crop":
+        side = min(W, H)
+        out = img.crop(((W - side) // 2, (H - side) // 2, (W - side) // 2 + side, (H - side) // 2 + side))
+    else:
+        from PIL import ImageFilter, ImageEnhance
+        bg = ImageOps.fit(img, (side, side), Image.Resampling.LANCZOS)
+        bg = bg.filter(ImageFilter.GaussianBlur(radius=max(8, side // 30)))
+        bg = ImageEnhance.Brightness(bg).enhance(0.6)
+        bg.paste(img, ((side - W) // 2, (side - H) // 2))
+        out = bg
+    buf = io.BytesIO()
+    out.save(buf, "JPEG", quality=92)
+    return buf.getvalue(), ".jpg"
+
+
 def _read(path):
     with open(path, "rb") as f:
         return f.read()
