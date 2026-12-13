@@ -20,7 +20,7 @@ How each feature works and every option. Setting up for the first time? Follow t
 14. [Notifications](#14-notifications)
 15. [Missing books in your series](#15-missing-books-in-your-series)
 16. [API for scripts](#16-api-for-scripts)
-17. [Prowlarr: search and download missing books](#17-prowlarr-search-and-download-missing-books)
+17. [The wanted list and watching series and authors](#17-the-wanted-list-and-watching-series-and-authors)
 
 ---
 
@@ -98,7 +98,7 @@ Repeat until the log shows what you want.
 
 **Import**: bulk import from a folder (see 7.9).
 
-**Wanted**: the books you want, from missing books, watched series and authors, or added by hand, with their last search and best result, and **Search**, **Skip** and **Remove** (see 17.1).
+**Wanted**: the books you want, from missing books, watched series and authors, or added by hand, when each was added, and **Skip** and **Remove** (see 17).
 
 **History**
 - Counters for collections, covers, matches, folder moves and imported downloads.
@@ -106,8 +106,7 @@ Repeat until the log shows what you want.
 - **Folder moves**: every move, from → to.
 - **No match found**: books no metadata provider matched.
 - **Managed collections**: collections shelfkeeper created or adopted.
-- **Missing from your series**: the books you don't have yet, with **Search** and **Want** (see 15 and 17).
-- **Sent to download (Prowlarr)**: every release sent to the download client, and whether it arrived (see 17).
+- **Missing from your series**: the books you don't have yet, with **Want** (see 15 and 17).
 
 **Settings**
 - **Appearance** sets the theme: **Light**, **Dark** or **Match system** (the default). The sun/moon button at the top right of every page switches between light and dark too. The choice is saved in your browser.
@@ -316,7 +315,7 @@ Intake reconciles two sources:
 | **Audible** | Official author spelling and series, by ASIN or by title | `audible_region: us` (default; `null` turns it off) |
 | **The download** | An `.opf` or `metadata.json`, then the audio tags (album artist, then artist without the narrators) | always on |
 
-- **MyAnonamouse isn't used** (removed in 1.6.0). MAM's rule 1.7 doesn't allow tools written with AI help to use its site or API, and shelfkeeper is one. A config with `intake.mam` is refused with a message saying so: delete it, and `MAM_ID` from `.env`. Prowlarr searches skip a MyAnonamouse indexer for the same reason (see 17).
+- **MyAnonamouse isn't used** (removed in 1.6.0). MAM's rule 1.7 doesn't allow tools written with AI help to use its site or API, and shelfkeeper is one. A config with `intake.mam` is refused with a message saying so: delete it, and `MAM_ID` from `.env`. For the same reason shelfkeeper no longer searches any indexer at all (see 17.3).
 - **Audible** is only trusted when the title matches and it shares an author with the other sources, so a wrong search result can't win.
 - **Choosing the folder:** if any source names an author folder that already exists, that folder is used. Otherwise a new folder gets Audible's spelling, then the files'. As a last resort, the download name is matched against your existing author folders.
 - **Co-authors** follow the library's `authors` rules (see 6.3): roles dropped, main author first, team and anthology folders. When the lead is unclear (`unclear: review`), the book goes to the review folder.
@@ -548,9 +547,8 @@ shelfkeeper can tell you when something happens. Add targets under `settings:`; 
 | `error` | A run, or the intake check, logged an error. The message holds the first 10 error lines. A config that stops loading is reported too, to the targets of the last config that worked. |
 | `run` | A run finished, with how long it took and its result. Not sent for the 10-minute intake check. |
 | `missing` | A book you don't have appeared in one of your series (see 15). Not sent for what the first check finds. |
-| `grab` | A release was sent to the download client from a Prowlarr search (see 17). |
 
-Without `events:`, a target gets `import`, `review`, `error`, `missing` and `grab`. Dry runs send nothing.
+Without `events:`, a target gets `import`, `review`, `error` and `missing`. (`grab` was for Prowlarr grabs, removed in 1.7.0; it's accepted and ignored.) Dry runs send nothing.
 
 ```yaml
 settings:
@@ -640,91 +638,28 @@ A token works only on `/api/` and can't create or revoke tokens. A read-only tok
 | `POST /api/intake/resolve` | Settle a download that needs review: `{"hash": ..., "action": "keep" / "retry" / "ignore"}`. |
 | `GET /api/import`, `POST /api/import/scan`, `POST /api/import/run` | Bulk import: the last scan, scan `{"library", "path"}`, import `{"ids", "mode", "dry_run"}`. |
 | `POST /api/notify/test` | Send a test message to every notification target. |
-| `POST /api/prowlarr/test` | Check the Prowlarr connection; lists its indexers. |
-| `POST /api/prowlarr/search` | Search Prowlarr for a book: `{"library", "book": {"title", "authors", "asin", "series", "sequence"}, "query"}` (query optional). Returns scored `results` and a `search_id`. |
-| `POST /api/prowlarr/grab` | Send one result to intake's client: `{"search_id", "guid"}`. Searches are kept for an hour. |
 | `GET /api/wanted` | The wanted list. |
 | `POST /api/wanted` | Add a book: `{"library", "book": {"title", "authors", "asin", "series", "sequence", "release_date"}}`. |
-| `POST /api/wanted/skip`, `/unskip`, `/remove`, `/search` | Change one entry: `{"library", "key"}` (`key` from `GET /api/wanted`). `search` searches it on the next search step. |
+| `POST /api/wanted/skip`, `/unskip`, `/remove` | Change one entry: `{"library", "key"}` (`key` from `GET /api/wanted`). |
 
-## 17. Prowlarr: search and download missing books
+## 17. The wanted list and watching series and authors
 
-With [Prowlarr](https://prowlarr.com) connected, each book under **Missing from your series** (History tab) has a **Search** button. It asks your Prowlarr indexers for the book, scores what they find, and **Grab** sends the release you pick to the library's intake download client, in the intake category. When the download finishes, intake files it as that book.
+The **Wanted** tab lists the books you want, so you can get them however you like. shelfkeeper doesn't search for or download them (see 17.3 for why). Add a book there by title and author (an ASIN helps), with **Want** next to a missing book on the History tab, or let `want_missing: true` put every missing book on it. Watched series and authors (17.2) add theirs too.
 
-```yaml
-settings:
-  prowlarr:
-    url: ${PROWLARR_URL}            # e.g. http://prowlarr:9696
-    api_key: ${PROWLARR_API_KEY}    # Prowlarr: Settings > General > API Key
-    # indexers: [AudioBookBay]   # only these, best first (default: every indexer except MyAnonamouse)
-    # categories: [3030]            # Newznab categories to search (3030 = audiobooks)
-    # timeout: 90                   # seconds to wait for all indexers
+The **search** step runs last in each run (or on its own times with `settings.step_schedules: { search: "04:00" }`). Despite its name it searches nothing: it adds watched books and (with `want_missing`) missing books to the list, and keeps each entry's status up to date:
 
-libraries:
-  Audiobooks:
-    intake: { ... }                 # needed: grabs go to this client and category
-    search:                         # optional; these are the defaults
-      prefer_formats: [m4b, mp3]
-      prefer_protocol: torrent      # torrent | usenet
-      min_seeders: 1
-      reject_words: [abridged, epub, mobi, azw3, pdf]
-      min_size_mb: 15
-```
-
-Click **Test connection** under **Prowlarr** on the Settings tab to check it.
-
-How a result is scored (0 to 100):
-- It's **ruled out** when its name doesn't contain the book's title (see below for titles with a colon), it has a reject word, it's smaller than `min_size_mb`, a torrent has fewer than `min_seeders` seeders, or it's the wrong kind for your client (a torrent for SABnzbd or NZBGet, an .nzb for a torrent client). Ruled-out results are greyed out with the reason, and you can still grab them.
-- **MyAnonamouse is never searched**, even when it's one of your Prowlarr indexers: MAM's rule 1.7 doesn't allow tools written with AI help, and shelfkeeper is one. Every other enabled indexer is searched as before; if MAM is listed under `indexers`, it's skipped with a warning.
-- Points for: the title (40), the author's last name (20), the series number (10, or 5 for the series name), a preferred format (15 for the first, 8 for the second), the preferred protocol (5), seeders (up to 10), and the indexer's place in `indexers` (up to 5).
-
-**Titles with a colon.** Audible titles often carry the series or extras after a colon, and some put the series first. shelfkeeper searches for, and requires, the part that names the book:
-
-| Title | Searched as (with the author's last name) |
-|---|---|
-| `The Final Empire: Mistborn Book 1` | `The Final Empire`: after the colon is only series or book information (book, volume, part, novel, series, saga, trilogy, edition...) or the series name |
-| `Project Hail Mary: A Novel` | `Project Hail Mary` |
-| `Mistborn: Secret History` (series Mistborn) | `Secret History`: before the colon is the book's series |
-| `Star Wars: Thrawn` | `Star Wars Thrawn`: not clear, so a release must have both parts |
-
-Text in brackets at the end, such as `(Unabridged)` or `(We Are Bob)`, is left out. This keeps a release of another book in the same series, such as `Mistborn 01 - The Final Empire` for `Mistborn: Secret History`, from passing the title check.
-
-The search box shows what was searched (title and author's last name). Edit it and search again when nothing turns up.
-
-What a grab does:
-- **Torrent clients** (qBittorrent, Transmission, Deluge, rTorrent) get the .torrent file or magnet link, and **SABnzbd and NZBGet** get the .nzb, fetched through Prowlarr. The download is put straight into intake's category (Transmission and Deluge: label).
-- shelfkeeper remembers the download (info hash or job id) with the book's ASIN, title and authors (`state.json`, under `grabs`). When intake imports it, the ASIN leads the Audible lookup, so the book lands in the right author and series folder even when the download's name is unclear.
-- With a **watch folder** (`type: folder`), Prowlarr's own grab sends it to the download client set up in Prowlarr instead, so make that client save into the watch folder.
-- With `dry_run: true`, Grab only logs what it would send.
-- Each grab is listed under **Sent to download** on the History tab, and sent as a `grab` notification (section 14).
-
-### 17.1 The wanted list and the search step
-
-The **Wanted** tab lists the books you want. Add one there by title and author (an ASIN helps), with **Want** next to a missing book on the History tab, or let `want_missing: true` put every missing book on it. Watched series and authors (17.2) add theirs too.
-
-The **search** step runs last in each run (or on its own times with `settings.step_schedules: { search: "04:00" }`). It searches Prowlarr for each wanted book that's due:
-
-- A book that found nothing usable is searched again after 1 day, then 3, then 7, then every week. **Search** on the Wanted tab opens the same search window as on the History tab, any time.
-- With `auto_grab: true`, the best release scoring at least `min_score` is grabbed, up to `max_grabs_per_run` a run. Without it, the step only searches, and the best result shows on the Wanted tab for you to grab.
-- A book that isn't out yet waits as **not out yet** and is searched from its release date.
-- A grab that hasn't been imported after `grab_timeout_days` counts as failed: that release is blocked for the book, and it's searched again.
-- A book that turns up in the library (same ASIN, or same title and author) is marked **in the library**, however it got there. **Skip** keeps a book on the list without searching for it.
+- A book that isn't out yet waits as **not out yet**, and becomes **wanted** on its release date.
+- A book that turns up in the library (same ASIN, or same title and author) is marked **in the library**, however it got there.
+- **Skip** keeps a book on the list without counting it as wanted; **Want again** undoes that; **Remove** takes it off.
 
 ```yaml
     search:
-      want_missing: false
-      auto_grab: false              # start with false and look at the scores on the Wanted tab first
-      min_score: 70
-      max_searches_per_run: 10      # Prowlarr asks every indexer per search, so keep this modest
-      max_grabs_per_run: 5
-      grab_timeout_days: 3
+      want_missing: false           # true = every missing book (missing:) goes on the wanted list
 ```
-
-With `dry_run: true` the step searches and logs what it would grab, and changes nothing.
 
 ### 17.2 Watching series and authors
 
-New books of the series and authors you watch go on the wanted list, from Audible's catalog. The search step checks them before it searches, every `refresh_days`.
+New books of the series and authors you watch go on the wanted list, from Audible's catalog. The search step checks them every `refresh_days`.
 
 ```yaml
     watch:
@@ -742,5 +677,19 @@ New books of the series and authors you watch go on the wanted list, from Audibl
 - **A series**: every numbered book of it that isn't in the library goes on the wanted list, old or new. A series named by its title needs a book of it in the library with an ASIN; the name is matched to Audible's the same loose way as for missing books (section 15), so `Mistborn` finds `The Mistborn Saga`. For any other series, or when the name doesn't match, give its Audible link or ASIN.
 - **An author**: the first check only notes the books Audible already has, so a long back catalog doesn't flood the list. Books not out yet, and any book that turns up later, are wanted. Set `min_release_year` to also want the books from that year on. Podcasts and abridged editions are left out, and so are books where the author is only a narrator or co-credit under another name.
 - Books already in the library (same ASIN, or same title and author) are never added. New books are sent as a `missing` notification.
-- With `auto_grab: true` (17.1), a watched book is grabbed as soon as it's out and a release scores well enough.
+
+### 17.3 Why Prowlarr search was removed (1.7.0)
+
+Up to 1.6.0, shelfkeeper could search your Prowlarr indexers for missing and wanted books and send a release to your download client (**Search** and **Grab**, `settings.prowlarr`, `search.auto_grab`). That was removed in 1.7.0.
+
+shelfkeeper was written with AI help. Some private trackers now forbid AI-written tools from touching their sites in any way: MyAnonamouse's rule 1.7, for example, bans them outright, including indirect use, and accounts that break it are banned permanently. Prowlarr search reached every indexer you had set up, so shelfkeeper could have run searches and fetched .torrent files on such a site on your behalf, under your account. Skipping known sites isn't a safe enough guarantee: tracker rules change, and a site can be added to Prowlarr under any name. So shelfkeeper no longer talks to Prowlarr, indexers or trackers at all, and never adds downloads to your client. Intake still files whatever your client finishes, however you got it.
+
+What changed for you:
+- A config with `settings.prowlarr`, or with the old scoring and grab settings under `search:` (`prefer_formats`, `prefer_protocol`, `min_seeders`, `reject_words`, `min_size_mb`, `auto_grab`, `min_score`, `max_searches_per_run`, `max_grabs_per_run`, `grab_timeout_days`), is refused with a message saying so. Delete them, and `PROWLARR_URL` / `PROWLARR_API_KEY` from `.env` and `docker-compose.yml`. Only `want_missing` is left under `search:`.
+- The **Search** and **Grab** buttons, the **Prowlarr** card on the Settings tab and **Sent to download** on the History tab are gone, and so are `/api/prowlarr/*` and `POST /api/wanted/search`.
+- The wanted list, watching, and missing books all stay; they only read Audible's public catalog. Books that were *downloading* (grabbed) become *wanted* again, and are marked *in the library* once intake files them.
+- The `grab` notification is no longer sent; an `events:` list that still names it is accepted.
+- shelfkeeper never adds downloads to a client any more: it only reads the intake category and, after an import, tags or moves the download.
+
+If you want automatic searching, use a tool that you have checked against your trackers' rules yourself, and point its downloads at the intake category: intake files them as before.
 

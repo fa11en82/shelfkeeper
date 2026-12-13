@@ -5,15 +5,12 @@ import logging
 import os
 import re
 import shutil
-import threading
 import time
-import uuid
 
 from flask import Flask, Response, jsonify, request, send_file
 
-from .intake import history as intake_history, resolve as intake_resolve, IntakeError, client_config, \
-    DEFAULTS as INTAKE_DEFAULTS
-from . import prowlarr, wanted
+from .intake import history as intake_history, resolve as intake_resolve, IntakeError
+from . import wanted
 from . import bulk
 from .series import report_rows as missing_rows
 from . import __version__
@@ -376,97 +373,6 @@ def create_app(runner, config_path):
         finally:
             runner._lock.release()
 
-    # ---------------------------------------------------------- prowlarr --
-    searches = {}                       # search id -> {"at", "library", "book", "releases"} (links stay here)
-    searches_lock = threading.Lock()
-
-    def _prowlarr(cfg):
-        pc = cfg.settings.get("prowlarr")
-        if not pc:
-            raise prowlarr.ProwlarrError("Prowlarr isn't set up: add settings.prowlarr (url, api_key) on the Config tab")
-        return prowlarr.Prowlarr(pc)
-
-    def _intake_of(cfg, lib):
-        lc = cfg.libraries.get(lib)
-        if lc is None:
-            raise prowlarr.ProwlarrError(f"no library '{lib}' in the config")
-        if not lc.intake:
-            raise prowlarr.ProwlarrError(f"library '{lib}' has no intake: section, so there's no download client to send to")
-        return lc, {**INTAKE_DEFAULTS, **lc.intake}
-
-    @app.post("/api/prowlarr/test")
-    def prowlarr_test():
-        try:
-            st = _prowlarr(load(config_path)).status()
-        except (ConfigError, prowlarr.ProwlarrError) as e:
-            return jsonify(ok=False, error=str(e)), 400
-        on = [i["name"] for i in st["indexers"] if i["enabled"]]
-        log.info("prowlarr: connected to Prowlarr %s, %d indexer(s) enabled", st["version"], len(on))
-        return jsonify(ok=True, version=st["version"], indexers=st["indexers"])
-
-    @app.post("/api/prowlarr/search")
-    def prowlarr_search():
-        body = request.get_json(silent=True) or {}
-        lib = str(body.get("library") or "")
-        b = body.get("book") or {}
-        book = {"asin": str(b.get("asin") or ""), "title": str(b.get("title") or "").strip(),
-                "authors": prowlarr.book_authors(b), "series": str(b.get("series") or ""),
-                "sequence": str(b.get("sequence") or "")}
-        if not book["title"]:
-            return jsonify(ok=False, error="give the book's title"), 400
-        query = str(body.get("query") or "").strip() or prowlarr.query_for(book)
-        try:
-            cfg = load(config_path)
-            pr = _prowlarr(cfg)
-            lc, ic = _intake_of(cfg, lib)
-            ctype = client_config(ic)["type"]
-            found = pr.search(query)
-        except (ConfigError, prowlarr.ProwlarrError) as e:
-            return jsonify(ok=False, error=str(e)), 400
-        ranked = prowlarr.rank(found, book, lc.search, ctype, pr.indexer_names)
-        sid = uuid.uuid4().hex
-        with searches_lock:
-            for k in [k for k, v in searches.items() if time.time() - v["at"] > 3600]:
-                del searches[k]
-            searches[sid] = {"at": time.time(), "library": lib, "book": book,
-                             "releases": {r["guid"]: r for r in ranked}}
-        log.info("prowlarr: '%s': %d release(s), %d usable", query, len(ranked),
-                 sum(1 for r in ranked if not r["rejected"]))
-        return jsonify(ok=True, search_id=sid, query=query, client=ctype,
-                       results=[prowlarr.public(r) for r in ranked])
-
-    @app.post("/api/prowlarr/grab")
-    def prowlarr_grab():
-        body = request.get_json(silent=True) or {}
-        with searches_lock:
-            srch = searches.get(str(body.get("search_id") or ""))
-        rel = (srch or {}).get("releases", {}).get(str(body.get("guid") or ""))
-        if not rel:
-            return jsonify(ok=False, error="that search has expired; search again"), 400
-        if not runner._lock.acquire(blocking=False):          # never edit state.json during a run
-            return jsonify(ok=False, error="a run is in progress; try again in a moment"), 409
-        try:
-            cfg = load(config_path)
-            lib, book = srch["library"], srch["book"]
-            _, ic = _intake_of(cfg, lib)
-            cc = client_config(ic)
-            if body.get("dry_run") or cfg.settings.get("dry_run"):
-                log.info("[dry-run] prowlarr: would send '%s' (%s) to %s for '%s'", rel["title"], rel["indexer"],
-                         cc["type"], book["title"])
-                return jsonify(ok=True, dry_run=True,
-                               message="Dry run is on (settings.dry_run): logged what would be sent, nothing was sent")
-            _prowlarr(cfg)
-            state = State(state_dir)
-            via = "token " + request.environ["shelfkeeper.token"] if request.environ.get("shelfkeeper.token") else "web UI"
-            did, how = wanted.do_grab(cfg, lib, book, rel, state, how_started=via)
-            state.save()
-            return jsonify(ok=True, id=did, message=how[:1].upper() + how[1:])
-        except (ConfigError, prowlarr.ProwlarrError, IntakeError) as e:
-            log.warning("prowlarr: grab of '%s' failed: %s", rel["title"], e)
-            return jsonify(ok=False, error=str(e)), 400
-        finally:
-            runner._lock.release()
-
     # ------------------------------------------------------------ wanted --
     @app.get("/api/wanted")
     def wanted_list():
@@ -491,7 +397,7 @@ def create_app(runner, config_path):
         lib = str(body.get("library") or "")
         b = body.get("book") or {}
         book = {"asin": str(b.get("asin") or "").strip(), "title": str(b.get("title") or "").strip(),
-                "authors": prowlarr.book_authors(b), "series": str(b.get("series") or "").strip(),
+                "authors": wanted.book_authors(b), "series": str(b.get("series") or "").strip(),
                 "sequence": str(b.get("sequence") or "").strip(), "release_date": str(b.get("release_date") or "")}
         try:
             if lib not in load(config_path).libraries:
@@ -508,7 +414,7 @@ def create_app(runner, config_path):
             return {"key": k, "new": new, "status": e["status"]}
         return _edit_wanted(go)
 
-    @app.post("/api/wanted/<any(skip, unskip, remove, search):action>")
+    @app.post("/api/wanted/<any(skip, unskip, remove):action>")
     def wanted_action(action):
         body = request.get_json(silent=True) or {}
         lib, key = str(body.get("library") or ""), str(body.get("key") or "")
@@ -583,26 +489,17 @@ def create_app(runner, config_path):
             intake=intake_history(st)[:300],
             folder_review=sorted(({"id": k, **v} for k, v in (st.get("folder_review") or {}).items()),
                                  key=lambda r: r.get("title", "").lower()),
-            missing=_with_grabs(missing_rows(st), st.get("grabs") or {}, st.get("wanted") or {}),
+            missing=_with_wanted(missing_rows(st), st.get("wanted") or {}),
             wanted=wanted.rows(st),
-            grabs=sorted(({"id": k, **v} for k, v in (st.get("grabs") or {}).items()),
-                         key=lambda g: -(g.get("at") or 0))[:300],
         )
 
     return app
 
 
-def _with_grabs(rows, grabs, wanted_lists):
-    """Mark the missing books that were sent to the download client or are on the wanted list."""
-    by_asin = {}
-    for g in grabs.values():
-        if g.get("asin") and (g.get("at") or 0) >= (by_asin.get(g["asin"]) or {}).get("at", 0):
-            by_asin[g["asin"]] = g
+def _with_wanted(rows, wanted_lists):
+    """Mark the missing books that are on the wanted list."""
     for r in rows:
         for m in r["missing"]:
             if wanted.key_for(m) in (wanted_lists.get(r["library"]) or {}):
                 m["wanted"] = True
-            g = by_asin.get(m.get("asin"))
-            if g:
-                m["grab"] = {"status": g.get("status"), "at": g.get("at"), "release": g.get("release")}
     return rows

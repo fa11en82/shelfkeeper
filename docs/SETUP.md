@@ -234,7 +234,7 @@ would go:
 - **Remote access:** don't open port 8585 to the internet. Use a VPN, or a reverse proxy with its own login.
 - **Needs review** on the Dashboard is where intake waits for you. With
   [notifications](GUIDE.md#14-notifications) set, you get a message when something lands there, and when a run
-  logs an error. If you use the wanted list without `auto_grab`, its best results also wait on the **Wanted** tab.
+  logs an error.
 
 ## What next
 
@@ -243,5 +243,5 @@ Everything else is optional; add a section to the config when you want it. Each 
 - [Audio files](GUIDE.md#9-audio-files-merge-and-embed-metadata): merge multi-file books into one m4b, write metadata into the files' tags
 - [Bulk import](GUIDE.md#79-bulk-import): bring in a folder of audiobooks that's already on disk
 - [Missing books](GUIDE.md#15-missing-books-in-your-series): the books of your series you don't have yet
-- [Prowlarr search, the wanted list and watching series and authors](GUIDE.md#17-prowlarr-search-and-download-missing-books)
+- [The wanted list and watching series and authors](GUIDE.md#17-the-wanted-list-and-watching-series-and-authors)
 - [Notifications](GUIDE.md#14-notifications) and an [API for scripts](GUIDE.md#16-api-for-scripts)

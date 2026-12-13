@@ -6,7 +6,6 @@ Each target in settings.notifications picks the events it wants:
   error   a run logged errors (or a download failed to import)
   run     a run finished (a short summary; off unless asked for)
   missing a book you don't have yet appeared in one of your series (libraries.<name>.missing)
-  grab    a release was sent to the download client from a Prowlarr search
 """
 import logging
 import re
@@ -15,10 +14,11 @@ import requests
 
 log = logging.getLogger("shelfkeeper.notify")
 
-EVENTS = ("import", "review", "error", "run", "missing", "grab")
-DEFAULT_EVENTS = ("import", "review", "error", "missing", "grab")
+EVENTS = ("import", "review", "error", "run", "missing")
+DEFAULT_EVENTS = ("import", "review", "error", "missing")
+RETIRED_EVENTS = {"grab"}          # Prowlarr grabs (removed in 1.7.0): accepted in old configs, never sent
 TITLES = {"import": "Imported", "review": "Needs review", "error": "Errors", "run": "Run finished",
-          "missing": "New in your series", "grab": "Sent to download"}
+          "missing": "New in your series"}
 
 TYPES = {
     "discord": ({"webhook"}, {"username"}),
@@ -54,7 +54,7 @@ def check_config(targets, where, error):
         ev = t.get("events", list(DEFAULT_EVENTS))
         if isinstance(ev, str):
             ev = [ev]
-        bad = set(ev) - set(EVENTS)
+        bad = set(ev) - set(EVENTS) - RETIRED_EVENTS
         if bad:
             raise error(f"{w}.events: unknown {sorted(bad)}; allowed: {list(EVENTS)}")
         if kind == "apprise" and not (t.get("key") or t.get("urls")):

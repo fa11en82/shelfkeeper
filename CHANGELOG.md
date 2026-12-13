@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.7.0 (2026-12-12)
+
+**Prowlarr search and grabbing removed**
+
+shelfkeeper was written with AI help. Some private trackers now forbid AI-written tools from touching their sites in any way: MyAnonamouse's rule 1.7, for example, bans them outright, including indirect use, and accounts that break it are banned permanently. Prowlarr search reached every indexer you had set up, so shelfkeeper could have run searches and fetched .torrent files on such a site on your behalf, under your account. Skipping known sites isn't a safe enough guarantee: tracker rules change, and a site can be added to Prowlarr under any name. So shelfkeeper no longer talks to Prowlarr, indexers or trackers at all, and never adds downloads to your client. Intake still files whatever your client finishes, however you got it.
+
+- Gone: `settings.prowlarr`; the **Search** and **Grab** buttons (History and Wanted tabs) and the search window; the **Prowlarr** card (Settings tab); **Sent to download** (History tab); `/api/prowlarr/test`, `/api/prowlarr/search`, `/api/prowlarr/grab` and `POST /api/wanted/search`; the `grab` notification; adding downloads to a download client.
+- Kept: the wanted list, watching series and authors, missing books (Audible's public catalog only), and intake, which still files whatever lands in its category.
+- The search step now only keeps the wanted list up to date. Books that were *downloading* go back to *wanted*.
+
+**Upgrading:** a config with `settings.prowlarr`, or with `search:` settings other than `want_missing` (`prefer_formats`, `prefer_protocol`, `min_seeders`, `reject_words`, `min_size_mb`, `auto_grab`, `min_score`, `max_searches_per_run`, `max_grabs_per_run`, `grab_timeout_days`), is refused with a message explaining why: delete them, and `PROWLARR_URL` / `PROWLARR_API_KEY` from `.env` and `docker-compose.yml`. `grab` in a notification's `events:` is accepted and ignored. See guide 17.3.
+
 ## 1.6.0 (2026-12-12)
 
 **Filling in what Audible doesn't have** (`metadata.enrich`, guide 6.1)
@@ -24,7 +36,7 @@
 - Books with no author went to an `Unknown Author` folder before; they now go to the review folder.
 
 **MyAnonamouse support removed**
-- MAM's rule 1.7 doesn't allow tools written with AI help to use its site or API, and shelfkeeper is one. Intake no longer reads authors from MAM, and Prowlarr searches skip a MyAnonamouse indexer.
+- MAM's rule 1.7 doesn't allow tools written with AI help to use its site or API, and shelfkeeper is one. Intake no longer reads authors from MAM, and Prowlarr searches skip a MyAnonamouse indexer (in 1.7.0 Prowlarr search was removed altogether).
 - **Upgrading:** a config with `intake.mam` is refused with a message: delete it (and `MAM_ID` from `.env`). Intake keeps using Audible and the files' own tags.
 
 ## 1.5.0 (2026-12-12)
