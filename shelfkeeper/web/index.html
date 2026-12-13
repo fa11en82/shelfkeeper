@@ -585,16 +585,38 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
     <div class="card fnhead" data-fn="wanted"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn hidden" data-clear="wanted">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
     <div class="stack">
     <div class="card">
-      <h2>Wanted</h2>
-      <p class="hint" style="margin-top:0">Books you want, to get however you like: shelfkeeper doesn't search for or download them (Prowlarr support was removed in 1.7.0). Each one is marked <b>in the library</b> once it arrives. Books come from <b>Want</b> on the Missing books page, from here, and from watched series and authors.</p>
+      <h2>Find a book</h2>
+      <p class="hint" style="margin-top:0">Search Audible's catalog, then choose what goes on the wanted list: nothing is added until you press <b>Want</b>. <b>Library</b> is the shelfkeeper library the book is for (the libraries in your config); it decides which books count as already in the library, and the Audible region and language searched (its <code>watch:</code> or <code>missing:</code> settings).</p>
       <div class="actions">
-        <select id="wLib" aria-label="Library"></select>
+        <label class="hint" for="wLib" style="margin:0">Library</label>
+        <select id="wLib" aria-label="Library the book is for"></select>
+        <select id="wsBy" aria-label="Search by"><option value="title">Title</option><option value="author">Author</option><option value="series">Series</option></select>
+        <input type="text" id="wsQ" placeholder="Search Audible" style="min-width:260px">
+        <button class="btn primary" id="wsBtn">Search</button>
+        <span class="msg" id="wsMsg"></span>
+      </div>
+      <div id="wsWrap" class="hidden" style="margin-top:12px">
+        <div class="actions" style="margin-bottom:8px">
+          <label class="switch"><input type="checkbox" id="wsHideOwned" checked> Hide books I have</label>
+          <span class="grow"></span>
+          <button class="btn" id="wsAllBtn">Want all shown</button>
+        </div>
+        <div class="scroll" style="max-height:520px"><table><thead><tr>
+          <th>Book</th><th>Released</th><th>Length</th><th></th></tr></thead>
+          <tbody id="wsBody"></tbody></table></div>
+      </div>
+      <details style="margin-top:12px"><summary class="hint">Not on Audible? Add a book by hand</summary>
+      <div class="actions" style="margin-top:8px">
         <input type="text" id="wTitle" placeholder="Title" style="min-width:220px">
         <input type="text" id="wAuthor" placeholder="Author">
         <input type="text" id="wAsin" placeholder="ASIN (optional)" style="width:150px">
-        <button class="btn primary" id="wAddBtn">Add</button>
+        <button class="btn" id="wAddBtn">Add</button>
         <span class="msg" id="wMsg"></span>
-      </div>
+      </div></details>
+    </div>
+    <div class="card">
+      <h2>Wanted</h2>
+      <p class="hint" style="margin-top:0">Books you want, to get however you like: shelfkeeper doesn't search for or download them (Prowlarr support was removed in 1.7.0). Each one is marked <b>in the library</b> once it arrives. Books come from the search above, <b>Want</b> on the Missing books page, and watched series and authors.</p>
       <div class="scroll" style="max-height:640px; margin-top:12px"><table><thead><tr>
         <th>Book</th><th>Status</th><th>Added</th><th></th></tr></thead>
         <tbody id="wBody"></tbody></table></div>
@@ -1165,6 +1187,65 @@ $("wAddBtn").addEventListener("click", async () => {
   m.className = "msg " + (d.ok ? "ok" : "bad");
   m.textContent = d.ok ? (d.new ? "Added" : "Already on the list") : d.error;
   if (d.ok) { $("wTitle").value = ""; $("wAuthor").value = ""; $("wAsin").value = ""; loadWanted(); }
+});
+// search Audible's catalog -> pick what goes on the wanted list
+let wsRows = [], wsLib = "";
+const hm = (min) => min ? `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, "0")}m` : "–";
+function wsShown() { return wsRows.map((r, i) => [r, i]).filter(([r]) => !($("wsHideOwned").checked && r.in_library)); }
+function wsRender() {
+  const rows = wsShown();
+  const hidden = wsRows.length - rows.length;
+  $("wsBody").innerHTML = rows.length ? rows.map(([r, i]) =>
+    `<tr><td><a href="${esc(r.url)}" target="_blank" rel="noopener"><b style="font-weight:600">${esc(r.title)}</b></a>` +
+    `<div class="hint" style="margin:0">${esc((r.authors || []).join(", "))}` +
+    `${r.series ? " · " + esc(r.series) + (r.sequence ? " #" + esc(r.sequence) : "") : ""}` +
+    `${r.narrators && r.narrators.length ? " · read by " + esc(r.narrators.slice(0, 2).join(", ")) : ""}</div></td>` +
+    `<td style="white-space:nowrap">${esc(r.release_date || "–")}${r.upcoming ? ` <span class="pill dry" style="font-size:12px">not out yet</span>` : ""}</td>` +
+    `<td style="white-space:nowrap">${hm(r.runtime)}</td><td style="white-space:nowrap;text-align:right">` +
+    (r.in_library ? `<span class="pill ok">in the library</span>` : r.on_list ? `<span class="hint">on the wanted list</span>`
+      : `<button class="btn" data-ws="${i}">Want</button>`) + `</td></tr>`).join("")
+    : `<tr><td colspan="4" class="empty">${wsRows.length ? "You have every book found" : "Nothing found"}</td></tr>`;
+  const want = rows.filter(([r]) => !r.in_library && !r.on_list).length;
+  $("wsAllBtn").textContent = `Want all shown (${want})`;
+  $("wsAllBtn").disabled = !want;
+  if (hidden) $("wsBody").insertAdjacentHTML("beforeend", `<tr><td colspan="4" class="hint">${hidden} book(s) you have are hidden</td></tr>`);
+}
+async function wsSearch() {
+  const m = $("wsMsg"), q = $("wsQ").value.trim();
+  if (q.length < 2) { m.className = "msg bad"; m.textContent = "Type at least 2 characters"; return; }
+  m.className = "msg"; m.textContent = "Searching…"; $("wsBtn").disabled = true;
+  try {
+    wsLib = $("wLib").value;
+    const d = await api(`/api/wanted/search?library=${encodeURIComponent(wsLib)}&by=${$("wsBy").value}&q=${encodeURIComponent(q)}`);
+    if (!d.ok) { m.className = "msg bad"; m.textContent = d.error; return; }
+    wsRows = d.results;
+    m.className = "msg" + (d.note ? " bad" : " ok");
+    m.textContent = `${d.results.length} found (Audible ${d.region}, ${d.language})` + (d.note ? ` - ${d.note}` : "");
+    $("wsWrap").classList.remove("hidden");
+    wsRender();
+  } catch (e) { m.className = "msg bad"; m.textContent = String(e); }
+  finally { $("wsBtn").disabled = false; }
+}
+async function wsWant(list, btn) {
+  const books = list.map((r) => ({ asin: r.asin, title: r.title, authors: r.authors, series: r.series,
+    sequence: r.sequence, release_date: r.release_date }));
+  if (btn) btn.disabled = true;
+  const d = await api("/api/wanted", { method: "POST", body: JSON.stringify({ library: wsLib, books, source: "search" }) });
+  if (!d.ok) { alert(d.error); if (btn) btn.disabled = false; return; }
+  list.forEach((r) => { r.on_list = true; });
+  $("wsMsg").className = "msg ok"; $("wsMsg").textContent = `${d.added} added to the wanted list`;
+  wsRender(); loadWanted();
+}
+$("wsBtn").addEventListener("click", wsSearch);
+$("wsQ").addEventListener("keydown", (e) => { if (e.key === "Enter") wsSearch(); });
+$("wsHideOwned").addEventListener("change", wsRender);
+$("wsBody").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-ws]");
+  if (b) wsWant([wsRows[Number(b.dataset.ws)]], b);
+});
+$("wsAllBtn").addEventListener("click", () => {
+  const list = wsShown().map(([r]) => r).filter((r) => !r.in_library && !r.on_list);
+  if (list.length && confirm(`Put ${list.length} book(s) on the wanted list?`)) wsWant(list, $("wsAllBtn"));
 });
 // --------------------------------------------------------- bulk import
 let impRowsKey = "", impBusy = false, impAt = null;

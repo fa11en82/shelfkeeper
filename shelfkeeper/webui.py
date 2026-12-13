@@ -7,6 +7,8 @@ import re
 import shutil
 import time
 
+import requests
+
 from flask import Flask, Response, jsonify, request, send_file
 
 from .intake import history as intake_history, resolve as intake_resolve, IntakeError
@@ -555,27 +557,64 @@ def create_app(runner, config_path):
         finally:
             runner._lock.release()
 
-    @app.post("/api/wanted")
-    def wanted_add():
-        body = request.get_json(silent=True) or {}
-        lib = str(body.get("library") or "")
-        b = body.get("book") or {}
-        book = {"asin": str(b.get("asin") or "").strip(), "title": str(b.get("title") or "").strip(),
+    @app.get("/api/wanted/search")
+    def wanted_search():
+        """Audible's catalog by title, author or series, marked with what the library has and what's listed."""
+        from . import booksearch
+        from .api import ABS, ABSError
+        from .items import Book
+        lib, kind, q = (request.args.get(k, "") for k in ("library", "by", "q"))
+        try:
+            cfg = load(config_path)
+            lc = cfg.libraries.get(lib)
+            if lc is None:
+                return jsonify(ok=False, error=f"no library '{lib}' in the config"), 400
+            region, lang = booksearch.library_settings(lc)
+            results, note = booksearch.search(kind, q, region, lang)
+            api = ABS(cfg.url, cfg.token, timeout=cfg.settings["request_timeout"], dry_run=True)
+
+            def books():
+                lid = next((x["id"] for x in api.libraries() if x["name"] == lib), None)
+                return [Book.from_api(it) for it in api.items(lid)] if lid else []
+            asins, titles = booksearch.owned(lib, books)
+            booksearch.mark(results, State(state_dir), lib, asins, titles)
+        except ValueError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        except (ConfigError, ABSError) as e:
+            return jsonify(ok=False, error=str(e)), 400
+        except requests.RequestException as e:
+            return jsonify(ok=False, error=f"Audible's catalog didn't answer: {e}"), 502
+        return jsonify(ok=True, results=results, note=note, region=region, language=lang)
+
+    def _wanted_book(b):
+        return {"asin": str(b.get("asin") or "").strip(), "title": str(b.get("title") or "").strip(),
                 "authors": wanted.book_authors(b), "series": str(b.get("series") or "").strip(),
                 "sequence": str(b.get("sequence") or "").strip(), "release_date": str(b.get("release_date") or "")}
+
+    @app.post("/api/wanted")
+    def wanted_add():
+        """One book ({book}) or several ({books: [...]}, e.g. every search result you don't have)."""
+        body = request.get_json(silent=True) or {}
+        lib = str(body.get("library") or "")
+        many = isinstance(body.get("books"), list)
+        books = [_wanted_book(b) for b in (body["books"] if many else [body.get("book") or {}]) if isinstance(b, dict)]
         try:
             if lib not in load(config_path).libraries:
                 return jsonify(ok=False, error=f"no library '{lib}' in the config"), 400
         except ConfigError as e:
             return jsonify(ok=False, error=str(e)), 400
-        if not book["title"]:
+        if not books or any(not b["title"] for b in books):
             return jsonify(ok=False, error="give the book's title"), 400
+        source = str(body.get("source") or "added by hand")
 
         def go(state):
-            k, e, new = wanted.add(state, lib, book, str(body.get("source") or "added by hand"))
-            if new:
-                log.info("[%s] wanted: added '%s'", lib, book["title"])
-            return {"key": k, "new": new, "status": e["status"]}
+            out = []
+            for book in books:
+                k, e, new = wanted.add(state, lib, book, source)
+                if new:
+                    log.info("[%s] wanted: added '%s'", lib, book["title"])
+                out.append({"key": k, "new": new, "status": e["status"]})
+            return {"added": sum(1 for o in out if o["new"]), "books": out} if many else out[0]
         return _edit_wanted(go)
 
     @app.post("/api/wanted/<any(skip, unskip, remove):action>")
