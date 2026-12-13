@@ -72,6 +72,12 @@ said about the author.
 
 Setup, every option and how to try it safely: [guide, section 7](docs/GUIDE.md#7-intake-importing-downloads).
 
+## Requirements
+
+**Required:** Audiobookshelf (2.x) and an ABS API key (an admin's for the audio-file tools and conflict review), Docker with Compose, a `/config` folder, and the library folder mounted at the same path ABS uses. ffmpeg is included in the image.
+
+**Optional** (each adds a feature, none is needed to run): a download client (qBittorrent, Transmission, Deluge, rTorrent, SABnzbd, NZBGet) or a watch folder for intake; a sync tool for a seedbox; Audible's public catalog; a Hardcover token and Open Library for extra metadata; Discord, ntfy, Pushover, Apprise or webhook notifications; a reverse proxy. Full list and what each one needs: [Before you start](docs/GUIDE.md#1-before-you-start).
+
 ## Quick start
 
 New to it? **[The setup guide](docs/SETUP.md) walks through everything in order**, with a check after each step, including intake with a seedbox. The short version:
@@ -100,7 +106,7 @@ Published for amd64 and arm64:
 - Docker Hub: [`fa11en82/shelfkeeper`](https://hub.docker.com/r/fa11en82/shelfkeeper)
 - GitHub Container Registry: `ghcr.io/fa11en82/shelfkeeper`
 
-Tags: `latest`, the version (`1.9.7`) and `major.minor` (`1.9`). What changed in each version: [CHANGELOG](CHANGELOG.md). Update with `docker compose pull && docker compose up -d`.
+Tags: `latest`, the version (`1.9.8`) and `major.minor` (`1.9`). What changed in each version: [CHANGELOG](CHANGELOG.md). Update with `docker compose pull && docker compose up -d`.
 
 To build it yourself instead, clone the repo, swap `image:` for `build: .` in `docker-compose.yml`, and run `docker compose up -d --build`.
 
