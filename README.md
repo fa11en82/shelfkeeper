@@ -25,7 +25,7 @@ What it does:
 - **Co-authors**: rules for books with more than one author: drop translators, illustrators and foreword writers from the author list, put the co-author you collect first, keep regular teams in one shared folder, and file anthologies together. The same rules decide the author list in ABS, the author folder, and where new downloads go. When it can't tell, the book waits in `_unorganized` for you.
 - **Intake**: watches a category in your download client (qBittorrent, Transmission, Deluge, rTorrent/ruTorrent, SABnzbd, NZBGet) or a plain watch folder, and copies each finished download into the library. The author is confirmed with Audible and the book's own tags, and the book goes into the right author folder, or a new one named the way the library already names its folders. Afterwards the download is tagged and moved to another category, where the client supports that. Books that are already in the library wait for your review instead. Anything that isn't already one `.m4b` becomes **one m4b with chapters**: the release's own, or Audible's (looked up through ABS, across regions) when the runtime matches.
 - **Audio files**: merges books made of many files into one `.m4b` with chapters (checked against the originals), and writes the library's metadata into the files' own tags whenever a book's metadata changes. Both use ABS's own tools, which keep backups.
-- **Bulk import**: scan a folder of audiobooks, see where each would go, and import the ones you tick (Import tab).
+- **Bulk import**: scan a folder of audiobooks, see where each would go, and import the ones you tick (Import tab), optionally converting each to one m4b with chapters.
 - **Missing books**: lists the books of your series that you don't have yet, coming ones included, from Audible's catalog, and can tell you when a new one appears.
 - **Wanted list**: keep a list of the books you want, and watch series and authors so their new books are added to it automatically; each is marked once it's in the library. shelfkeeper doesn't search indexers or download anything: Prowlarr search was removed in 1.7.0 so it can never break a tracker's rules on AI-written tools ([why](docs/GUIDE.md#173-why-prowlarr-search-was-removed-170)).
 - **Folder correction**: renames book folders into one layout (default `Author/Series/01 - Title`), only for the folders you point it at (Dashboard **Fix folders**, or `--folder`). Books it can't file without you (no author, unclear co-author, target folder taken) wait in `_unorganized` and are listed under **Needs review**. Every move is logged and can be undone.
@@ -100,7 +100,7 @@ Published for amd64 and arm64:
 - Docker Hub: [`fa11en82/shelfkeeper`](https://hub.docker.com/r/fa11en82/shelfkeeper)
 - GitHub Container Registry: `ghcr.io/fa11en82/shelfkeeper`
 
-Tags: `latest`, the version (`1.9.0`) and `major.minor` (`1.9`). What changed in each version: [CHANGELOG](CHANGELOG.md). Update with `docker compose pull && docker compose up -d`.
+Tags: `latest`, the version (`1.9.1`) and `major.minor` (`1.9`). What changed in each version: [CHANGELOG](CHANGELOG.md). Update with `docker compose pull && docker compose up -d`.
 
 To build it yourself instead, clone the repo, swap `image:` for `build: .` in `docker-compose.yml`, and run `docker compose up -d --build`.
 

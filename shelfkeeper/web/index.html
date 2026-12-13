@@ -322,6 +322,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
           <label><input type="radio" name="impMode" value="copy"> Copy</label>
           <label><input type="radio" name="impMode" value="move"> Move</label>
         </div>
+        <label class="switch" title="Books that aren't one .m4b become one m4b with chapters, as in intake. Takes a few minutes per mp3 book."><input type="checkbox" id="impM4b" checked> Convert to one m4b</label>
         <label class="switch"><input type="checkbox" id="impDry" checked> Dry run</label>
         <button class="btn primary" id="impRunBtn">Import ticked books</button>
       </div>
@@ -828,7 +829,7 @@ async function loadImport() {
     const on = pickable(r) && (fresh ? r.status === "ready" : ticked.has(r.id));
     const src = r.sources ? Object.entries(r.sources).map(([k, v]) => `${esc(k)}: ${esc(Array.isArray(v) ? v.join(", ") : v)}`).join("; ") : "";
     return `<tr><td>${pickable(r) ? `<input type="checkbox" class="impPick" value="${esc(r.id)}"${on ? " checked" : ""}>` : ""}</td>` +
-      `<td class="path">${esc(r.path)}<div class="hint" style="margin:0">${r.files} audio file${r.files === 1 ? "" : "s"}</div></td>` +
+      `<td class="path">${esc(r.path)}<div class="hint" style="margin:0">${r.files} audio file${r.files === 1 ? "" : "s"}${r.convert && $("impM4b").checked ? " → one m4b" : ""}</div></td>` +
       `<td class="path">${esc(r.dest || "")}</td>` +
       `<td>${esc(r.how || "")}${IMP_STATUS[r.status] ? `<div style="color:${r.status === "imported" ? "var(--good)" : r.status === "error" ? "var(--bad)" : "var(--warn)"}">${esc(IMP_STATUS[r.status])}${r.detail && r.detail !== IMP_STATUS[r.status] ? ": " + esc(r.detail) : ""}</div>` : ""}` +
       `${src ? `<div class="hint" style="margin:0">${src}</div>` : ""}</td></tr>`;
@@ -841,12 +842,15 @@ $("impScanBtn").addEventListener("click", async () => {
   else impMsg(d.error, false);
   loadImport();
 });
+$("impM4b").addEventListener("change", loadImport);
 $("impRunBtn").addEventListener("click", async () => {
   const ids = [...document.querySelectorAll(".impPick:checked")].map((c) => c.value);
-  const mode = document.querySelector('input[name="impMode"]:checked').value, dry = $("impDry").checked;
+  const mode = document.querySelector('input[name="impMode"]:checked').value, dry = $("impDry").checked,
+    m4b = $("impM4b").checked;
   if (!ids.length) { impMsg("Tick the books to import", false); return; }
-  if (!dry && !confirm(`${mode === "move" ? "Move" : mode === "hardlink" ? "Hardlink" : "Copy"} ${ids.length} books into the library?`)) return;
-  const d = await api("/api/import/run", { method: "POST", body: JSON.stringify({ ids, mode, dry_run: dry }) });
+  if (!dry && !confirm(`${mode === "move" ? "Move" : mode === "hardlink" ? "Hardlink" : "Copy"} ${ids.length} books into the library` +
+    `${m4b ? ", converting those that aren't one m4b (this can take a while)" : ""}?`)) return;
+  const d = await api("/api/import/run", { method: "POST", body: JSON.stringify({ ids, mode, dry_run: dry, convert: m4b }) });
   impMsg(d.ok ? (dry ? "Dry run started: see the log" : `Importing ${ids.length} books…`) : d.error, d.ok);
   loadImport();
 });

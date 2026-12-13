@@ -442,12 +442,14 @@ def create_app(runner, config_path):
         ids = [str(x) for x in body.get("ids") or []]
         mode = str(body.get("mode") or "hardlink")
         dry = bool(body.get("dry_run", True))
+        to_m4b = bool(body.get("convert", False))
         if not ids:
             return jsonify(ok=False, error="tick the books to import"), 400
         if mode not in bulk.MODES:
             return jsonify(ok=False, error="unknown mode"), 400
-        label = f"bulk import: {len(ids)} books ({mode})" + (" (dry run)" if dry else "")
-        if not runner.start_job(label, lambda cfg, api, state, n: bulk.run_import(api, cfg, state, ids, mode, dry, n)):
+        label = f"bulk import: {len(ids)} books ({mode}{', to m4b' if to_m4b else ''})" + (" (dry run)" if dry else "")
+        if not runner.start_job(label, lambda cfg, api, state, n: bulk.run_import(api, cfg, state, ids, mode, dry, n,
+                                                                                   to_m4b)):
             return jsonify(ok=False, error="a run is in progress; try again when it's done"), 409
         return jsonify(ok=True)
 

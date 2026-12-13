@@ -10,8 +10,9 @@ import re
 import threading
 import time
 
-from .intake import (AUDIO_EXT, DEFAULTS, SKIP_RE, Audible, IntakeError, LibraryStyle, _audio_files,
-                     place, plan_book)
+from . import convert
+from .intake import (AUDIO_EXT, DEFAULTS, SKIP_RE, Audible, IntakeError, LibraryStyle, _audio_files, _meta_for,
+                     place, place_converted, plan_book, plan_convert)
 from .folders import PathMap
 
 log = logging.getLogger("shelfkeeper.bulk")
@@ -116,7 +117,9 @@ def run_scan(api, cfg, lib_name, path):
     rows, planned = [], set()
     for i, local in enumerate(books):
         label = os.path.basename(local)
-        row = {"id": str(i), "path": os.path.relpath(local, path), "files": len(_audio_files(local))}
+        afiles = _audio_files(local)
+        row = {"id": str(i), "path": os.path.relpath(local, path), "files": len(afiles),
+               "convert": convert.needed(afiles)}
         try:
             p = plan_book(local, label, style, ic, aud, strip_author=True)
         except Exception as e:  # noqa: BLE001  (unreadable tags and the like)
@@ -124,6 +127,7 @@ def run_scan(api, cfg, lib_name, path):
             rows.append(row)
             continue
         row.update(dest=p["rel"], how=p["how"], authors=p["authors"], source=p["source"], new_author=p["new_author"],
+                   title=p["title"], asin=p["details"].get("Audible ASIN"),
                    sources={k: v for k, v in p["details"].items()})
         if os.path.exists(p["dest"]) or p["dup"]:
             row.update(status="exists", dest=p["dup"] or p["rel"], detail="already in the library")
@@ -151,8 +155,23 @@ def scan_job(api, cfg, lib_name, path):
         raise
 
 
-def run_import(api, cfg, state, ids, mode, dry, notifier=None):
-    """Import the picked rows of the last scan. Returns how many were imported."""
+class _NoClean:
+    """The scan already cleaned the folder names; the m4b's file name only needs what folders allow."""
+    @staticmethod
+    def clean(name):
+        return "".join(c for c in name if c >= " " and c not in '/\\:*?"<>|').strip()
+
+
+def _plan_of(row):
+    """What intake's converter needs to know about a scanned book."""
+    return {"title": row.get("title") or os.path.basename(row["dest"]), "authors": row.get("authors") or [],
+            "parts": row["dest"].split("/"), "details": {"Audible ASIN": row.get("asin")} if row.get("asin") else {}}
+
+
+def run_import(api, cfg, state, ids, mode, dry, notifier=None, to_m4b=False):
+    """Import the picked rows of the last scan. Returns how many were imported.
+    to_m4b: books that aren't one .m4b become one m4b with chapters, as in intake (intake.convert
+    settings of the library, switched on for this import)."""
     if mode not in MODES:
         raise IntakeError(f"mode must be one of {list(MODES)}")
     scan = BULK.snapshot()
@@ -163,6 +182,9 @@ def run_import(api, cfg, state, ids, mode, dry, notifier=None):
     if library is None:
         raise IntakeError(f"library '{lib_name}' not found in Audiobookshelf")
     want = set(ids)
+    lib_cfg = cfg.libraries.get(lib_name)
+    cc = convert.settings(((lib_cfg.intake if lib_cfg else None) or {}).get("convert"))
+    conv_ic = {"convert": {**cc, "enabled": True}}
     done = state.data.setdefault("intake", {})
     imported, notes = 0, []
     for row in scan["rows"]:
@@ -176,21 +198,40 @@ def run_import(api, cfg, state, ids, mode, dry, notifier=None):
         elif os.path.exists(dest):
             status, detail = "exists", "already in the library"
         elif dry:
-            log.info("[dry-run] [%s] bulk import: %s  ->  %s  (%s)", lib_name, row["path"], row["dest"], row["how"])
+            pl = plan_convert(local, _plan_of(row), conv_ic, api, lib_name, row["path"]) if to_m4b else None
+            log.info("[dry-run] [%s] bulk import: %s  ->  %s  (%s)%s", lib_name, row["path"], row["dest"], row["how"],
+                     f"; would convert: {pl['summary']}" if pl else "")
             status = "would import"
         else:
             try:
-                linked = place(local, dest, mode)
+                pl = plan_convert(local, _plan_of(row), conv_ic, api, lib_name, row["path"]) if to_m4b else None
+                converted = conv_note = None
+                if pl:
+                    meta, fname = _meta_for(_plan_of(row), _NoClean)
+                    log.info("[%s] bulk import: '%s': converting %s", lib_name, row["path"], pl["summary"])
+                    try:
+                        linked = place_converted(local, dest, mode, pl, meta, fname, pl["timeout"])
+                        converted = pl["summary"]
+                    except convert.ConvertError as e:
+                        conv_note = f"not converted to m4b: {e}"
+                        log.warning("[%s] bulk import: '%s' %s; importing it as it is", lib_name, row["path"], conv_note)
+                        linked = place(local, dest, mode)
+                else:
+                    linked = place(local, dest, mode)
                 status = "imported"
+                detail = conv_note or ("one m4b" if converted else None)
                 imported += 1
                 key = f"bulk:{os.path.join(base, row['path'])}"
                 done[key] = {"name": row["path"], "status": "imported" if row["status"] == "ready" else "unorganized",
                              "library": lib_name, "dest": row["dest"], "author_source": row.get("source"),
                              "new_author": row.get("new_author", False),
-                             "sources": row.get("sources"), "at": time.time(), "bulk": True, "linked": linked}
+                             "sources": row.get("sources"), "at": time.time(), "bulk": True, "linked": linked,
+                             **({"converted": converted} if converted else {}),
+                             **({"detail": conv_note} if conv_note else {})}
                 state.save()
                 log.info("[%s] bulk import: %s  ->  %s  (%s, %s)", lib_name, row["path"], row["dest"], row["how"], mode)
-                notes.append(("📥" if row["status"] == "ready" else "❓") + f" **{row['path']}** → `{row['dest']}`")
+                notes.append(("📥" if row["status"] == "ready" else "❓") + f" **{row['path']}** → `{row['dest']}`"
+                             + (" as one m4b" if converted else "") + (f" ⚠️ {conv_note}" if conv_note else ""))
             except (OSError, IntakeError) as e:
                 status, detail = "error", str(e)[:200]
                 log.error("[%s] bulk import: '%s' failed: %s", lib_name, row["path"], e)
