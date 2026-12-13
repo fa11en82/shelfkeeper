@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.14.1 (2026-12-13)
+
+- **Find a book**, series search: a book in two matching series (such as a series and its dramatized edition) is listed once.
+
 ## 1.14.0 (2026-12-13)
 
 - **Wanted page: Find a book.** Search Audible's catalog by **title**, **author** or **series**, see what you already have and what's already listed, and choose what goes on the wanted list: **Want** for one book, **Want all shown** for the rest of a series or an author's books. Nothing is added until you choose. The old title/author form is still there, folded under **Not on Audible? Add a book by hand**.

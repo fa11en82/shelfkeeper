@@ -146,6 +146,7 @@ def search(kind, q, region="us", lang="english", cat=None):
         rows = _clean(rows, lang)
         rows.sort(key=lambda r: _seq_key(r["sequence"]))
         out += rows
+    out = _clean(out, lang)               # a book in two matching series (e.g. a dramatized set) once only
     more = len(found) - len(picks)
     return out, f"{more} more series matched; type more of the name to narrow it" if more > 0 else ""
 
