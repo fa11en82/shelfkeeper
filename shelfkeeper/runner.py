@@ -190,10 +190,7 @@ def run_once(args, info=None):
                 log.info("[%s] folders: renamed only on command (Dashboard > Fix folders, or --folder PATH)", name)
             if want("folders") and lib_cfg.folders:
                 if run_folders(api, library, books, lib_cfg.folders, state, dry, targets, rules) and not dry:
-                    wait = int(lib_cfg.folders.get("scan_wait_seconds", 60))
-                    log.info("waiting %ds for the library scan", wait)
-                    time.sleep(wait)
-                    books = load_books()
+                    books = load_books()     # run_folders waited for the scan and checked the moves
 
             # 3. files: merge multi-file books into one m4b, then write the metadata into the files' tags
             if want("files") and lib_cfg.files:

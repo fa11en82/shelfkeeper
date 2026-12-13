@@ -523,7 +523,7 @@ On the review list, **Fix folder…** puts the book's path in the **Fix folders*
 How it works:
 - **Renamed, never copied.** Folders are renamed on the same disk. A renamed folder keeps its inode, and ABS uses that to recognise the book, so progress, bookmarks and collections stay. Moves across disks are refused.
 - **Nothing is merged.** If the target exists, the book goes to the review folder instead (see above) and is logged as a conflict. Loose single-file books in the library root are left alone. Empty folders left behind are removed.
-- **ABS catches up.** After moving, shelfkeeper starts a library scan and waits `scan_wait_seconds`.
+- **ABS catches up, and it's checked.** After moving, shelfkeeper starts a library scan, waits for it to finish, then checks every moved book in ABS: normally it's the same entry at its new folder (progress kept). If ABS instead added the book again and left the old entry as "missing", the old entry is removed once the new one is confirmed (files are never touched; listening progress on the old entry doesn't carry over, and the log says which book). A book that isn't at its new folder yet is only reported, nothing is removed. Other missing books in the library are left alone. `verify_minutes` (default 30) is the longest it waits; the log ends with `N of N moved book(s) confirmed in ABS`. (`scan_wait_seconds` from before 1.9.3 is no longer used.)
 - **Undoable.** Every move is written to `config/state/moves.jsonl`, and **Undo last folder moves** reverses the most recent run's moves.
 - **Templates** use the overlay variables plus `{series_sequence_padded}` (`1` → `01`).
 - **Permissions.** The container's `user:` must be allowed to rename folders in the library.

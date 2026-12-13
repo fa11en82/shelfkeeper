@@ -48,7 +48,7 @@ CLEANUP_KEYS = {"enabled", "filter", "genre_map", "drop_genres", "split_genres",
                 "series_map", "publisher_map", "language_map", "normalize_initials",
                 "strip_title_patterns"}
 FOLDER_KEYS = {"enabled", "filter", "template", "template_no_sequence", "template_no_series",
-               "path_map", "max_moves_per_run", "scan_wait_seconds", "scope", "review_folder"}
+               "path_map", "max_moves_per_run", "scan_wait_seconds", "verify_minutes", "scope", "review_folder"}
 LIBRARY_KEYS = {"authors", "collections", "dynamic_collections", "overlays", "assets", "metadata", "folders", "files", "intake", "missing",
                 "search", "watch"}
 
