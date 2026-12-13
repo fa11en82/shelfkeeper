@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.8 (2026-12-13)
+
+- Documentation: **what's required and what's optional**. The guide's *Before you start* lists everything shelfkeeper needs to run (Audiobookshelf 2.x and an API key, Docker, the config and library folders) and every optional service with what it adds and what it needs (download clients or a watch folder, sync tools, Audible's catalog, ABS's metadata providers, Hardcover, Open Library, notifications, a reverse proxy). Short version in the README.
+- Intake was tested live end to end with qBittorrent on a seedbox, synced home: title-named folders, the download untouched, the torrent moved to another category with its tags kept.
+
 ## 1.9.7 (2026-12-13)
 
 - Intake book folder names drop `(Unabridged)`, `(Abridged)` and `[ASIN]` from the title (`Dirk Gently's Holistic Detective Agency꞉ Dirk Gently, Book 1`, not `… (Unabridged)`).

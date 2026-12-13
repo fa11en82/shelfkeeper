@@ -26,18 +26,36 @@ How each feature works and every option. Setting up for the first time? Follow t
 
 ## 1. Before you start
 
-You need:
+#### Required
 
-- **Audiobookshelf** (ABS) with at least one book library.
-- **Docker** with the Compose plugin on the machine that will run shelfkeeper. The same machine as ABS is easiest.
-- An **ABS API key** for a user that can update, upload and delete. Create it in ABS under **Settings → API Keys**. On older versions it's under **Settings → Users → (user) → API Token**.
+These are all shelfkeeper needs to run. Everything else is optional.
 
-Only for some features:
+| What | Why | Notes |
+|---|---|---|
+| **Audiobookshelf** (ABS) with at least one book library | shelfkeeper works through ABS's API: it reads books, updates metadata, uploads covers, starts scans | Any current 2.x release. shelfkeeper must reach ABS's URL (`ABS_URL`) over the network |
+| **An ABS API key** (`ABS_TOKEN`) | Logs shelfkeeper in to ABS | **Settings → API Keys** (older versions: **Settings → Users → (user) → API Token**). The user needs update, upload and delete permissions. Use an **admin**'s key if you use the audio-file tools (section 9) or remove copies in conflict review (section 8): ABS only lets admins do those |
+| **Docker** with the Compose plugin | Runs the image (`fa11en82/shelfkeeper`, amd64 and arm64) | The same machine as ABS is easiest, but any machine that can reach ABS works |
+| **A config folder** mounted at `/config` | `config.yml`, state, logs, overlays | Writable by the container's `user:` |
+| **The library folder** mounted at the **same path ABS uses** | Folder correction, intake, bulk import and conflict review read and write the book folders | Writable by the container's `user:`. If the paths have to differ, set `folders.path_map` |
 
-| Feature | Also needs |
-|---|---|
-| Folder correction | The library folder mounted into shelfkeeper, at the same container path ABS uses |
-| Intake | A download client shelfkeeper can reach (qBittorrent, Transmission, Deluge, rTorrent/ruTorrent, SABnzbd or NZBGet), or a watch folder, and the download folder and library mounted into shelfkeeper |
+Included in the image, nothing to install: ffmpeg and ffprobe (one-m4b conversion, comparing copies), Python and its libraries, the web UI.
+
+#### Optional
+
+None of these are needed for shelfkeeper to run. Each adds a feature; leave it out and that feature is simply off.
+
+| Service | What it adds | Needs |
+|---|---|---|
+| **A download client**: qBittorrent, Transmission, Deluge, rTorrent/ruTorrent, SABnzbd or NZBGet | Intake: finished downloads go into the library on their own (section 7). With qBittorrent it can also move the download to another category and add tags afterwards (`after_import`) | The client's URL and login (qBittorrent 5.2+: an API key), a category or label for audiobooks, and the download folder mounted into shelfkeeper (read-only is fine). Without a client, a plain **watch folder** works too (`type: folder`) |
+| **A sync tool** (Syncthing, rsync, Resilio…) | Intake from a seedbox: the client runs remotely, the files are synced home | The synced folder mounted into shelfkeeper; `path_map` from the client's path to it |
+| **Audible's public catalog** | Confirms authors and series at intake; chapter lists for conversion (through ABS) | Internet access. No account. `audible_region`, `convert.regions` |
+| **ABS's metadata providers** (Audible, Google Books, Open Library, iTunes…) | Matching books (section 6) | Set in the config (`metadata.match.providers`); no accounts |
+| **Hardcover** | Fills in what Audible doesn't have: descriptions, genres, series (section 6.1) | A free API token (`HARDCOVER_TOKEN`, scope read:catalog) |
+| **Open Library** | The same, as a second source | Internet access; no account |
+| **Notifications**: Discord, ntfy, Pushover, Apprise or any webhook | Messages about runs, imports, reviews and errors (section 14) | The webhook URL, topic or keys |
+| **A reverse proxy** (SWAG, Traefik, Caddy, nginx…) | HTTPS and a name for the web UI | Point it at port 8585. Keep `WEBUI_PASSWORD` set |
+
+Not used and not needed: Prowlarr and indexers (removed in 1.7.0, see 17.3), and MyAnonamouse (removed in 1.6.0).
 
 Nothing is changed until you switch off dry-run mode (step 5).
 
