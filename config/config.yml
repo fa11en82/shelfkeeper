@@ -140,7 +140,7 @@ libraries:
       template_no_series: "{author}/{title}"
       max_moves_per_run: 50
       # scope: selected               # selected (default): only folders you point it at; library: every book
-      scan_wait_seconds: 60
+      verify_minutes: 30                # after moving: wait for ABS's scan, check each book, clear left-behind missing entries
       # review_folder: _unorganized     # books that need you (no author, unclear co-author lead,
                                         # target folder taken) wait here; Dashboard > Needs review
       # path_map:                       # only if the library path differs between ABS and shelfkeeper

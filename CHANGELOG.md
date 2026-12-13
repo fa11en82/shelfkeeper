@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.3 (2026-12-13)
+
+- **Folder moves are checked in ABS.** After moving folders, shelfkeeper waits for ABS's library scan to finish (instead of a fixed 60 seconds), checks that every moved book is at its new folder, and removes the old entry when ABS left one behind as "missing" next to a re-added copy (files untouched). Books not confirmed are reported and left alone; other missing books aren't touched. Works the same from the Dashboard's **Fix folders** and `--folder`. New `folders.verify_minutes` (default 30); `scan_wait_seconds` is no longer used and can be removed.
+
 ## 1.9.2 (2026-12-12)
 
 - **Books keep the author folder you filed them under** (`authors.keep_current`, on by default): a co-authored book that's already in one of its authors' folders (or a folder named for all of them) keeps that author as the lead and stays put, instead of moving to the co-author with the most books. A book folder straight in the library folder that's named after one of its authors counts too (`Douglas Adams` holding *Last Chance to See* → `Douglas Adams/Last Chance to See`). Series and franchise folders aren't author folders, so their books are still filed by the rules. `never_main` and `primary` still win.

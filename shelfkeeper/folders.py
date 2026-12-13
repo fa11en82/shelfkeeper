@@ -17,6 +17,7 @@ import posixpath
 import re
 import time
 
+from .api import ABSError
 from .items import SafeDict, matches
 
 log = logging.getLogger("shelfkeeper.folders")
@@ -151,6 +152,7 @@ def run_folders(api, library, books, fcfg, state, dry, targets=None, rules=None)
     limit = int(fcfg.get("max_moves_per_run", 50))
     run_id = time.strftime("%Y%m%d-%H%M%S")
     planned, moved, conflicts, unreachable, singles = set(), 0, 0, 0, 0
+    done = []                                # what moved, to check in ABS afterwards
 
     for b in books:
         if not matches(b, fcfg.get("filter")):
@@ -224,6 +226,7 @@ def run_folders(api, library, books, fcfg, state, dry, targets=None, rules=None)
             f.write(json.dumps({"run": run_id, "item": b.id, "title": b.title, "from": cur,
                                 "to": tgt, "root": local_root, "at": time.time()}) + "\n")
         _prune_empty(os.path.dirname(cur), local_root)
+        done.append({"id": b.id, "title": b.title, "to": posixpath.join(root, *rel_to.split(os.sep))})
         log.info("moved  %s  ->  %s%s", rel_from, rel_to, f"  (for review: {reason})" if reason else "")
         reviews = state.data.setdefault("folder_review", {})
         if reason:
@@ -239,7 +242,77 @@ def run_folders(api, library, books, fcfg, state, dry, targets=None, rules=None)
              library["name"], moved, "would move" if dry else "moved", conflicts, singles)
     if moved and not dry:
         api.scan_library(library["id"], library["name"])
+        settle_moves(api, library, done, float(fcfg.get("verify_minutes", 30)) * 60)
     return moved
+
+
+def _norm(p):
+    return posixpath.normpath(p or "").rstrip("/").lower()
+
+
+def _scanning(api, library_id):
+    try:
+        return any(t.get("action") == "library-scan" and not t.get("isFinished")
+                   and (t.get("data") or {}).get("libraryId") == library_id for t in api.tasks())
+    except ABSError:
+        return False
+
+
+def settle_moves(api, library, done, timeout):
+    """After moving folders: wait for ABS's library scan to finish, check that every moved book is at its
+    new folder in ABS, and clear the entries left behind as missing.
+
+    ABS normally recognises a moved folder and updates the same entry (progress, collections and all
+    kept). When it instead adds the book again as a new entry, the old entry is left as "missing": once
+    the new one is confirmed at the new path, the old entry is removed (the files are never touched)."""
+    if not done:
+        return
+    name, lid = library["name"], library["id"]
+    deadline = time.time() + timeout
+    log.info("[%s] waiting for the ABS library scan to pick up %d moved book(s)", name, len(done))
+    t0 = time.time()
+    while time.time() - t0 < 30 and time.time() < deadline and not _scanning(api, lid):   # let ABS start
+        time.sleep(3)
+    while _scanning(api, lid) and time.time() < deadline:
+        time.sleep(10)
+    pending, ok, cleared = list(done), 0, 0
+    while True:
+        items = api.items(lid)
+        by_id = {it["id"]: it for it in items}
+        here = {}
+        for it in items:
+            if not (it.get("isMissing") or it.get("isInvalid")):
+                here.setdefault(_norm(it.get("path")), it)
+        left = []
+        for m in pending:
+            it, to = by_id.get(m["id"]), _norm(m["to"])
+            gone = not it or it.get("isMissing") or it.get("isInvalid")
+            if it and not gone and _norm(it.get("path")) == to:
+                ok += 1                                  # same entry, new path: progress etc. kept
+                continue
+            new = here.get(to)
+            if new and new["id"] != m["id"] and gone:
+                if it:
+                    try:
+                        api.delete_item(m["id"], m["title"])
+                        cleared += 1
+                        log.warning("[%s] '%s': ABS added it again at %s; removed the old entry left as missing "
+                                    "(files untouched; listening progress on the old entry doesn't carry over)",
+                                    name, m["title"], new.get("relPath") or m["to"])
+                    except ABSError as e:
+                        log.error("[%s] couldn't remove the missing entry of '%s': %s", name, m["title"], e)
+                ok += 1
+                continue
+            left.append(m)
+        pending = left
+        if not pending or time.time() >= deadline:
+            break
+        time.sleep(20)
+    for m in pending:
+        log.warning("[%s] '%s' isn't at its new folder in ABS yet (%s) - nothing was removed; check after the "
+                    "next library scan", name, m["title"], m["to"])
+    log.info("[%s] folders: %d of %d moved book(s) confirmed in ABS%s", name, ok, len(done),
+             f", {cleared} missing entr{'y' if cleared == 1 else 'ies'} cleared" if cleared else "")
 
 
 def undo_moves(state, dry):
