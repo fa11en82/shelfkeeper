@@ -138,7 +138,7 @@ libraries:
 
     # -------------------------------------------------------------- missing
     # Lists the books of your series you don't have yet (History tab), from
-    # Audible's catalog. Needs ASINs on your books (metadata matching adds them).
+    # Audible's catalog. Needs ASINs on your books (Dashboard > Fix metadata > Missing details adds them).
     # missing:
     #   audible_region: us
     #   refresh_days: 7

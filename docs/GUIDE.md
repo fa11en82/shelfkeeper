@@ -157,6 +157,8 @@ metadata:
 
 From the command line: `docker compose run --rm shelfkeeper --run --book "Frank Herbert/Dune"` (add `--dry-run` to preview). Over the API: `POST /api/run` with `{"action": "run", "books": ["..."]}`; `GET /api/metadata/needs-match` lists the books missing details.
 
+New books that intake files or you import aren't matched on their own any more: click **Missing details** now and then to pick them up (they lack an ASIN), or set `scope: library`.
+
 To check **every** book instead, as before 1.5.0, set `metadata.scope: library`. It then runs on command (the **Metadata** job, or `--only metadata`), or in the main run with `settings.step_schedules: { metadata: run }` (see 5).
 
 - **Matching** runs ABS's own quick match, the same as the Match button. It tries each provider in order until one matches.
@@ -526,7 +528,7 @@ Lists the books of your series that aren't in the library yet, including ones th
 `missing: true` uses those defaults.
 
 How it works:
-- For each series, a book that has an **ASIN** leads to Audible's series. A series where no book has an ASIN can't be checked. Matching (section 6) fills ASINs in.
+- For each series, a book that has an **ASIN** leads to Audible's series. A series where no book has an ASIN can't be checked. **Fix metadata** (section 6) fills ASINs in: **Missing details** lists the books without one.
 - **Series names don't have to match Audible's exactly.** Audible often names a series a little differently, and a book is often in a wider series too: your `Mistborn` is Audible's `The Mistborn Saga`, and the same book is also in `The Cosmere`. shelfkeeper picks the Audible series with the same name, then the same name without `The`, `Saga`, `Series`, `Trilogy` and the like, then one whose name contains the other. When none of those is clear, the series shows **Audible doesn't list this series** rather than a guess: rename the series in ABS to Audible's name, or watch it by its Audible link (17.2).
 - Only numbered books count. Box sets (`1-3`) and unnumbered extras are skipped, and a number you already have counts as owned, whichever edition.
 - New books that turn up later are sent as a `missing` notification (section 14), so you hear about new releases in series you collect.
