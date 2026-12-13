@@ -530,12 +530,16 @@ def _strip_author_prefix(book, names):
     return book
 
 
+TITLE_NOISE = re.compile(r"\s*[\(\[]\s*(un)?abridged(\s+edition)?\s*[\)\]]|\s*\[[A-Z0-9]{10}\]", re.I)
+
+
 def book_title(details, name, people):
     """The title for the book's folder: Audible's, else the album tag, else the download name without
     the author, [ASIN], bitrate and the like. None when nothing usable is left."""
     for t in (details.get("Audible title"), details.get("Album tag")):
-        if t and len(t.strip()) >= 2 and not re.fullmatch(r"\s*(audiobook|unknown|untitled)\s*", t, re.I):
-            return t.strip()
+        t = TITLE_NOISE.sub("", t or "").strip()
+        if len(t) >= 2 and not re.fullmatch(r"(audiobook|unknown|untitled)", t, re.I):
+            return t
     s = os.path.splitext(name)[0] if re.search(r"\.(m4b|mp3|m4a)$", name, re.I) else name
     if " " not in s:
         s = s.replace("_", " ").replace(".", " ")
