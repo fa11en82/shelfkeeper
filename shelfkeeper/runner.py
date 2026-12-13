@@ -218,8 +218,8 @@ def run_once(args, info=None):
             if want("missing") and lib_cfg.missing:
                 run_missing(api, library, books, lib_cfg.missing, state, dry, notifier)
 
-            # 7. search: add watched series' and authors' new books to the wanted list, then look for
-            #    the wanted books on Prowlarr (and grab them, with auto_grab)
+            # 7. search: keep the wanted list up to date (watched series and authors, missing books,
+            #    what's arrived). Nothing is searched for or downloaded (Prowlarr removed in 1.7.0).
             if want("search") and (state.data.get("wanted", {}).get(name) or lib_cfg.search.get("want_missing")
                                    or lib_cfg.watch):
                 run_search(cfg, library, books, state, dry, notifier)

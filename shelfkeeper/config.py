@@ -12,7 +12,7 @@ from .notify import check_config as _check_notify
 from .files import check_config as _check_files
 from .series import check_config as _check_missing
 from .watch import check_config as _check_watch
-from .prowlarr import check_config as _check_prowlarr, check_search as _check_search
+from .wanted import REMOVED_NOTE as _PROWLARR_REMOVED, check_search as _check_search
 
 ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 
@@ -26,7 +26,6 @@ DEFAULT_SETTINGS = {
     "request_timeout": 60,
     "notifications": [],            # see notify.py and the guide
     "step_schedules": {},           # step: [HH:MM, ...] (own times) | "manual" (on command only) | "run" (main run)
-    "prowlarr": None,               # url, api_key: search indexers and send books to intake's client
 }
 SCHEDULABLE_STEPS = ("metadata", "folders", "files", "collections", "covers", "missing", "search")
 # Steps that only run when you ask (Run now, --only) unless step_schedules says otherwise. Renaming folders
@@ -186,7 +185,9 @@ def load(path):
         if not re.fullmatch(r"\d{1,2}:\d{2}", str(t)):
             raise ConfigError(f"settings.schedule: '{t}' is not HH:MM")
     _check_notify(settings.get("notifications"), "settings.notifications", ConfigError)
-    _check_prowlarr(settings.get("prowlarr"), "settings.prowlarr", ConfigError)
+    if settings.get("prowlarr") is not None:
+        raise ConfigError(f"settings.prowlarr: {_PROWLARR_REMOVED}. Delete the prowlarr section "
+                          "(and PROWLARR_API_KEY from .env).")
     own = settings.get("step_schedules") or {}
     if not isinstance(own, dict):
         raise ConfigError("settings.step_schedules: expected 'step: [HH:MM, ...]' pairs")

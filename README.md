@@ -27,7 +27,7 @@ What it does:
 - **Audio files**: merges books made of many files into one `.m4b` with chapters (checked against the originals), and writes the library's metadata into the files' own tags whenever a book's metadata changes. Both use ABS's own tools, which keep backups.
 - **Bulk import**: scan a folder of audiobooks, see where each would go, and import the ones you tick (Import tab).
 - **Missing books**: lists the books of your series that you don't have yet, coming ones included, from Audible's catalog, and can tell you when a new one appears.
-- **Search and wanted list**: searches your Prowlarr indexers for missing books and sends the release you pick (or, if you turn it on, the best-scoring one) to your download client. Books you want go on a wanted list that's searched on a schedule, and you can watch series and authors so their new books are added to it automatically.
+- **Wanted list**: keep a list of the books you want, and watch series and authors so their new books are added to it automatically; each is marked once it's in the library. shelfkeeper doesn't search indexers or download anything: Prowlarr search was removed in 1.7.0 so it can never break a tracker's rules on AI-written tools ([why](docs/GUIDE.md#173-why-prowlarr-search-was-removed-170)).
 - **Folder correction**: renames book folders into one layout (default `Author/Series/01 - Title`), only for the folders you point it at (Dashboard **Fix folders**, or `--folder`). Books it can't file without you (no author, unclear co-author, target folder taken) wait in `_unorganized` and are listed under **Needs review**. Every move is logged and can be undone.
 - **Web UI** on port 8585: status, run buttons (all or chosen steps, dry run or live), scheduled jobs you can run now or pause, bulk import, a live log you can filter and search, a config editor that checks the config before saving, downloads waiting for your review, and a history of imports, folder moves, unmatched books and managed collections.
 - **Notifications** to Discord, ntfy, Pushover, Apprise (Slack, Telegram, email and more) or your own webhook, for imports, downloads that need review, errors and finished runs.
@@ -100,7 +100,7 @@ Published for amd64 and arm64:
 - Docker Hub: [`fa11en82/shelfkeeper`](https://hub.docker.com/r/fa11en82/shelfkeeper)
 - GitHub Container Registry: `ghcr.io/fa11en82/shelfkeeper`
 
-Tags: `latest`, the version (`1.6.0`) and `major.minor` (`1.6`). What changed in each version: [CHANGELOG](CHANGELOG.md). Update with `docker compose pull && docker compose up -d`.
+Tags: `latest`, the version (`1.7.0`) and `major.minor` (`1.7`). What changed in each version: [CHANGELOG](CHANGELOG.md). Update with `docker compose pull && docker compose up -d`.
 
 To build it yourself instead, clone the repo, swap `image:` for `build: .` in `docker-compose.yml`, and run `docker compose up -d --build`.
 
@@ -145,7 +145,7 @@ includes them.
 
 | Library | Used for | License |
 |---|---|---|
-| [requests](https://github.com/psf/requests) | talking to ABS, download clients, Audible, Prowlarr | Apache-2.0 |
+| [requests](https://github.com/psf/requests) | talking to ABS, download clients, Audible, Hardcover, Open Library | Apache-2.0 |
 | [PyYAML](https://github.com/yaml/pyyaml) | reading `config.yml` | MIT |
 | [Pillow](https://github.com/python-pillow/Pillow) | drawing overlays on covers | MIT-CMU |
 | [Flask](https://github.com/pallets/flask) | the web UI | BSD-3-Clause |

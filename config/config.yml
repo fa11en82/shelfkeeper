@@ -20,10 +20,6 @@ settings:
   #     events: [import, review, error]   # also: run (a summary after each run)
   #   - type: ntfy
   #     topic: my-shelfkeeper
-  # prowlarr:                       # optional: search your indexers for missing books (History tab)
-  #   url: ${PROWLARR_URL}          # e.g. http://prowlarr:9696
-  #   api_key: ${PROWLARR_API_KEY}  # Prowlarr: Settings > General > API Key
-  #   # indexers: [AudioBookBay]    # only these, best first (default: all of them; never MyAnonamouse)
 
 libraries:
   Audiobooks:                       # must match the library name in ABS exactly
@@ -172,21 +168,10 @@ libraries:
     #   # ignore_series: [Some Series]
 
     # --------------------------------------------------------------- search
-    # How Prowlarr search results are scored (needs settings.prowlarr and intake:
-    # a grab goes to intake's client, in intake's category). These are the defaults.
+    # The search step keeps the wanted list (Wanted tab) up to date. It doesn't search
+    # indexers or download anything: Prowlarr search was removed in 1.7.0 (guide 17.3).
     # search:
-    #   prefer_formats: [m4b, mp3]
-    #   prefer_protocol: torrent        # torrent | usenet
-    #   min_seeders: 1
-    #   reject_words: [abridged, epub, mobi, azw3, pdf]
-    #   min_size_mb: 15
-    #   # the search step: looks for the books on the Wanted tab
     #   want_missing: false             # true = every missing book (missing: above) goes on the wanted list
-    #   auto_grab: false                # true = grab the best release scoring min_score or more
-    #   min_score: 70
-    #   max_searches_per_run: 10
-    #   max_grabs_per_run: 5
-    #   grab_timeout_days: 3            # not imported by then: that release is blocked, search again
 
     # ---------------------------------------------------------------- watch
     # New books of these series and authors go on the wanted list (Wanted tab),
