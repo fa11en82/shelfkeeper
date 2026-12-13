@@ -76,8 +76,9 @@ libraries:
     #   primary: { Terry Maggert: J.N. Chaney }    # when both are listed, J.N. Chaney leads
     #   teams: [[Sharon Lee, Steve Miller]]        # one shared folder: "Sharon Lee & Steve Miller"
     #   team_join: " & "
-    #   anthology: { min_authors: 4, folder: Anthologies }
+    #   anthology: { min_authors: 5, folder: Anthologies }
     #   unclear: review                 # nobody stands out: review (the review folder) | first
+    #   keep_current: true              # a book already in one of its authors' folders stays there
 
     # ------------------------------------------------------------- metadata
     # Runs first. Matching uses ABS's own providers (same as the Match button);

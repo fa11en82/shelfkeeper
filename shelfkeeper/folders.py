@@ -52,7 +52,9 @@ def review_reason(book, rules=None):
     return None
 
 
-def target_parts(book, fcfg, rules=None):
+def target_parts(book, fcfg, rules=None, tops=None):
+    """tops: the library's author folders by authors.folder_key (default: the rules' own), so an author
+    keeps the folder spelling the library already has ('J. N. Chaney' stays 'J. N. Chaney')."""
     vars_ = {k: _clean_value(v) for k, v in book.template_vars().items()}
     review = fcfg.get("review_folder", REVIEW_FOLDER)
     if review_reason(book, rules):
@@ -62,6 +64,10 @@ def target_parts(book, fcfg, rules=None):
                 name or _clean_component(vars_["title"])]
     if rules is not None and rules.active and book.authors:
         vars_["author"] = _clean_value(rules.for_book(book).folder_author(book.authors))   # libraries.<name>.authors
+    tops = tops if tops is not None else (rules.tops if rules is not None else None)
+    if tops and vars_.get("author"):
+        from .authors import folder_key
+        vars_["author"] = tops.get(folder_key(vars_["author"]), vars_["author"])
     s = book.series[0] if book.series else None
     if s and s.sequence:
         key = "template"
@@ -125,11 +131,13 @@ def pick_targets(books, targets, pm, lib_name, what="folders"):
 
 
 def run_folders(api, library, books, fcfg, state, dry, targets=None, rules=None):
-    review = fcfg.get("review_folder", REVIEW_FOLDER) if fcfg else REVIEW_FOLDER
     """Returns the number of folders moved (or that would move in a dry run).
     With scope 'selected' (the default) only books inside `targets` are considered."""
+    review = fcfg.get("review_folder", REVIEW_FOLDER) if fcfg else REVIEW_FOLDER
     if not fcfg or not fcfg.get("enabled", True):
         return 0
+    from .authors import existing_tops
+    tops = existing_tops(books)              # the whole library's author folders, before narrowing down
     pm = PathMap(fcfg.get("path_map"))
     if fcfg.get("scope", "selected") == "selected":
         if not targets:
@@ -154,7 +162,7 @@ def run_folders(api, library, books, fcfg, state, dry, targets=None, rules=None)
             (r for r in lib_folders.values() if b.path.startswith(r + "/")), key=len, default=None)
         if not root:
             continue
-        parts = target_parts(b, fcfg, rules)
+        parts = target_parts(b, fcfg, rules, tops)
         if not parts:
             continue
         tgt_abs = posixpath.join(root, *parts)

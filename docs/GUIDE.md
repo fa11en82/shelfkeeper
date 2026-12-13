@@ -220,8 +220,9 @@ libraries:
       teams:                          # these authors together share one folder: "Sharon Lee & Steve Miller"
         - [Sharon Lee, Steve Miller]
       team_join: " & "
-      anthology: { min_authors: 4, folder: Anthologies }
+      anthology: { min_authors: 5, folder: Anthologies }
       unclear: review                 # no co-author stands out: review (wait in _unorganized) or first
+      keep_current: true              # a book already in one of its authors' folders stays there (default)
 ```
 
 What each rule does, in the order they're applied:
@@ -230,10 +231,15 @@ What each rule does, in the order they're applied:
 2. **`teams`**: when a book's authors are exactly a team, it goes in the team's shared folder (`Sharon Lee & Steve Miller`, joined with `team_join`). The author list in ABS keeps both names.
 3. **`anthology`**: a book with at least `min_authors` authors (after roles are dropped) goes in the anthology folder (`Anthologies`) instead of a folder named after seven people.
 4. **`primary`**: `Terry Maggert: J.N. Chaney` means: when both are listed, J.N. Chaney leads, whatever the order.
-5. **`main_author: library`**: otherwise the co-author you collect most leads: first one with a folder of their own in your library, then the one with the most books. A book's current folder doesn't count as evidence for itself. **`never_main`** names never lead when someone else is listed (with `main_author: first` it still applies).
-6. **`unclear`**: with `main_author: library`, when no co-author stands out (both or neither have a folder, and as many books) and no rule above applies, the book isn't guessed: `review` sends it to the review folder (`_unorganized`, see 8) until you decide; `first` uses the first-listed author.
+5. **`keep_current`** (on by default, 1.9.2): a book that's already in the folder of one of its authors keeps that author as the lead and stays where it is. A book in a folder named for all its authors (`Ewan McGregor, Charley Boorman`, `Sara Quin & Tegan Quin`) stays there too. A book folder sitting straight in the library folder and named after one of its authors counts the same way: *Last Chance to See* (Mark Carwardine, Douglas Adams) in a folder called `Douglas Adams` goes to `Douglas Adams/Last Chance to See` instead of waiting for review. Where you've already filed a book is the best evidence of who it belongs to, so a prolific co-author doesn't pull books out of the folder you chose (an *Auburn Tempest* book co-written with Michael Anderle stays with Auburn Tempest). It only looks at **author** folders: a series or franchise folder (`Star Wars Saga`, `Warhammer 40k The Horus Heresy`) isn't an author, so books in it are filed by the rules (novels to their author, collections to `Anthologies`). `never_main` still wins, and `primary` and the rules above it come first. New books (intake, bulk import) have no current folder, so it doesn't apply to them. `keep_current: false` turns it off.
+6. **`main_author: library`**: otherwise the co-author you collect most leads: first one with a folder of their own in your library, then the one with the most books. A book's current folder doesn't count as evidence for itself. **`never_main`** names never lead when someone else is listed (with `main_author: first` it still applies).
+7. **`unclear`**: with `main_author: library`, when no co-author stands out (both or neither have a folder, and as many books) and no rule above applies, the book isn't guessed: `review` sends it to the review folder (`_unorganized`, see 8) until you decide; `first` uses the first-listed author.
 
-To see what the rules would change, click **Author fixes** in the Dashboard's **Fix metadata** box: it fills in every book whose author list or author folder would change. **Preview** shows the new author lists; the same paths in **Fix folders** preview the moves. `GET /api/authors/changes` gives the same list. A full library scan suits this because it's read-only; nothing changes until you click **Update** or **Move**.
+**Folder spelling.** A book always goes into the author folder you already have, however it's spelled: when ABS says `J.N. Chaney` and your folder is `J. N. Chaney` (or `Chugong` / `Chu-Gong`, `Mojikakiya` / `MOJIKAKIYA`), the book goes into `J. N. Chaney` instead of a second folder for the same person. This applies to folder correction with or without an `authors` section (1.9.2).
+
+**Choosing `min_authors`.** Books with a handful of co-writers are often one author's book (Brandon Sanderson's *Shadows Beneath* lists four), while collections usually list five or more. 5 is a good start; look at the Anthologies rows in **Author fixes** before moving.
+
+To see what the rules would change, click **Author fixes** in the Dashboard's **Fix metadata** box: it fills in every book whose author list would change, or that the rules would move to another folder (books that stay where they are with the same authors aren't listed). **Preview** shows the new author lists; the same paths in **Fix folders** preview the moves. `GET /api/authors/changes` gives the same list. A full library scan suits this because it's read-only; nothing changes until you click **Update** or **Move**.
 
 ## 7. Intake: importing downloads
 
