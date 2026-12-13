@@ -150,12 +150,14 @@ tr.rej td { color: var(--muted); }
   <section id="tab-dash">
     <div class="card hidden" id="reviewCard" style="margin-bottom:16px">
       <h2>Needs review</h2>
-      <p class="hint" style="margin-top:0">These downloads weren't put in the library, and were left untouched in your download client.</p>
+      <p class="hint" style="margin-top:0">Downloads that weren't put in the library (left untouched in your download client), and books waiting in the review folder (<code>_unorganized</code>) until you decide where they go.</p>
       <div class="scroll"><table><thead><tr><th>Download</th><th>Why</th><th></th></tr></thead>
         <tbody id="reviewBody"></tbody></table></div>
       <p class="hint"><b>Keep library copy</b>: the book in the library is right; finish the download (tags and category from <code>after_import</code>).
         <b>Check again</b>: look at it on the next check, for example after you removed or renamed the library copy.
-        <b>Ignore</b>: leave the download alone and stop asking.</p>
+        <b>Ignore</b>: leave the download alone and stop asking.
+        <b>Fix folder…</b>: puts the book's path in <b>Fix folders</b>; fix its author in Audiobookshelf (or add an <code>authors</code> rule) first, then Preview and Move.
+        <b>Dismiss</b>: take it off this list and leave it where it is.</p>
     </div>
     <div class="grid">
       <div class="card">
@@ -187,6 +189,7 @@ tr.rej td { color: var(--muted); }
         <div class="actions">
           <select id="mdLib"><option value="">All libraries</option></select>
           <button class="btn" id="mdFind" title="Fill in the books missing what metadata.match.when_missing lists (an ASIN by default)">Missing details</button>
+          <button class="btn" id="mdAuthors" title="Fill in the books whose author list or author folder your authors rules would change">Author fixes</button>
           <button class="btn" id="mdPreview">Preview</button>
           <button class="btn primary" id="mdRun">Update</button>
         </div>
@@ -564,6 +567,18 @@ $("mdFind").addEventListener("click", async () => {
   } catch (e) { alert(e.message); }
   $("mdFind").disabled = false;
 });
+$("mdAuthors").addEventListener("click", async () => {
+  $("mdAuthors").disabled = true;
+  try {
+    const lib = $("mdLib").value;
+    const d = await api("/api/authors/changes" + (lib ? `?library=${encodeURIComponent(lib)}` : ""));
+    $("mdPaths").value = d.books.map((b) => b.path).join("\n");
+    $("mdNote").textContent = d.books.length
+      ? `${d.books.length} book(s) whose authors or author folder the authors rules would change. Preview shows the new author lists; use Fix folders with the same paths to move them.`
+      : "No book would change (or the library has no authors rules: see the guide).";
+  } catch (e) { alert(e.message); }
+  $("mdAuthors").disabled = false;
+});
 $("undoBtn").addEventListener("click", () => start({ action: "undo_moves" },
   $("dry").checked ? null : "Move the last run's folders back to where they were?"));
 $("resetBtn").addEventListener("click", () => start({ action: "reset_covers" },
@@ -679,8 +694,13 @@ async function loadReview() {
   let d;
   try { d = await api("/api/state"); } catch (e) { return; }
   const items = d.intake.filter((r) => r.status === "review");
-  $("reviewCard").classList.toggle("hidden", !items.length);
-  $("reviewBody").innerHTML = items.map((r) =>
+  const folders = d.folder_review || [];
+  $("reviewCard").classList.toggle("hidden", !items.length && !folders.length);
+  $("reviewBody").innerHTML = folders.map((r) =>
+    `<tr><td class="path">${esc(r.path)}<div class="hint" style="margin:0">${esc(r.title)}</div></td>` +
+    `<td>Waiting in the review folder: ${esc(r.reason)}<div class="hint" style="margin:0">was: ${esc(r.from)}</div></td>` +
+    `<td style="white-space:nowrap"><button class="btn" data-fix="${esc(r.path)}">Fix folder…</button> ` +
+    `<button class="btn" data-id="${esc(r.id)}" data-a="dismiss">Dismiss</button></td></tr>`).join("") + items.map((r) =>
     `<tr><td class="path">${esc(r.name)}</td><td>${esc(r.detail || "")}${r.dest ? `<div class="hint" style="margin:0">library: ${esc(r.dest)}</div>` : ""}` +
     `${r.would_go ? `<div class="hint" style="margin:0">would have gone to: ${esc(r.would_go)}</div>` : ""}</td>` +
     `<td style="white-space:nowrap">${r.dest ? `<button class="btn" data-h="${esc(r.hash)}" data-a="keep">Keep library copy</button> ` : ""}` +
@@ -688,9 +708,24 @@ async function loadReview() {
     `<button class="btn" data-h="${esc(r.hash)}" data-a="ignore">Ignore</button></td></tr>`).join("");
 }
 $("reviewBody").addEventListener("click", async (ev) => {
+  const f = ev.target.closest("button[data-fix]");
+  if (f) {   // put the path in the Fix folders box: fix the author in ABS first, then Preview / Move
+    $("fixPaths").value = f.dataset.fix;
+    $("fixNote").textContent = "Fix the book's author in Audiobookshelf (or add an authors rule), then Preview and Move.";
+    $("fixPaths").scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
   const b = ev.target.closest("button[data-a]");
   if (!b) return;
   b.disabled = true;
+  if (b.dataset.a === "dismiss") {
+    try {
+      const r = await api("/api/folders/review/dismiss", { method: "POST", body: JSON.stringify({ id: b.dataset.id }) });
+      if (!r.ok) alert(r.error || "failed");
+    } catch (e) { alert(e.message); }
+    loadReview();
+    return;
+  }
   try {
     const r = await api("/api/intake/resolve", { method: "POST", body: JSON.stringify({ hash: b.dataset.h, action: b.dataset.a }) });
     if (!r.ok) alert(r.error || "failed");

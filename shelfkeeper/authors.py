@@ -1,0 +1,188 @@
+"""Author rules for books with more than one author (libraries.<name>.authors).
+
+One set of rules, used in three places:
+  - metadata cleanup: the author list in Audiobookshelf (roles taken out, main author first)
+  - folder correction: which author folder a book goes in ({author} in the templates)
+  - intake and bulk import: where a new book is filed
+
+    authors:
+      drop_roles: [translator, illustrator, foreword, introduction, afterword, editor]  # "Ingrid Wolf - translator"
+      main_author: library          # first: as listed; library: the co-author you collect most
+      never_main: [Dirk Maggs]      # adapters, illustrators... never the main author when others are listed
+      primary: { Terry Maggert: J.N. Chaney }   # when both are listed, the second one leads
+      teams:                        # these authors together get one shared folder
+        - [Sharon Lee, Steve Miller]
+      team_join: " & "              # "Sharon Lee & Steve Miller"
+      anthology: { min_authors: 4, folder: Anthologies }
+      unclear: review               # main_author: library and no co-author stands out: review (the
+                                    # _unorganized folder, until you decide) or first (first-listed)
+"""
+import re
+from collections import Counter
+
+ROLE_RE = re.compile(r"\s+[-–—]\s+([A-Za-z][A-Za-z /&,]*)$")
+KNOWN_ROLES = ("translator", "illustrator", "foreword", "introduction", "afterword", "editor", "producer",
+               "adaptation", "adapter", "creator", "contributor", "narrator", "editor introduction")
+DEFAULT_ANTHOLOGY_FOLDER = "Anthologies"
+
+
+def _key(name):
+    from .intake import norm_person          # late import: intake imports a lot
+    return norm_person(name)
+
+
+def _top(rel_path):
+    """The author folder of a book's relative path, or None when it sits straight in the library folder."""
+    p = (rel_path or "").strip("/")
+    return p.split("/")[0] if "/" in p else None
+
+
+def role_of(name):
+    """'Ingrid Wolf - translator' -> ('Ingrid Wolf', 'translator'); 'Neil Gaiman' -> ('Neil Gaiman', None)"""
+    m = ROLE_RE.search(name or "")
+    if not m:
+        return name, None
+    return name[:m.start()].strip(), m.group(1).strip().lower()
+
+
+class AuthorRules:
+    def __init__(self, cfg, books=None, folders=None):
+        """books: every book of the library (counts how often each person appears and which people
+        have a folder of their own); folders: names of existing author folders (intake/bulk)."""
+        cfg = cfg or {}
+        self.cfg = cfg
+        self.drop_roles = {str(r).lower() for r in cfg.get("drop_roles") or []}
+        self.main = cfg.get("main_author", "first")
+        self.never = {_key(n) for n in cfg.get("never_main") or []}
+        self.primary = {_key(k): _key(v) for k, v in (cfg.get("primary") or {}).items()}
+        self.teams = [[str(n) for n in t] for t in cfg.get("teams") or []]
+        self.team_keys = [frozenset(_key(n) for n in t) for t in self.teams]
+        self.join = str(cfg.get("team_join", " & "))
+        a = cfg.get("anthology")
+        self.anthology = None
+        if a:
+            a = a if isinstance(a, dict) else {}
+            self.anthology = (int(a.get("min_authors", 4)), str(a.get("folder", DEFAULT_ANTHOLOGY_FOLDER)))
+        self.unclear_mode = cfg.get("unclear", "review")
+        self.count = Counter()
+        self.own = Counter({_key(f): 1 for f in folders or []})   # person -> books in a folder of their own
+        for b in books or []:
+            for n in self.strip(b.authors):
+                self.count[_key(role_of(n)[0])] += 1
+            top = _top(b.rel_path)
+            if top:
+                self.own[_key(top)] += 1
+        self.here = None                # the folder of the book being looked at (doesn't count for itself)
+
+    @property
+    def active(self):
+        return bool(self.drop_roles or self.main == "library" or self.never or self.primary
+                    or self.teams or self.anthology)
+
+    # -------------------------------------------------------------- list --
+    def strip(self, names):
+        """Names without the roles in drop_roles ('X - translator' goes; 'X - editor' stays unless listed)."""
+        out = []
+        for n in names or []:
+            base, role = role_of(n)
+            # 'editor/translator', 'editor & translator': dropped when any part is a role to drop
+            if role and set(re.split(r"\s*[/&,]\s*", role)) & self.drop_roles:
+                continue
+            out.append(n)
+        return out or list(names or [])          # never leave a book with no author at all
+
+    def _score(self, name):
+        k = _key(role_of(name)[0])
+        own = self.own[k] - (1 if self.here is not None and k == self.here else 0)
+        return (k not in self.never, role_of(name)[1] is None, own > 0, self.count[k])
+
+    def for_book(self, book):
+        """Judge this book without counting the folder it sits in now as evidence."""
+        top = _top(getattr(book, "rel_path", ""))
+        self.here = _key(top) if top else None
+        return self
+
+    def _primary_lead(self, keys):
+        for k in keys:                                        # primary: { minor: main }
+            target = self.primary.get(k)
+            if target and target in keys:
+                return keys.index(target)
+        return None
+
+    def unclear(self, names):
+        """True when main_author is 'library' and no co-author stands out: no primary rule, team or
+        anthology applies, and the top two have the same standing (both or neither have a folder of
+        their own, and as many books). With unclear: review the book waits in the review folder."""
+        if self.main != "library" or self.unclear_mode != "review":
+            return False
+        names = self.strip(names)
+        if len(names) < 2 or self.special_folder(names):
+            return False
+        keys = [_key(role_of(n)[0]) for n in names]
+        if self._primary_lead(keys) is not None:
+            return False
+        scores = sorted((self._score(n) for n in names), reverse=True)
+        return scores[0] == scores[1]
+
+    def order(self, names):
+        """The author list as it should be: roles dropped, main author first. Others keep their order.
+        An unclear lead (see unclear()) keeps the order as listed."""
+        names = self.strip(names)
+        if len(names) < 2 or self.unclear(names):
+            return names
+        keys = [_key(role_of(n)[0]) for n in names]
+        lead = self._primary_lead(keys)
+        if lead is None and (self.main == "library" or self.never):
+            best = max(range(len(names)), key=lambda i: (self._score(names[i]), -i))
+            if self.main == "library":
+                lead = best if self._score(names[best]) > self._score(names[0]) else 0
+            elif keys[0] in self.never:                       # only never_main: first one not in it
+                lead = next((i for i, k in enumerate(keys) if k not in self.never), 0)
+        if not lead:
+            return names
+        return [names[lead]] + names[:lead] + names[lead + 1:]
+
+    # ------------------------------------------------------------ folder --
+    def special_folder(self, names):
+        """A team's shared folder or the anthology folder for this author list, else None."""
+        names = self.strip(names)
+        keys = frozenset(_key(role_of(n)[0]) for n in names)
+        for team, tk in zip(self.teams, self.team_keys):
+            if keys == tk:
+                return self.join.join(team)
+        if self.anthology and len(names) >= self.anthology[0]:
+            return self.anthology[1]
+        return None
+
+    def folder_author(self, names):
+        """What {author} is in a folder template for a book with these authors; None when the lead
+        is unclear (the book goes to the review folder)."""
+        special = self.special_folder(names)
+        if special:
+            return special
+        if self.unclear(names):
+            return None
+        ordered = self.order(names)
+        return role_of(ordered[0])[0] if ordered else ""
+
+
+def check(cfg, where):
+    """Config validation for libraries.<name>.authors; raises ValueError with a message."""
+    allowed = {"drop_roles", "main_author", "never_main", "primary", "teams", "team_join", "anthology", "unclear"}
+    bad = set(cfg) - allowed
+    if bad:
+        raise ValueError(f"{where}: unknown key(s) {', '.join(sorted(bad))} (use {' '.join(sorted(allowed))})")
+    if cfg.get("main_author", "first") not in ("first", "library"):
+        raise ValueError(f"{where}.main_author: 'first' (as listed) or 'library' (the co-author you collect most)")
+    if cfg.get("unclear", "review") not in ("review", "first"):
+        raise ValueError(f"{where}.unclear: 'review' (wait in the review folder) or 'first' (first-listed author)")
+    if cfg.get("primary") is not None and not isinstance(cfg["primary"], dict):
+        raise ValueError(f"{where}.primary: pairs like 'Terry Maggert: J.N. Chaney'")
+    for t in cfg.get("teams") or []:
+        if not isinstance(t, list) or len(t) < 2:
+            raise ValueError(f"{where}.teams: each team is a list of 2 or more names")
+    a = cfg.get("anthology")
+    if a not in (None, False, True) and not (isinstance(a, dict) and set(a) <= {"min_authors", "folder"}):
+        raise ValueError(f"{where}.anthology: true, or {{ min_authors: 4, folder: Anthologies }}")
+    if isinstance(a, dict) and int(a.get("min_authors", 4)) < 2:
+        raise ValueError(f"{where}.anthology.min_authors: 2 or more")

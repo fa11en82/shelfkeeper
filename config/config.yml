@@ -23,7 +23,7 @@ settings:
   # prowlarr:                       # optional: search your indexers for missing books (History tab)
   #   url: ${PROWLARR_URL}          # e.g. http://prowlarr:9696
   #   api_key: ${PROWLARR_API_KEY}  # Prowlarr: Settings > General > API Key
-  #   # indexers: [MyAnonamouse]    # only these, best first (default: all of them)
+  #   # indexers: [AudioBookBay]    # only these, best first (default: all of them; never MyAnonamouse)
 
 libraries:
   Audiobooks:                       # must match the library name in ABS exactly
@@ -60,11 +60,23 @@ libraries:
     #   initials: auto                    # auto | compact ("J.R.R.") | spaced ("J. R. R.") | keep
     #   nest_series: true                 # use an existing <Author>/<Series> folder when there is one
     #   audible_region: us                # Audible catalog that confirms authors/series (us uk ca au de fr it es jp in); null = off
-    #   # mam:                            # MyAnonamouse: read the author list of the exact torrent
-    #   #   mam_id: ${MAM_ID}             # (torrent comment must hold its id). MAM: Preferences > Security
     #   max_per_run: 20
     #   # replace: { ":": "꞉", "?": "_" } # characters not allowed in folder names (these are the defaults)
     #   # discord_webhook: ${DISCORD_WEBHOOK}   # older way to get import messages; see settings.notifications
+
+    # -------------------------------------------------------------- authors
+    # Books with more than one author: who leads in ABS and whose folder gets the book.
+    # Used by metadata cleanup, folder correction, intake and bulk import alike.
+    # Without this section the first-listed author wins (as before 1.6.0).
+    # authors:
+    #   drop_roles: [translator, illustrator, foreword, introduction, afterword, producer, adaptation]
+    #   main_author: library            # first (as listed) | library (the co-author you collect most)
+    #   never_main: [Dirk Maggs]        # never the main author when someone else is listed
+    #   primary: { Terry Maggert: J.N. Chaney }    # when both are listed, J.N. Chaney leads
+    #   teams: [[Sharon Lee, Steve Miller]]        # one shared folder: "Sharon Lee & Steve Miller"
+    #   team_join: " & "
+    #   anthology: { min_authors: 4, folder: Anthologies }
+    #   unclear: review                 # nobody stands out: review (the review folder) | first
 
     # ------------------------------------------------------------- metadata
     # Runs first. Matching uses ABS's own providers (same as the Match button);
@@ -127,6 +139,8 @@ libraries:
       max_moves_per_run: 50
       # scope: selected               # selected (default): only folders you point it at; library: every book
       scan_wait_seconds: 60
+      # review_folder: _unorganized     # books that need you (no author, unclear co-author lead,
+                                        # target folder taken) wait here; Dashboard > Needs review
       # path_map:                       # only if the library path differs between ABS and shelfkeeper
       #   /audiobooks: /data/audiobooks  # ABS path: container path
 
@@ -310,10 +324,10 @@ libraries:
 #   font_size (fraction of cover width), color, background (#RRGGBBAA),
 #   padding, margin, radius, banner (full width), image_width, font (path to .ttf)
 #
-# INTAKE: the author is reconciled from MAM (the exact torrent), Audible (by ASIN or title;
-#   used only if it agrees with the others) and the download (.opf, metadata.json, tags).
-#   An existing author folder for any of them wins; a new folder uses Audible's spelling,
-#   then MAM's, then the files'. Every import is on the History tab.
+# INTAKE: the author is reconciled from Audible (by ASIN or title; used only if it agrees
+#   with the files) and the download (.opf, metadata.json, tags). An existing author folder
+#   for either wins; a new folder uses Audible's spelling, then the files'. Co-authors follow
+#   the library's authors rules. Every import is on the History tab.
 #
 # TEMPLATE VARIABLES: {title} {subtitle} {author} {authors} {narrator} {narrators}
 #   {series} {series_sequence} {year} {decade} {publisher} {language} {genre}

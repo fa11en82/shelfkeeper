@@ -38,7 +38,6 @@ Only for some features:
 |---|---|
 | Folder correction | The library folder mounted into shelfkeeper, at the same container path ABS uses |
 | Intake | A download client shelfkeeper can reach (qBittorrent, Transmission, Deluge, rTorrent/ruTorrent, SABnzbd or NZBGet), or a watch folder, and the download folder and library mounted into shelfkeeper |
-| Intake: MyAnonamouse lookup | A MyAnonamouse `mam_id` session |
 
 Nothing is changed until you switch off dry-run mode (step 5).
 
@@ -88,7 +87,8 @@ Repeat until the log shows what you want.
 - **Status**: what's running now, the last run and its result, the next scheduled run, and whether the config is in dry-run mode.
 - **Needs review**: appears only when intake has a download for you to decide on (see 7.6).
 - **Run now**: choose steps, a library, and dry run or live, then **Run**. Steps that run on command only (**metadata** and **folders**, unless you changed them) start unticked. Metadata and folder correction only touch the books and folders you point them at: use **Fix metadata** and **Fix folders** for that. Only one run happens at a time. Starting one while another is running is refused.
-- **Fix metadata**: matching and cleanup for the books you list, one folder per line, relative to the library folder (`Frank Herbert/Dune`) or as a full path. **Missing details** fills in the books missing an ASIN (or whatever `when_missing` lists). **Preview** writes what would change to the log, **Update** does it (see 6).
+- **Needs review**: downloads intake left for you, and books waiting in the review folder (`_unorganized`) with the reason; **Fix folder…** and **Dismiss** for those (see 8).
+- **Fix metadata**: matching and cleanup for the books you list, one folder per line, relative to the library folder (`Frank Herbert/Dune`) or as a full path. **Missing details** fills in the books missing an ASIN (or whatever `when_missing` lists); **Author fixes** the books your `authors` rules would change (see 6.3). **Preview** writes what would change to the log, **Update** does it (see 6).
 - **Fix folders**: folder correction for the folders you list, one per line, relative to the library folder (`Wicked [B002V8N45C]`, `Star Wars Saga`) or as a full path. **No author folder** fills in the book folders that sit straight in the library folder. **Preview** writes the moves to the log, **Move** does them (see 8).
 - **Undo**: **Undo last folder moves** and **Restore original covers**. Both follow the Dry run switch.
 - **Jobs**: every scheduled job: the main run, steps on their own schedule (`step_schedules` below), steps that run on command only and the download check. Each shows when it runs, its next and last run, **Run now** and **Pause** (on-command jobs have only **Run now**). A paused job skips its schedule until you resume it, also after a restart (kept in `config/state/jobs.json`).
@@ -166,7 +166,8 @@ To check **every** book instead, as before 1.5.0, set `metadata.scope: library`.
   - With `override_details: false` it only fills empty fields.
   - **Covers come out square.** Audible's covers are square; other providers give tall book covers. When a match brings in a new cover that isn't square, shelfkeeper makes it square: the whole cover centred on a blurred, darkened copy of itself, so nothing is cut off (`square_covers: pad`, the default). `crop` takes the centre square instead; `false` leaves covers as they come. Covers a match didn't change are never touched.
   - `max_per_run` limits each run.
-- **Cleanup** rules run on the same books, and only change something when a rule applies.
+- **Cleanup** rules run on the same books, and only change something when a rule applies. You can split, rename and drop genres, fix author, narrator and series spellings, normalise initials, map language codes, and strip title junk such as `(Unabridged)`.
+- All changes go through the ABS API, so ABS updates its own `metadata.json` and a rescan won't undo them.
 
 ### 6.1 Filling in what Audible doesn't have
 
@@ -192,8 +193,48 @@ Each source is used within its own rules:
 - **Open Library** needs no key, but asks apps to send a contact email (`contact_email`), to make at most one request a second, and not to download in bulk. So it's only used for books you point at, never with `scope: library`. If Open Library blocks your IP, contact openlibrary@archive.org.
 - **Google Books** isn't offered: its terms forbid keeping permanent copies of what its API returns. **Goodreads** has no public API.
 
-With `scope: library`, enrich looks up books missing a field in `fields` and doesn't look a book up again for `retry_days` (30). You can split, rename and drop genres, fix author, narrator and series spellings, normalise initials, map language codes, and strip title junk such as `(Unabridged)`.
-- All changes go through the ABS API, so ABS updates its own `metadata.json` and a rescan won't undo them.
+With `scope: library`, enrich looks up books missing a field in `fields` and doesn't look a book up again for `retry_days` (30).
+
+### 6.2 Covers: always square
+
+Audible's covers are square; book covers from other providers are tall. When a match brings in a new cover that isn't square, shelfkeeper makes it square:
+
+- `square_covers: pad` (default): the whole cover, centred on a blurred, darkened copy of itself. Nothing is cut off.
+- `square_covers: crop`: the centre square.
+- `square_covers: false`: covers stay as they come.
+
+It's set under `metadata.match`. Covers that a match didn't change (one you picked, or `override_cover: false` keeping the old one) are never touched.
+
+### 6.3 Co-authors: who the book belongs to
+
+Co-authored books list their authors in whatever order the provider gave: the adapter before Neil Gaiman for *The Sandman*, a translator next to the author, seven names for an anthology. By default (as before 1.6.0) the first-listed author wins: their name leads in Audiobookshelf and their folder gets the book. The `authors` section of a library changes that. It applies in three places with the same result: the author list in Audiobookshelf (metadata cleanup, on the books you point at), the author folder (folder correction), and where intake and bulk import file new books.
+
+```yaml
+libraries:
+  Audiobooks:
+    authors:
+      drop_roles: [translator, illustrator, foreword, introduction, afterword, producer, adaptation]
+      main_author: library            # first: as listed (default); library: the co-author you collect most
+      never_main: [Dirk Maggs]        # adapters and the like: never the main author when others are listed
+      primary:                        # when both are listed, the second name leads
+        Terry Maggert: J.N. Chaney
+      teams:                          # these authors together share one folder: "Sharon Lee & Steve Miller"
+        - [Sharon Lee, Steve Miller]
+      team_join: " & "
+      anthology: { min_authors: 4, folder: Anthologies }
+      unclear: review                 # no co-author stands out: review (wait in _unorganized) or first
+```
+
+What each rule does, in the order they're applied:
+
+1. **`drop_roles`**: providers often list contributors as `Ingrid Wolf - translator` or `Neil Gaiman - foreword`. Names with one of these roles are taken out of the author list (`editor/translator` counts when any part is listed). A book never ends up with no author: if every name has a role, they all stay. Leave `editor` out of the list if your anthologies are filed by their editor.
+2. **`teams`**: when a book's authors are exactly a team, it goes in the team's shared folder (`Sharon Lee & Steve Miller`, joined with `team_join`). The author list in ABS keeps both names.
+3. **`anthology`**: a book with at least `min_authors` authors (after roles are dropped) goes in the anthology folder (`Anthologies`) instead of a folder named after seven people.
+4. **`primary`**: `Terry Maggert: J.N. Chaney` means: when both are listed, J.N. Chaney leads, whatever the order.
+5. **`main_author: library`**: otherwise the co-author you collect most leads: first one with a folder of their own in your library, then the one with the most books. A book's current folder doesn't count as evidence for itself. **`never_main`** names never lead when someone else is listed (with `main_author: first` it still applies).
+6. **`unclear`**: with `main_author: library`, when no co-author stands out (both or neither have a folder, and as many books) and no rule above applies, the book isn't guessed: `review` sends it to the review folder (`_unorganized`, see 8) until you decide; `first` uses the first-listed author.
+
+To see what the rules would change, click **Author fixes** in the Dashboard's **Fix metadata** box: it fills in every book whose author list or author folder would change. **Preview** shows the new author lists; the same paths in **Fix folders** preview the moves. `GET /api/authors/changes` gives the same list. A full library scan suits this because it's read-only; nothing changes until you click **Update** or **Move**.
 
 ## 7. Intake: importing downloads
 
@@ -268,17 +309,17 @@ Notes per client:
 
 ### 7.3 Finding the author
 
-Intake reconciles three sources:
+Intake reconciles two sources:
 
 | Source | What it gives | Setting |
 |---|---|---|
-| **MyAnonamouse** | The author and narrator lists and the series of the exact torrent | `mam: { mam_id: ${MAM_ID} }` (optional) |
 | **Audible** | Official author spelling and series, by ASIN or by title | `audible_region: us` (default; `null` turns it off) |
 | **The download** | An `.opf` or `metadata.json`, then the audio tags (album artist, then artist without the narrators) | always on |
 
-- **MyAnonamouse** (torrent clients): the torrent's MAM id is read from its comment (`MID=123456` or a `myanonamouse.net/t/123456` link). Create a `mam_id` session in MAM under **Preferences → Security**, for the IP address shelfkeeper connects from. Put it in `.env` as `MAM_ID=...`.
+- **MyAnonamouse isn't used** (removed in 1.6.0). MAM's rule 1.7 doesn't allow tools written with AI help to use its site or API, and shelfkeeper is one. A config with `intake.mam` is refused with a message saying so: delete it, and `MAM_ID` from `.env`. Prowlarr searches skip a MyAnonamouse indexer for the same reason (see 17).
 - **Audible** is only trusted when the title matches and it shares an author with the other sources, so a wrong search result can't win.
-- **Choosing the folder:** if any source names an author folder that already exists, that folder is used. Otherwise a new folder gets Audible's spelling, then MAM's, then the files'. As a last resort, the download name is matched against your existing author folders.
+- **Choosing the folder:** if any source names an author folder that already exists, that folder is used. Otherwise a new folder gets Audible's spelling, then the files'. As a last resort, the download name is matched against your existing author folders.
+- **Co-authors** follow the library's `authors` rules (see 6.3): roles dropped, main author first, team and anthology folders. When the lead is unclear (`unclear: review`), the book goes to the review folder.
 - If nothing works, the book goes to `unknown_author_folder` (default `_unorganized`) for you to sort.
 
 The **History** tab shows what each source said for every download.
@@ -341,7 +382,7 @@ Nothing is copied, and the download stays in its category, untouched. Choose one
 2. On the Dashboard, tick only **intake** and click **Run**.
 3. The log shows each download and what would happen to it, for example:
    ```
-   [Audiobooks] intake: 'Some Book' authors: Audible Jane Doe; MAM Jane Doe; files Jane Doe
+   [Audiobooks] intake: 'Some Book' authors: Audible Jane Doe; files Jane Doe
    [dry-run] [Audiobooks] intake: Some Book  ->  Jane Doe/Some Book  (author from Audible)
    [dry-run] [Audiobooks] intake: qBittorrent: 'Some Book' tag EX, category -> seeding
    ```
@@ -353,7 +394,7 @@ For a folder of audiobooks that's already on disk (an old collection, a friend's
 
 1. Mount the folder into the container, next to the library (folder correction's mount), for example `- /mnt/old-audiobooks:/import` in `docker-compose.yml`.
 2. On the **Import** tab, pick the library, type the folder (`/import`) and click **Scan**.
-3. Each book gets a row: where it would go and why (the same author matching and folder naming as intake, using the library's `intake:` settings, or intake's defaults when the library has none; MyAnonamouse isn't used). The book folder keeps its name, except that a leading author name is dropped because the book already goes into that author's folder: `Martha Wells - All Systems Red` becomes `Martha Wells/All Systems Red`. Books already in the library, under either name, can't be ticked.
+3. Each book gets a row: where it would go and why (the same author matching and folder naming as intake, using the library's `intake:` settings, or intake's defaults when the library has none, and its `authors` rules). The book folder keeps its name, except that a leading author name is dropped because the book already goes into that author's folder: `Martha Wells - All Systems Red` becomes `Martha Wells/All Systems Red`. Books already in the library, under either name, can't be ticked.
 4. Tick the books you want, pick **Copy**, **Hardlink** or **Move**, and click **Import ticked books**. **Dry run** (ticked at first) only writes to the log. When it's done, ABS scans the library.
 
 What counts as a book: a folder with audio files in it, or a folder whose audio is only in disc folders (`CD1`, `Disc 2`, `Part 3`). Loose audio files right in the scanned folder are a book each. Up to 1000 books per scan.
@@ -373,11 +414,19 @@ From the command line: `docker compose run --rm shelfkeeper --run --folder "Wick
 
 To check **every** book instead, as before 1.4.0, set `folders.scope: library`. It then runs on command (the **Folders** job, or `--only folders`), or on a schedule with `settings.step_schedules: { folders: run }` (see 5).
 
-Books with more than one author go under the first author Audiobookshelf lists: fix the order there first if needed.
+Books with more than one author go under the first author Audiobookshelf lists, unless the library has `authors` rules (see 6.3): then they decide, the same way intake does.
+
+**The review folder.** Some books can't be filed without you. They go to `review_folder` (default `_unorganized`, the same folder intake uses for unknown authors) and show up on the Dashboard under **Needs review**, with the reason:
+
+- **no author**: the book has no author in Audiobookshelf;
+- **co-authors: unclear which one leads** (see 6.3, `unclear: review`);
+- **target taken**: another book already has the folder this one should go to. Instead of skipping it, it waits in the review folder; nothing is merged or overwritten.
+
+On the review list, **Fix folder…** puts the book's path in the **Fix folders** box: fix its author in Audiobookshelf (or add an `authors` rule, or rename the other book), then **Preview** and **Move**, and it leaves the review list. **Dismiss** takes it off the list and leaves it where it is. A book already in the review folder whose target is still taken stays put.
 
 How it works:
 - **Renamed, never copied.** Folders are renamed on the same disk. A renamed folder keeps its inode, and ABS uses that to recognise the book, so progress, bookmarks and collections stay. Moves across disks are refused.
-- **Nothing is merged.** If the target exists, the book is skipped and logged as a conflict. Loose single-file books in the library root are left alone. Empty folders left behind are removed.
+- **Nothing is merged.** If the target exists, the book goes to the review folder instead (see above) and is logged as a conflict. Loose single-file books in the library root are left alone. Empty folders left behind are removed.
 - **ABS catches up.** After moving, shelfkeeper starts a library scan and waits `scan_wait_seconds`.
 - **Undoable.** Every move is written to `config/state/moves.jsonl`, and **Undo last folder moves** reverses the most recent run's moves.
 - **Templates** use the overlay variables plus `{series_sequence_padded}` (`1` → `01`).
@@ -478,8 +527,7 @@ Back up the whole `config/` folder. It holds your rules, the state and the cover
 | `intake: qBittorrent login failed` | Wrong username or password, or too many failed logins (qBittorrent then blocks the address for a while). |
 | `waiting for '...': not in the download folder yet` | The sync hasn't started yet, or `path_map` is wrong: check the path in the log. |
 | `waiting for '...': still syncing (...)` | Normal: it's imported once the sync is complete. |
-| `intake: MAM refused the mam_id session` | Create a new session in MAM (**Preferences → Security**) for the IP shelfkeeper uses. |
-| `intake: MAM has no torrent ...` | The id in the torrent comment wasn't found. Intake still uses Audible and the files. |
+| `intake.mam: MyAnonamouse support was removed` | Delete `mam:` under `intake:` (and `MAM_ID` from `.env`); see 7.3. |
 | `can't hardlink into ..., copying instead` | The download and library are on different file systems; `mode: hardlink` copies there. |
 | `WEBUI_PASSWORD is not set` | Anyone on your network can use the web UI. Set it in `.env`. |
 | A web UI action says `a run is in progress` | Wait for the run to finish and try again. |
@@ -581,6 +629,8 @@ A token works only on `/api/` and can't create or revoke tokens. A read-only tok
 | `POST /api/run` | Start a run. Body: `only` (list of steps), `library`, `dry_run`, `folders` (folders to fix: implies `only: ["folders"]`), `books` (book folders whose metadata to update: implies `only: ["metadata"]`); or `action`: `undo_moves` / `reset_covers`. 409 while a run is going. |
 | `GET /api/jobs` | Scheduled jobs with next and last run. |
 | `GET /api/folders/no-author` | Book folders straight in the library folder, with no author folder above them (`?library=` for one library). |
+| `GET /api/authors/changes` | Books whose author list or author folder the `authors` rules would change, with the new list and folder (`?library=`). |
+| `POST /api/folders/review/dismiss` | Take a book off the review list (`{"id": "..."}`); it stays where it is. |
 | `GET /api/metadata/needs-match` | Books missing what `metadata.match.when_missing` lists (an ASIN by default), with their folder paths (`?library=` for one library). |
 | `POST /api/jobs/<id>/run`, `/pause`, `/resume` | Run a job now, or pause or resume its schedule. Ids: `run`, a step name, `intake`. |
 | `GET /api/state` | History: imports, folder moves, unmatched books, collections, missing books. |
@@ -606,7 +656,7 @@ settings:
   prowlarr:
     url: ${PROWLARR_URL}            # e.g. http://prowlarr:9696
     api_key: ${PROWLARR_API_KEY}    # Prowlarr: Settings > General > API Key
-    # indexers: [MyAnonamouse, AudioBookBay]   # only these, best first (default: every indexer)
+    # indexers: [AudioBookBay]   # only these, best first (default: every indexer except MyAnonamouse)
     # categories: [3030]            # Newznab categories to search (3030 = audiobooks)
     # timeout: 90                   # seconds to wait for all indexers
 
@@ -625,6 +675,7 @@ Click **Test connection** under **Prowlarr** on the Settings tab to check it.
 
 How a result is scored (0 to 100):
 - It's **ruled out** when its name doesn't contain the book's title (see below for titles with a colon), it has a reject word, it's smaller than `min_size_mb`, a torrent has fewer than `min_seeders` seeders, or it's the wrong kind for your client (a torrent for SABnzbd or NZBGet, an .nzb for a torrent client). Ruled-out results are greyed out with the reason, and you can still grab them.
+- **MyAnonamouse is never searched**, even when it's one of your Prowlarr indexers: MAM's rule 1.7 doesn't allow tools written with AI help, and shelfkeeper is one. Every other enabled indexer is searched as before; if MAM is listed under `indexers`, it's skipped with a warning.
 - Points for: the title (40), the author's last name (20), the series number (10, or 5 for the series name), a preferred format (15 for the first, 8 for the second), the preferred protocol (5), seeders (up to 10), and the indexer's place in `indexers` (up to 5).
 
 **Titles with a colon.** Audible titles often carry the series or extras after a colon, and some put the series first. shelfkeeper searches for, and requires, the part that names the book:

@@ -160,7 +160,8 @@ def _dedupe(seq):
 
 
 class Cleaner:
-    def __init__(self, c):
+    def __init__(self, c, rules=None):
+        self.rules = rules if rules is not None and rules.active else None
         self.genre_map = {k: _as_list(v) for k, v in _lower_map(c.get("genre_map")).items()}
         self.drop_genres = {x.lower() for x in _as_list(c.get("drop_genres") or [])}
         self.split_genres = bool(c.get("split_genres", False))
@@ -216,6 +217,8 @@ class Cleaner:
             meta["title"] = title
 
         authors = _dedupe([self._person(a, self.author_map) for a in b.authors])
+        if self.rules:
+            authors = self.rules.for_book(b).order(authors)     # roles out, main author first (libraries.<name>.authors)
         if authors != b.authors:
             meta["authors"] = [{"name": a} for a in authors]
 
@@ -249,10 +252,13 @@ class Cleaner:
         return meta, (tags if tags != b.tags else None)
 
 
-def run_cleanup(api, books, ccfg, dry):
-    if not ccfg or not ccfg.get("enabled", True):
+def run_cleanup(api, books, ccfg, dry, rules=None):
+    if rules is not None and not rules.active:
+        rules = None
+    if (not ccfg and not rules) or (ccfg and not ccfg.get("enabled", True)):
         return 0
-    cleaner = Cleaner(ccfg)
+    ccfg = ccfg or {}
+    cleaner = Cleaner(ccfg, rules)
     changed = 0
     for b in books:
         if not matches(b, ccfg.get("filter")):

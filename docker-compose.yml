@@ -15,7 +15,8 @@ services:
       # For intake (optional), your download client:
       # - CLIENT_URL=http://IP.ADDRESS:8080
       # - CLIENT_API_KEY=${CLIENT_API_KEY} # in .env (or CLIENT_USER / CLIENT_PASSWORD)
-      # - MAM_ID=${MAM_ID}                 # in .env, only for the MyAnonamouse lookup
+      # For metadata.enrich (optional): your Hardcover token, scope read:catalog
+      # - HARDCOVER_TOKEN=${HARDCOVER_TOKEN}  # in .env
     volumes:
       - ./config:/config
       # Needed only for folder correction. Use the SAME host folder and the SAME

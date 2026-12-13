@@ -17,12 +17,11 @@ using the naming style the library already has:
   * if the author folder already has a subfolder for the book's series, the book goes in it;
   * books whose author can't be worked out go to an "unknown" folder (default "_unorganized").
 
-The author is reconciled from three sources: MyAnonamouse (the torrent's own entry, when
-the torrent comment carries its id and a mam_id is set; torrent clients only), Audible's public catalog (looked
-up by ASIN or title, and accepted only when it agrees with the other sources), and the
-download itself (.opf / metadata.json, audio tags). An author folder that already exists
-for any of them wins; otherwise a new folder takes the most trusted spelling
-(Audible, then MAM, then the files). Last resort: the download name matched against the
+The author is reconciled from two sources: Audible's public catalog (looked up by ASIN or
+title, and accepted only when it agrees with the files) and the download itself
+(.opf / metadata.json, audio tags). An author folder that already exists for either wins;
+otherwise a new folder takes the most trusted spelling (Audible, then the files).
+(MyAnonamouse support was removed in 1.6.0: MAM's rule 1.7 doesn't allow AI-written tools.) Last resort: the download name matched against the
 authors already in the library.
 
 Downloads are copied (default), so seeding and syncing are not disturbed; mode: move
@@ -106,8 +105,10 @@ def check_config(ic, where, config_error):
             raise config_error(f"{where}.{k} must be one of {list(allowed)}")
     if ic.get("audible_region") not in (None, *AUDIBLE_HOSTS):
         raise config_error(f"{where}.audible_region must be one of {sorted(AUDIBLE_HOSTS)} or null")
-    if ic.get("mam") is not None and (not isinstance(ic["mam"], dict) or set(ic["mam"]) - {"mam_id"}):
-        raise config_error(f"{where}.mam: expected 'mam_id: ...'")
+    if ic.get("mam") is not None:
+        raise config_error(f"{where}.mam: MyAnonamouse support was removed in shelfkeeper 1.6.0 - MAM's rule 1.7 "
+                           "doesn't allow AI-written tools to use its site or API. Delete the mam setting "
+                           "(and MAM_ID from .env).")
     for k in ("interval_minutes", "settle_minutes", "max_per_run"):
         if k in ic and (not isinstance(ic[k], int) or ic[k] < 0):
             raise config_error(f"{where}.{k} must be a whole number")
@@ -118,62 +119,6 @@ def check_config(ic, where, config_error):
 def client_config(ic):
     """intake.client, or the older intake.qbittorrent written as a client."""
     return ic["client"] if "client" in ic else {"type": "qbittorrent", **ic["qbittorrent"]}
-
-
-# ------------------------------------------------------- MyAnonamouse --
-class MAM:
-    """Looks up one MyAnonamouse torrent (its id is in the torrent comment, e.g. 'MID=123456' or
-    '.../t/123456'). Authenticates with a mam_id session cookie (MAM: Preferences > Security)."""
-    URL = "https://www.myanonamouse.net/tor/js/loadSearchJSONbasic.php"
-
-    def __init__(self, mam_id, timeout=30):
-        self.s = requests.Session()
-        self.s.cookies.set("mam_id", mam_id, domain=".myanonamouse.net")
-        self.s.headers["User-Agent"] = "shelfkeeper"
-        self.timeout = timeout
-
-    @staticmethod
-    def torrent_id(comment):
-        m = re.search(r"(?:\bMID=|myanonamouse\.net/t/)(\d+)", comment or "")
-        return m.group(1) if m else None
-
-    @staticmethod
-    def _names(raw):
-        try:
-            d = json.loads(raw) if isinstance(raw, str) else (raw or {})
-        except ValueError:
-            return []
-        return [v for v in d.values() if isinstance(v, str)] if isinstance(d, dict) else []
-
-    def lookup(self, tid, infohash=""):
-        body = {"tor": {"id": tid, "hash": infohash, "text": "", "searchType": "all", "searchIn": "torrents",
-                        "srchIn": ["title", "author"], "cat": ["0"], "sortType": "default", "startNumber": "0"},
-                "perpage": 5}
-        try:
-            r = self.s.post(self.URL, json=body, timeout=self.timeout)
-        except requests.RequestException as e:
-            raise IntakeError(f"MAM unreachable: {e}") from e
-        if r.status_code in (401, 403) or "login" in r.url:
-            raise IntakeError(f"MAM refused the mam_id session (HTTP {r.status_code}); make a new one in "
-                              "Preferences > Security for this server's IP")
-        try:
-            data = r.json().get("data") or []
-        except ValueError:
-            raise IntakeError(f"MAM: unexpected reply (HTTP {r.status_code})") from None
-        row = next((d for d in data if str(d.get("id")) == str(tid)), None)
-        if row is None:
-            return None
-        series = []
-        try:
-            sd = json.loads(row.get("series_info") or "{}")
-            series = [v[0] for v in sd.values() if isinstance(v, list) and v] if isinstance(sd, dict) else []
-        except ValueError:
-            pass
-        isbn = str(row.get("isbn") or "")
-        asin = re.search(r"\b(B0[0-9A-Z]{8})\b", isbn)
-        return {"id": tid, "title": row.get("title") or "", "authors": self._names(row.get("author_info")),
-                "narrators": self._names(row.get("narrator_info")), "series": series[0] if series else None,
-                "asin": asin.group(1) if asin else None}
 
 
 # ------------------------------------------------------------- Audible --
@@ -517,8 +462,8 @@ def audible_match(aud, titles, authors=(), asins=()):
     return None
 
 
-def identify(path, name, style, ic, mam=None, aud=None, grab=None):
-    """Reconcile the author from MAM, Audible and the files. grab: the book a Prowlarr grab was for
+def identify(path, name, style, ic, aud=None, grab=None):
+    """Reconcile the author from Audible and the files. grab: the book a Prowlarr grab was for
     (its ASIN and title lead the Audible lookup; its authors are the last resort).
     -> (author folder or None, source, authors, series, details)"""
     found = {}                                          # source -> authors, in order of trust
@@ -526,11 +471,6 @@ def identify(path, name, style, ic, mam=None, aud=None, grab=None):
     if grab:
         asins.append(grab.get("asin"))
         titles.append(grab.get("title"))
-    if mam:
-        found["MAM"] = mam["authors"]
-        series = mam["series"]
-        titles.append(mam["title"])
-        asins.append(mam["asin"])
     for src, fn in (("opf", _from_opf), ("metadata.json", _from_abs_json)):
         a, s_ = fn(path)
         if a:
@@ -554,6 +494,18 @@ def identify(path, name, style, ic, mam=None, aud=None, grab=None):
         details["Grabbed as"] = grab.get("title") + (f" ({grab['asin']})" if grab.get("asin") else "")
     if a:
         details["Audible ASIN"] = a["asin"]
+    rules = getattr(style, "rules", None)
+    if rules is not None and rules.active:
+        # libraries.<name>.authors: roles out, main author first; teams and anthologies get their folder
+        found = {k: rules.order(v) for k, v in found.items() if v}
+        for src, authors in found.items():
+            if rules.unclear(authors) and not style.find(authors):
+                # co-authors and no way to tell who leads: the unknown-author folder until you decide
+                details["Co-authors"] = "unclear which one leads: " + ", ".join(authors)
+                return None, "co-authors unclear", authors, series, details
+            special = rules.special_folder(authors)
+            if special:
+                return style.clean(special), src, authors, series, details
     # an author folder that already exists wins, whichever trusted source names it
     for src, authors in found.items():
         if authors and style.find(authors):
@@ -579,10 +531,10 @@ def _strip_author_prefix(book, names):
     return book
 
 
-def plan_book(local, label, style, ic, mam=None, aud=None, grab=None, strip_author=False):
+def plan_book(local, label, style, ic, aud=None, grab=None, strip_author=False):
     """Where a download or folder would go in the library (style.root), and why.
     strip_author: drop a leading 'Author - ' from the book folder's name (it's already in the author folder)."""
-    folder, source, authors, series, details = identify(local, label, style, ic, mam, aud, grab)
+    folder, source, authors, series, details = identify(local, label, style, ic, aud, grab)
     unknown = folder is None
     if unknown:
         folder = style.clean(ic["unknown_author_folder"])
@@ -596,7 +548,8 @@ def plan_book(local, label, style, ic, mam=None, aud=None, grab=None, strip_auth
         parts.append(sub)
     parts.append(book)
     new_author = not unknown and not os.path.isdir(os.path.join(style.root, folder))
-    how = ("author not found" if unknown else f"author from {source}") + \
+    how = ("co-authors: unclear which one leads" if source == "co-authors unclear" else
+           "author not found" if unknown else f"author from {source}") + \
         (", new author folder" if new_author else "") + (", series folder" if sub else "")
     return {"parts": parts, "dest": os.path.join(style.root, *parts), "rel": os.path.join(*parts),
             "unknown": unknown, "source": source, "authors": authors, "series": series, "details": details,
@@ -720,7 +673,7 @@ def _after_import(dc, t, ic, rec, lib, dry=False):
         log.warning("[%s] intake: %s update for '%s' failed (retried next check): %s", lib, dc.label, t.get("name"), e)
 
 
-def run_intake(api, library, lib_folders, ic, state, dry, notifier=None):
+def run_intake(api, library, lib_folders, ic, state, dry, notifier=None, authors_cfg=None):
     """Import finished downloads. Returns how many books were put in the library."""
     ic = {**DEFAULTS, **ic, "replace": {**DEFAULTS["replace"], **(ic.get("replace") or {})}}
     if not ic.get("enabled", True):
@@ -744,7 +697,9 @@ def run_intake(api, library, lib_folders, ic, state, dry, notifier=None):
         return 0
 
     style = LibraryStyle(root, ic)
-    mam_c = MAM(ic["mam"]["mam_id"]) if (ic.get("mam") or {}).get("mam_id") else None
+    if authors_cfg:
+        from .authors import AuthorRules
+        style.rules = AuthorRules(authors_cfg, folders=style.single.values())
     aud = Audible(ic["audible_region"]) if ic.get("audible_region") else None
     imported = 0
     notes = {"import": [], "review": []}
@@ -773,17 +728,8 @@ def run_intake(api, library, lib_folders, ic, state, dry, notifier=None):
                 notes["review"].append(f"🔎 **{label}** has no audio files. Review it in shelfkeeper (Dashboard → Needs review).")
             continue
 
-        mam = None
-        tid = MAM.torrent_id(dc.comment(t)) if mam_c and t["infohash"] else None
-        if tid:
-            try:
-                mam = mam_c.lookup(tid, t["infohash"])
-                if mam is None:
-                    log.warning("[%s] intake: MAM has no torrent %s for '%s'", name, tid, label)
-            except IntakeError as e:
-                log.warning("[%s] intake: %s", name, e)
         grab = grabs.get(h)
-        p = plan_book(local, label, style, ic, mam, aud, grab)
+        p = plan_book(local, label, style, ic, aud, grab)
         details, unknown, source, new_author = p["details"], p["unknown"], p["source"], p["new_author"]
         if details:
             log.info("[%s] intake: '%s' authors: %s", name, label,

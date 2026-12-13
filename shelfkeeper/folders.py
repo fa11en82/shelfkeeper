@@ -40,10 +40,28 @@ def _clean_component(s, maxlen=150):
     return s[:maxlen].rstrip(" .-_")
 
 
-def target_parts(book, fcfg):
+REVIEW_FOLDER = "_unorganized"
+
+
+def review_reason(book, rules=None):
+    """Why this book can't be filed without you, or None."""
+    if not book.authors:
+        return "no author"
+    if rules is not None and rules.active and rules.for_book(book).folder_author(book.authors) is None:
+        return "co-authors: unclear which one leads"
+    return None
+
+
+def target_parts(book, fcfg, rules=None):
     vars_ = {k: _clean_value(v) for k, v in book.template_vars().items()}
-    if not vars_["author"]:
-        vars_["author"] = "Unknown Author"
+    review = fcfg.get("review_folder", REVIEW_FOLDER)
+    if review_reason(book, rules):
+        # wait in the review folder (flat, under the book's own folder name) until you decide
+        name = _clean_component(posixpath.basename((book.rel_path or book.path or book.title).rstrip("/")))
+        return [" ".join(INVALID.sub("", str(review)).split()).strip(" ./") or REVIEW_FOLDER,
+                name or _clean_component(vars_["title"])]
+    if rules is not None and rules.active and book.authors:
+        vars_["author"] = _clean_value(rules.for_book(book).folder_author(book.authors))   # libraries.<name>.authors
     s = book.series[0] if book.series else None
     if s and s.sequence:
         key = "template"
@@ -106,7 +124,8 @@ def pick_targets(books, targets, pm, lib_name, what="folders"):
     return picked
 
 
-def run_folders(api, library, books, fcfg, state, dry, targets=None):
+def run_folders(api, library, books, fcfg, state, dry, targets=None, rules=None):
+    review = fcfg.get("review_folder", REVIEW_FOLDER) if fcfg else REVIEW_FOLDER
     """Returns the number of folders moved (or that would move in a dry run).
     With scope 'selected' (the default) only books inside `targets` are considered."""
     if not fcfg or not fcfg.get("enabled", True):
@@ -135,7 +154,7 @@ def run_folders(api, library, books, fcfg, state, dry, targets=None):
             (r for r in lib_folders.values() if b.path.startswith(r + "/")), key=len, default=None)
         if not root:
             continue
-        parts = target_parts(b, fcfg)
+        parts = target_parts(b, fcfg, rules)
         if not parts:
             continue
         tgt_abs = posixpath.join(root, *parts)
@@ -152,10 +171,21 @@ def run_folders(api, library, books, fcfg, state, dry, targets=None):
                 log.warning("can't see '%s' inside the container - check the library volume "
                             "and folders.path_map", cur)
             continue
+        reason = review_reason(b, rules)
         if cur.lower() != tgt.lower() and (tgt in planned or os.path.exists(tgt)):
             conflicts += 1
-            log.warning("skip '%s': target already exists: %s", b.title, tgt)
-            continue
+            wanted = os.path.relpath(tgt, local_root)
+            in_review = os.path.relpath(cur, local_root).split(os.sep)[0] == review
+            if in_review:
+                log.warning("'%s' stays in %s: %s is still taken", b.title, review, wanted)
+                continue
+            # someone else has that folder: wait in the review folder until you decide
+            base = os.path.join(local_root, review, os.path.basename(cur))
+            tgt, n = base, 2
+            while tgt in planned or os.path.exists(tgt):
+                tgt, n = f"{base} ({n})", n + 1
+            reason = f"target taken: {wanted}"
+            log.warning("'%s': %s already exists - moving it to %s for review", b.title, wanted, review)
         if tgt.startswith(cur + "/") or cur.startswith(tgt + "/"):
             log.warning("skip '%s': target is inside the current folder: %s", b.title, tgt)
             continue
@@ -164,7 +194,7 @@ def run_folders(api, library, books, fcfg, state, dry, targets=None):
         rel_from = os.path.relpath(cur, local_root)
         rel_to = os.path.relpath(tgt, local_root)
         if dry:
-            log.info("[dry-run] move  %s  ->  %s", rel_from, rel_to)
+            log.info("[dry-run] move  %s  ->  %s%s", rel_from, rel_to, f"  (for review: {reason})" if reason else "")
             moved += 1
             continue
         try:
@@ -186,7 +216,13 @@ def run_folders(api, library, books, fcfg, state, dry, targets=None):
             f.write(json.dumps({"run": run_id, "item": b.id, "title": b.title, "from": cur,
                                 "to": tgt, "root": local_root, "at": time.time()}) + "\n")
         _prune_empty(os.path.dirname(cur), local_root)
-        log.info("moved  %s  ->  %s", rel_from, rel_to)
+        log.info("moved  %s  ->  %s%s", rel_from, rel_to, f"  (for review: {reason})" if reason else "")
+        reviews = state.data.setdefault("folder_review", {})
+        if reason:
+            reviews[b.id] = {"title": b.title, "library": library["name"], "path": rel_to, "from": rel_from,
+                             "reason": reason, "at": time.time()}
+        else:
+            reviews.pop(b.id, None)          # filed properly now
         moved += 1
 
     if unreachable > 3:
