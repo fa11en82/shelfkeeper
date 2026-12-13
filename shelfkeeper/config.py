@@ -40,6 +40,8 @@ OVERLAY_KEYS = {"name", "filter", "text", "image", "image_width", "position", "f
                 "font_size", "color", "background", "padding", "margin", "radius", "banner"}
 POSITIONS = {"top-left", "top", "top-right", "left", "center", "right",
              "bottom-left", "bottom", "bottom-right"}
+ENRICH_KEYS = {"enabled", "sources", "fields", "filter", "original_year", "original_year_tag",
+               "hardcover_token", "contact_email", "max_per_run", "retry_days"}
 MATCH_KEYS = {"enabled", "providers", "when_missing", "filter", "override_cover",
               "override_details", "retry_unmatched_days", "max_per_run", "rematch"}
 CLEANUP_KEYS = {"enabled", "filter", "genre_map", "drop_genres", "split_genres", "genre_case",
@@ -53,7 +55,19 @@ LIBRARY_KEYS = {"collections", "dynamic_collections", "overlays", "assets", "met
 
 
 def _check_metadata(m, where):
-    _check_keys(m, {"match", "cleanup", "scope"}, where)
+    _check_keys(m, {"match", "cleanup", "scope", "enrich"}, where)
+    if m.get("enrich"):
+        e = m["enrich"]
+        _check_keys(e, ENRICH_KEYS, f"{where}.enrich")
+        from .enrich import FIELDS, SOURCES
+        for k, allowed in (("sources", SOURCES), ("fields", FIELDS)):
+            bad = [x for x in (e.get(k) if isinstance(e.get(k), list) else [e[k]] if e.get(k) else []) if x not in allowed]
+            if bad:
+                raise ConfigError(f"{where}.enrich.{k}: unknown {', '.join(map(str, bad))} (use {' '.join(allowed)})")
+        if e.get("original_year", "tag") not in ("tag", "year"):
+            raise ConfigError(f"{where}.enrich.original_year: 'tag' (add a tag) or 'year' (replace the year)")
+        if "{year}" not in str(e.get("original_year_tag", "{year}")):
+            raise ConfigError(f"{where}.enrich.original_year_tag must contain {{year}}")
     if m.get("scope", "selected") not in ("selected", "library"):
         raise ConfigError(f"{where}.scope: 'selected' (only books you point it at) or 'library' (every book)")
     if m.get("match"):

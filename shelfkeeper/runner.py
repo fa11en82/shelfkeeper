@@ -17,6 +17,7 @@ from .folders import PathMap, run_folders, undo_moves
 from .intake import IntakeError, run_intake
 from .items import Book, ConfigError
 from .folders import pick_targets
+from .enrich import run_enrich
 from .metadata import run_matching, run_cleanup
 from .notify import ErrorCollector, Notifier
 from .series import run_missing
@@ -168,6 +169,10 @@ def run_once(args, info=None):
                 if mbooks:
                     changed = run_matching(api, mbooks, lib_cfg.metadata.get("match"), state, dry, chosen)
                     if changed:
+                        books = load_books()
+                        ids = {b.id for b in mbooks}
+                        mbooks = [b for b in books if b.id in ids]
+                    if run_enrich(api, mbooks, lib_cfg.metadata.get("enrich"), state, dry, chosen) and not dry:
                         books = load_books()
                         ids = {b.id for b in mbooks}
                         mbooks = [b for b in books if b.id in ids]
