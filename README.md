@@ -21,7 +21,7 @@ What it does:
 
 - **Collections**: rule-based (`Recently Added`, `Quick Listens`, genre + year, and so on) and automatic (one collection per series, author, narrator, decade, genre, and so on). Collections are kept in sync, sorted, and deleted when you remove them from the config.
 - **Artwork**: custom covers from an asset folder, plus Kometa-style overlays (series number, NEW, runtime, ABRIDGED banners, or your own PNG badges) drawn on the covers.
-- **Metadata**: matches books that are missing data using ABS's own providers (Audible, Google and others, tried in order), then applies cleanup rules: genre splitting, mapping and dropping, author and narrator spelling fixes, initials normalization, series renames, language codes, and title junk such as `(Unabridged)`.
+- **Metadata**: matches the books you point it at (Dashboard **Fix metadata**, or `--book`; **Missing details** lists the books without an ASIN) using ABS's own providers (Audible, Google and others, tried in order), then applies cleanup rules: genre splitting, mapping and dropping, author and narrator spelling fixes, initials normalization, series renames, language codes, and title junk such as `(Unabridged)`.
 - **Intake**: watches a category in your download client (qBittorrent, Transmission, Deluge, rTorrent/ruTorrent, SABnzbd, NZBGet) or a plain watch folder, and copies each finished download into the library. The author is confirmed with MyAnonamouse, Audible and the book's own tags, and the book goes into the right author folder, or a new one named the way the library already names its folders. Afterwards the download is tagged and moved to another category, where the client supports that. Books that are already in the library wait for your review instead.
 - **Audio files**: merges books made of many files into one `.m4b` with chapters (checked against the originals), and writes the library's metadata into the files' own tags whenever a book's metadata changes. Both use ABS's own tools, which keep backups.
 - **Bulk import**: scan a folder of audiobooks, see where each would go, and import the ones you tick (Import tab).
@@ -33,7 +33,7 @@ What it does:
 - **API tokens** for scripts and home automation: everything the web UI does, over a small JSON API.
 - **Safe by default**: starts in dry-run mode. Every cover is backed up before it's changed, `--reset-covers` puts them all back, and `--undo-moves` reverses the last folder moves.
 
-Each run goes in this order: **intake → metadata → folders → files → collections → covers → missing → search**. Each step only runs if its section is in the config, and folders only for the folders you point it at (see the guide).
+Each run goes in this order: **intake → metadata → folders → files → collections → covers → missing → search**. Each step only runs if its section is in the config; metadata and folders only for the books and folders you point them at (see the guide).
 
 ## Automatic downloads (intake)
 
@@ -111,6 +111,7 @@ docker compose run --rm shelfkeeper --run --dry-run           # preview only
 docker compose run --rm shelfkeeper --run --only intake       # or metadata / folders / files / collections / covers / missing (repeatable)
 docker compose run --rm shelfkeeper --run --library "Audiobooks"
 docker compose run --rm shelfkeeper --reset-covers            # restore every original cover
+docker compose run --rm shelfkeeper --run --book "Frank Herbert/Dune"   # update one book's metadata (--dry-run to preview)
 docker compose run --rm shelfkeeper --undo-moves              # move back the last run's folder moves
 docker compose logs -f shelfkeeper
 ```

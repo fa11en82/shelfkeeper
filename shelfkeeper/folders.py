@@ -85,7 +85,7 @@ def _norm_target(t):
     return "" if t in (".", "/") else t
 
 
-def pick_targets(books, targets, pm, lib_name):
+def pick_targets(books, targets, pm, lib_name, what="folders"):
     """The books inside the folders given (paths relative to the library folder, or full paths as ABS or
     this container sees them). Logs the folders that hold no book."""
     targets = [t for t in (_norm_target(x) for x in targets or []) if t]
@@ -101,8 +101,8 @@ def pick_targets(books, targets, pm, lib_name):
                 break
     for t, n in hits.items():
         if not n:
-            log.warning("[%s] folders: no book found in '%s' (give it relative to the library folder, "
-                        "or as a full path)", lib_name, t)
+            log.warning("[%s] %s: no book found in '%s' (give it relative to the library folder, "
+                        "or as a full path)", lib_name, what, t)
     return picked
 
 

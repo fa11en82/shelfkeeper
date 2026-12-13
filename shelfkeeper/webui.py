@@ -109,12 +109,18 @@ def create_app(runner, config_path):
             label = "reset covers"
         else:
             folders = [str(x).strip() for x in (body.get("folders") or []) if str(x).strip()][:2000]
-            kw["only"] = only or (["folders"] if folders else None)
+            books = [str(x).strip() for x in (body.get("books") or []) if str(x).strip()][:2000]
+            kw["only"] = only or ((["folders"] if folders else []) + (["metadata"] if books else [])) or None
             kw["folders"] = folders or None
+            kw["books"] = books or None
             if body.get("library"):
                 kw["library"] = [str(body["library"])]
-            label = f"manual: fix {len(folders)} folder(s)" if folders and not only else "manual: " + (", ".join(only) if only and len(only) < len(STEPS) else
-                                  "all steps" if only else "main run")
+            if (folders or books) and not only:
+                label = "manual: " + " and ".join(x for x in (f"fix {len(folders)} folder(s)" if folders else "",
+                                                              f"update metadata of {len(books)} book(s)" if books else "") if x)
+            else:
+                label = "manual: " + (", ".join(only) if only and len(only) < len(STEPS) else
+                                      "all steps" if only else "main run")
         if kw["dry_run"]:
             label += " (dry run)"
         if request.environ.get("shelfkeeper.token"):
@@ -144,6 +150,32 @@ def create_app(runner, config_path):
         except (ConfigError, ABSError) as e:
             return jsonify(ok=False, error=str(e)), 400
         return jsonify(ok=True, folders=sorted(out, key=lambda x: x["path"].lower()))
+
+    @app.get("/api/metadata/needs-match")
+    def metadata_needs_match():
+        """Books missing what metadata.match.when_missing lists (default: an ASIN), with their folder paths."""
+        from .api import ABS, ABSError
+        from .items import Book, _as_list
+        from .metadata import MISSING_CHECKS
+        try:
+            cfg = load(config_path)
+            api = ABS(cfg.url, cfg.token, timeout=cfg.settings["request_timeout"], dry_run=True)
+            want = request.args.get("library") or None
+            out = []
+            for lib in api.libraries():
+                lc = cfg.libraries.get(lib["name"])
+                if lc is None or (want and lib["name"] != want):
+                    continue
+                mc = (lc.metadata or {}).get("match") or {}
+                checks = [MISSING_CHECKS[m] for m in _as_list(mc.get("when_missing", ["asin"]))]
+                for it in api.items(lib["id"]):
+                    b = Book.from_api(it)
+                    if not b.missing and b.rel_path and any(c(b) for c in checks):
+                        out.append({"library": lib["name"], "path": b.rel_path, "title": b.title,
+                                    "author": ", ".join(b.authors)})
+        except (ConfigError, ABSError) as e:
+            return jsonify(ok=False, error=str(e)), 400
+        return jsonify(ok=True, books=sorted(out, key=lambda x: x["path"].lower()))
 
     # ------------------------------------------------------------ tokens --
     @app.get("/api/tokens")

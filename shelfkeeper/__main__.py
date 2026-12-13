@@ -45,6 +45,9 @@ def main():
     p.add_argument("--folder", action="append", dest="folders", metavar="PATH",
                    help="folder correction for the books in this folder (relative to the library folder, or a "
                         "full path); repeatable; implies --only folders")
+    p.add_argument("--book", action="append", dest="books", metavar="PATH",
+                   help="match and clean up the metadata of the book(s) in this folder (relative to the library "
+                        "folder, or a full path); repeatable; implies --only metadata")
     p.add_argument("--collections-only", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--covers-only", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--reset-covers", action="store_true",

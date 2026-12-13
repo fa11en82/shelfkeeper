@@ -69,7 +69,10 @@ libraries:
     # ------------------------------------------------------------- metadata
     # Runs first. Matching uses ABS's own providers (same as the Match button);
     # cleanup rules then tidy the fields. All writes go through the ABS API.
+    # Only the books you point it at: Dashboard > Fix metadata, or --run --book "Author/Title".
+    # scope: library checks every book instead.
     metadata:
+      # scope: selected                 # selected (default): only books you point it at; library: every book
       match:
         providers: [audible, google]    # tried in order: audible audible.uk audible.ca audible.au
                                         # google openlibrary itunes fantlab custom-<id>

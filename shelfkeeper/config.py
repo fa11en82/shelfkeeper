@@ -31,7 +31,7 @@ DEFAULT_SETTINGS = {
 SCHEDULABLE_STEPS = ("metadata", "folders", "files", "collections", "covers", "missing", "search")
 # Steps that only run when you ask (Run now, --only) unless step_schedules says otherwise. Renaming folders
 # of books already in the library changes paths other tools may use, so it never happens on its own by default.
-DEFAULT_STEP_SCHEDULES = {"folders": "manual"}
+DEFAULT_STEP_SCHEDULES = {"metadata": "manual", "folders": "manual"}
 
 COLLECTION_KEYS = {"filter", "sort", "limit", "description", "minimum_items", "sync_mode"}
 DYNAMIC_KEYS = {"type", "name", "filter", "exclude", "include", "min_items", "sort",
@@ -53,7 +53,9 @@ LIBRARY_KEYS = {"collections", "dynamic_collections", "overlays", "assets", "met
 
 
 def _check_metadata(m, where):
-    _check_keys(m, {"match", "cleanup"}, where)
+    _check_keys(m, {"match", "cleanup", "scope"}, where)
+    if m.get("scope", "selected") not in ("selected", "library"):
+        raise ConfigError(f"{where}.scope: 'selected' (only books you point it at) or 'library' (every book)")
     if m.get("match"):
         mc = m["match"]
         _check_keys(mc, MATCH_KEYS, f"{where}.match")
