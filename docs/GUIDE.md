@@ -118,7 +118,7 @@ Every function page starts with the same status line, the function's errors from
 
 **Files**, **Collections** (the collections shelfkeeper created or adopted), **Covers** (**Restore original covers**) and **Missing books** (the books of your series you don't have yet, with **Want**; see 15).
 
-**Wanted**: the books you want, from missing books, watched series and authors, or added by hand, with **Skip** and **Remove** (see 17). **Bulk import**: import from a folder (see 7.9). **Notifications** opens its settings.
+**Wanted**: **Find a book** (search Audible by title, author or series and choose what to add; **Library** picks which of your libraries the book is for) and the books you want, from that search, missing books, watched series and authors, or added by hand, with **Skip** and **Remove** (see 17). **Bulk import**: import from a folder (see 7.9). **Notifications** opens its settings.
 
 **Runs & jobs**
 - **Now**: what's running, the last run and its result, the next scheduled run, the mode, Audiobookshelf and the config.
@@ -839,12 +839,25 @@ A token works only on `/api/` and can't create or revoke tokens. A read-only tok
 | `GET /api/folders/conflicts/compare?id=` | Compare the two copies of a book whose folder was taken (length, bitrate, codec, files, size) with a suggestion. |
 | `POST /api/folders/conflicts/resolve` | `{"id": ..., "keep": "new" / "old"}`: keep the review copy (replacing the library copy) or the library copy. |
 | `GET /api/wanted` | The wanted list. |
-| `POST /api/wanted` | Add a book: `{"library", "book": {"title", "authors", "asin", "series", "sequence", "release_date"}}`. |
+| `GET /api/wanted/search?library=&by=&q=` | Search Audible's catalog for the wanted list: `by` is `title`, `author` or `series`. Each result has `asin`, `title`, `authors`, `narrators`, `series`, `sequence`, `release_date`, `runtime` (minutes), `url`, `in_library`, `on_list`, `upcoming`. |
+| `POST /api/wanted` | Add a book: `{"library", "book": {"title", "authors", "asin", "series", "sequence", "release_date"}}`, or several: `{"library", "books": [...]}` (answers `added`). Optional `source` (default "added by hand"). |
 | `POST /api/wanted/skip`, `/unskip`, `/remove` | Change one entry: `{"library", "key"}` (`key` from `GET /api/wanted`). |
 
 ## 17. The wanted list and watching series and authors
 
-The **Wanted** page lists the books you want, so you can get them however you like. shelfkeeper doesn't search for or download them (see 17.3 for why). Add a book there by title and author (an ASIN helps), with **Want** next to a missing book on the Missing books page, or let `want_missing: true` put every missing book on it. Watched series and authors (17.2) add theirs too.
+The **Wanted** page lists the books you want, so you can get them however you like. shelfkeeper doesn't search for or download them (see 17.3 for why). Books get on the list from the page's **Find a book** search (below), with **Want** next to a missing book on the Missing books page, or with `want_missing: true` (every missing book). Watched series and authors (17.2) add theirs too.
+
+**Find a book** searches Audible's public catalog. Nothing is added until you choose:
+
+- **Library**: the shelfkeeper library the book is for. The list holds the libraries in your config (`libraries:`), so with one library it has one entry. The library decides which books count as already in the library, and which Audible region and language are searched: `audible_region` and `language` from the library's `watch:` or `missing:` section, otherwise `us` and English.
+- **Title**, **Author** or **Series**, then the search words and **Search** (or Enter):
+  - **Title**: Audible's title search, best match first.
+  - **Author**: the author's books, newest first. Audible mixes every language into an author's books; only the library's language is shown.
+  - **Series**: the series whose name matches (up to 3; "The Mistborn Saga" is found by "Mistborn"), every book of each in series order.
+- Each result shows its author, series and number, narrator, release date and length, and links to the book on Audible. Podcasts, other languages and abridged editions (when the unabridged one is there) are left out.
+- A book you have shows **in the library**, one already listed shows **on the wanted list**; **Hide books I have** (on by default) hides the first kind.
+- **Want** puts one book on the list; **Want all shown** puts every shown book you don't have and haven't listed (after a confirmation). Books not out yet go on as **not out yet**.
+- **Not on Audible? Add a book by hand** opens the old form: title and author, an ASIN if you have one.
 
 The **search** step runs last in each run (or on its own times with `settings.step_schedules: { search: "04:00" }`). Despite its name it searches nothing: it adds watched books and (with `want_missing`) missing books to the list, and keeps each entry's status up to date:
 

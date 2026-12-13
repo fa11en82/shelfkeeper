@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.14.0 (2026-12-13)
+
+- **Wanted page: Find a book.** Search Audible's catalog by **title**, **author** or **series**, see what you already have and what's already listed, and choose what goes on the wanted list: **Want** for one book, **Want all shown** for the rest of a series or an author's books. Nothing is added until you choose. The old title/author form is still there, folded under **Not on Audible? Add a book by hand**.
+  - Searches the library's Audible region and language (`audible_region` and `language` from its `watch:` or `missing:` section; default `us`, English). Podcasts, translations and abridged editions with an unabridged one are left out.
+  - The **Library** list (which of your configured libraries the book is for) now has a label and is explained on the page and in the guide.
+- API: `GET /api/wanted/search`; `POST /api/wanted` also takes `{"books": [...]}` to add several at once.
+
 ## 1.13.1 (2026-12-13)
 
 - **Match suggestions only offer an edition in the book's language** (English when Audiobookshelf has none). Audible's UK store also sells German, Italian and Spanish editions of English books, and 4 of 42 suggestions on a real library were translations.
