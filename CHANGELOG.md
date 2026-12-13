@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.1 (2026-12-12)
+
+- **Bulk import can convert to one m4b** too: **Convert to one m4b** on the Import tab (ticked at first), or `"convert": true` in `POST /api/import/run`. It works like intake's conversion, with the library's `intake.convert` settings; rows that would be converted say `→ one m4b`.
+
 ## 1.9.0 (2026-12-12)
 
 **Intake converts to one m4b with chapters** (`intake.convert`, on by default; guide 7.5, **One m4b with chapters**)
