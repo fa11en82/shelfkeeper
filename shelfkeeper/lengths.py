@@ -147,12 +147,25 @@ def verdict(b, runtimes, lc):
     return "ok", f"Audible {hm(aud)}, files {hm(file_minutes(b))}"
 
 
+LANGS = {"en": "english", "eng": "english", "de": "german", "ger": "german", "deu": "german", "fr": "french",
+         "fre": "french", "fra": "french", "es": "spanish", "spa": "spanish", "it": "italian", "ita": "italian",
+         "ja": "japanese", "jpn": "japanese"}
+
+
+def _lang(s):
+    s = (s or "english").strip().lower()
+    return LANGS.get(s, s)
+
+
 def best_edition(b, lc, timeout=20):
     """The Audible edition of this book whose length is closest to the files', within tolerance, as
     {asin, title, authors, narrators, runtime, region}; None when there is none."""
     want = b.duration / 60 if b.duration else None
     if not want:
         return None
+    # the same language as the book (English when ABS has none): Audible's UK store also sells German,
+    # Italian and Spanish editions of English books (2026-12-13: Sharpe's Siege, Fourth Wing, Carrie)
+    lang = _lang(b.language)
     best = None
     titles = [b.title] + ([b.title.split(":")[0].strip()] if ":" in b.title else [])
     for region in lc["regions"]:
@@ -162,6 +175,8 @@ def best_edition(b, lc, timeout=20):
                 if not p.get("runtime") or not _same_title(p["title"], t):
                     continue
                 if b.authors and not _overlap(p["authors"], b.authors):
+                    continue
+                if p.get("language") and _lang(p["language"]) != lang:
                     continue
                 off = abs(p["runtime"] - want)
                 if p.get("asin") and p["asin"] != b.asin and off <= lc["tol"] and (best is None or off < best[0]):
