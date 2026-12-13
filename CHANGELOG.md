@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.11.0 (2026-12-13)
+
+- **Matching only corrects a match that's wrong or missing** (`metadata.match.length_check`, on by default). Shelfkeeper compares the length Audible gives for a book's ASIN with the length of its files. Within 5 minutes (`tolerance_minutes`) the match is right and the book is left alone, even when you point at it. Further off, it's matched to the Audible edition whose length fits, or left as it is when none does. A book with no ASIN, or one no Audible region knows, counts as not matched. Lengths come from Audible's public catalog, 50 books a request, cached 30 days in `state/runtimes.json`.
+- **Missing details** also lists books matched to an edition of the wrong length.
+- **Enrich looks up an ISBN only for books with no ASIN** (`isbn_with_asin: true` for every book).
+- Enrich matching is stricter:
+  - A result must be the same book, not one sharing the part before a colon. `Star Wars: Die letzte Prophezeiung` was taken for `Star Wars: New Jedi Order: Edge of Victory II: Rebirth`.
+  - An English book never gets a translation (a result listing only other languages' ISBNs) or a non-English ISBN.
+  - The author's own book comes before a retelling crediting them further down (Wishbone's *Legend of Sleepy Hollow*).
+  - A series named after the book itself (`David Copperfield #1`) isn't used.
+- Audible search results now carry the edition's length.
+
 ## 1.10.0 (2026-12-13)
 
 - **New notification agents**, matching the ones Seerr and the *arr apps offer: **Email** (SMTP with STARTTLS, SSL or none), **Gotify**, **LunaSea**, **Pushbullet**, **Slack** and **Telegram** (with topics and silent sends), next to Discord, ntfy, Pushover, Apprise and webhooks. Discord can send embeds with an avatar; webhooks take an `auth_header` and a JSON `payload` template (`{{event}}`, `{{subject}}`, `{{message}}`, `{{lines}}`). Every agent can be switched off with `enabled: false` and keeps its settings.

@@ -98,6 +98,9 @@ libraries:
         override_cover: false
         # square_covers: pad              # a cover a match brings in that isn't square: pad (whole cover on a
                                           # blurred square, the default), crop (centre square), or false
+        # length_check:                  # re-match a book only when its match is wrong or missing: Audible's
+        #   tolerance_minutes: 5        # length for its ASIN more than this from its files (on by default;
+        #   regions: [us, ca, uk, au]   # false = match every book you point at)
         retry_unmatched_days: 30
         max_per_run: 100
 
@@ -105,6 +108,7 @@ libraries:
       # enrich:
       #   sources: [hardcover, openlibrary]  # tried in order
       #   fields: [isbn, original_year, series]
+      #   isbn_with_asin: false            # an ISBN only for books with no ASIN (true: for every book)
       #   hardcover_token: ${HARDCOVER_TOKEN:-}   # hardcover.app > Settings > Hardcover API (free; scope read:catalog only)
       #   contact_email: ${OPENLIBRARY_CONTACT:-} # Open Library asks apps to identify themselves
       #   original_year: tag                # tag: add "First published 1839"; year: replace the year

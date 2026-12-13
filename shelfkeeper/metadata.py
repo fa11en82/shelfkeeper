@@ -13,6 +13,7 @@ import time
 from .api import ABSError
 from .artwork import make_square, sha
 from .items import Book, matches, _as_list
+from .lengths import audible_runtimes, best_edition, hm, length_cfg, verdict
 
 log = logging.getLogger("shelfkeeper.metadata")
 
@@ -42,20 +43,33 @@ def run_matching(api, books, mcfg, state, dry, chosen=False):
     retry = float(mcfg.get("retry_unmatched_days", 30)) * 86400
     now = time.time()
 
+    lc = length_cfg(mcfg)
+    cand = books if chosen else [b for b in books if matches(b, mcfg.get("filter"))]
+    runtimes = audible_runtimes([b.asin for b in cand if b.asin], lc["regions"],
+                                getattr(state, "dir", None)) if lc else {}
+    verdicts = {b.id: verdict(b, runtimes, lc) for b in cand} if lc else {}
+
     todo = []
-    for b in books:
+    for b in cand:
+        v, why = verdicts.get(b.id, (None, ""))
         if chosen:
+            # a book you point at is matched again only when its match is wrong or missing (length_check)
+            if v == "ok":
+                log.info("match: '%s' kept: its match is right (%s)", b.title, why)
+                continue
+            if v == "unknown":
+                log.info("match: '%s' kept: Audible gives no length for its ASIN to check it against", b.title)
+                continue
             todo.append(b)
             continue
-        if not matches(b, mcfg.get("filter")):
-            continue
-        if missing and not any(MISSING_CHECKS[m](b) for m in missing):
+        wrong = v == "off" or (v == "unmatched" and "asin" in missing)
+        if not wrong and not (missing and any(MISSING_CHECKS[m](b) for m in missing)):
             continue
         st = state.matches.get(b.id)
-        if st and st["result"] == "matched" and not mcfg.get("rematch"):
+        if st and st["result"] == "matched" and not mcfg.get("rematch") and v != "off":
             continue  # already matched once; don't loop on fields the provider lacks
-        if st and st["result"] == "unmatched" and now - st["at"] < retry:
-            continue
+        if st and st["result"] in ("unmatched", "kept") and now - st["at"] < retry:
+            continue  # tried lately (no match, or no Audible edition of the right length)
         todo.append(b)
 
     limit = int(mcfg.get("max_per_run", 100))
@@ -71,16 +85,35 @@ def run_matching(api, books, mcfg, state, dry, chosen=False):
                 before = sha(api.get_cover_raw(b.id))
             except ABSError:
                 before = "unknown"
+        v, why = verdicts.get(b.id, (None, ""))
+        asin, details = b.asin or None, bool(mcfg.get("override_details", False))
+        if lc and v in ("off", "unmatched"):
+            # pick the Audible edition whose length fits the files, so ABS doesn't take the first search hit
+            # (or the same wrong ASIN again)
+            fit = best_edition(b, lc)
+            if fit:
+                log.info("match: '%s': %s -> Audible edition %s fits", b.title, why, fit)
+                asin = fit
+                details = details or v == "off"     # a wrong match's details are replaced, not just filled in
+            elif v == "off":
+                log.info("match: '%s' left as is: %s, and no Audible edition is within %s of the files",
+                         b.title, why, hm(lc["tol"]))
+                if not dry:
+                    state.matches[b.id] = {"result": "kept", "at": now, "provider": None, "title": b.title,
+                                           "author": ", ".join(b.authors), "why": why}
+                continue
+            else:
+                asin = None                         # an unknown ASIN is no help: let ABS search
         for prov in providers:
             try:
                 r = api.match_item(
                     b.id, b.title, prov,
                     title=b.title,
                     author=b.authors[0] if b.authors else None,
-                    asin=b.asin or None,
+                    asin=asin if prov == "audible" else (b.asin or None),
                     isbn=b.isbn or None,
                     override_cover=bool(mcfg.get("override_cover", False)),
-                    override_details=bool(mcfg.get("override_details", False)),
+                    override_details=details,
                 )
             except ABSError as e:
                 log.warning("match '%s' via %s failed: %s", b.title, prov, e)
