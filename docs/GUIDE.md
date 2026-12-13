@@ -187,7 +187,7 @@ metadata:
 
 Each source is used within its own rules:
 
-- **Hardcover** needs your own free API token. The free plan allows 60 lookups a minute and 5,000 a day; shelfkeeper waits a second between lookups and stops for the run if Hardcover says the limit is reached. Hardcover tokens can be reset while their API is in beta: if lookups start failing with HTTP 401/403, make a new one.
+- **Hardcover** needs your own free API token, with only the **read:catalog** scope (public catalog data and search; nothing in your account): https://hardcover.app/account/api/keys/new?scope=read:catalog opens the form with it ticked. The free plan allows 60 lookups a minute and 5,000 a day; shelfkeeper waits a second between lookups and stops for the run if Hardcover says the limit is reached. Hardcover tokens can be reset while their API is in beta: if lookups start failing with HTTP 401/403, make a new one.
 - **Open Library** needs no key, but asks apps to send a contact email (`contact_email`), to make at most one request a second, and not to download in bulk. So it's only used for books you point at, never with `scope: library`. If Open Library blocks your IP, contact openlibrary@archive.org.
 - **Google Books** isn't offered: its terms forbid keeping permanent copies of what its API returns. **Goodreads** has no public API.
 
