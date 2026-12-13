@@ -83,6 +83,16 @@ libraries:
         retry_unmatched_days: 30
         max_per_run: 100
 
+      # enrich: fills in what Audible doesn't have, from other sources (only empty fields)
+      # enrich:
+      #   sources: [hardcover, openlibrary]  # tried in order
+      #   fields: [isbn, original_year, series]
+      #   hardcover_token: ${HARDCOVER_TOKEN:-}   # hardcover.app > Settings > Hardcover API (free)
+      #   contact_email: ${OPENLIBRARY_CONTACT:-} # Open Library asks apps to identify themselves
+      #   original_year: tag                # tag: add "First published 1839"; year: replace the year
+      #   original_year_tag: "First published {year}"
+      #   max_per_run: 100
+
       cleanup:
         split_genres: true              # "Action & Adventure" -> Action, Adventure
         genre_map:

@@ -165,7 +165,33 @@ To check **every** book instead, as before 1.5.0, set `metadata.scope: library`.
   - A book you point at is matched even if nothing is missing or it was matched before. With `scope: library`, only books missing a field in `when_missing` are matched; a matched book isn't matched again, and unmatched books are retried after `retry_unmatched_days`.
   - With `override_details: false` it only fills empty fields.
   - `max_per_run` limits each run.
-- **Cleanup** rules run on the same books, and only change something when a rule applies. You can split, rename and drop genres, fix author, narrator and series spellings, normalise initials, map language codes, and strip title junk such as `(Unabridged)`.
+- **Cleanup** rules run on the same books, and only change something when a rule applies.
+
+### 6.1 Filling in what Audible doesn't have
+
+Audible never gives an ISBN, its year is when the audiobook came out, and some books have no series there. `enrich` looks those up elsewhere, after matching and on the same books, and fills only empty fields:
+
+```yaml
+metadata:
+  enrich:
+    sources: [hardcover, openlibrary]       # tried in order
+    fields: [isbn, original_year, series]
+    hardcover_token: ${HARDCOVER_TOKEN}     # hardcover.app > Settings > Hardcover API
+    contact_email: ${OPENLIBRARY_CONTACT}
+```
+
+- **isbn**: a print edition's ISBN-13 (the audiobook itself usually has none).
+- **original_year**: when the book first came out. By default it's added as a tag, `First published 1839` (`original_year_tag`), so ABS's year stays the audiobook's; `original_year: year` replaces the year instead. Nothing is added when it's the same year as the audiobook.
+- **series**: only for books with no series.
+- A result is used only when its title and an author agree with the book.
+
+Each source is used within its own rules:
+
+- **Hardcover** needs your own free API token. The free plan allows 60 lookups a minute and 5,000 a day; shelfkeeper waits a second between lookups and stops for the run if Hardcover says the limit is reached. Hardcover tokens can be reset while their API is in beta: if lookups start failing with HTTP 401/403, make a new one.
+- **Open Library** needs no key, but asks apps to send a contact email (`contact_email`), to make at most one request a second, and not to download in bulk. So it's only used for books you point at, never with `scope: library`. If Open Library blocks your IP, contact openlibrary@archive.org.
+- **Google Books** isn't offered: its terms forbid keeping permanent copies of what its API returns. **Goodreads** has no public API.
+
+With `scope: library`, enrich looks up books missing a field in `fields` and doesn't look a book up again for `retry_days` (30). You can split, rename and drop genres, fix author, narrator and series spellings, normalise initials, map language codes, and strip title junk such as `(Unabridged)`.
 - All changes go through the ABS API, so ABS updates its own `metadata.json` and a rescan won't undo them.
 
 ## 7. Intake: importing downloads
