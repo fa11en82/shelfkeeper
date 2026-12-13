@@ -146,7 +146,8 @@ class Audible:
         series = [s.get("title") for s in p.get("series") or [] if s.get("title")]
         return {"asin": p.get("asin"), "title": p["title"], "authors": [a for a in authors if a],
                 "narrators": [n.get("name") for n in p.get("narrators") or [] if n.get("name")],
-                "series": series[0] if series else None, "runtime": p.get("runtime_length_min")}
+                "series": series[0] if series else None, "runtime": p.get("runtime_length_min"),
+                "language": (p.get("language") or "").lower()}
 
     def by_asin(self, asin):
         try:

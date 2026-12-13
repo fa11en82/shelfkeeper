@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.1 (2026-12-13)
+
+- **Match suggestions only offer an edition in the book's language** (English when Audiobookshelf has none). Audible's UK store also sells German, Italian and Spanish editions of English books, and 4 of 42 suggestions on a real library were translations.
+
 ## 1.13.0 (2026-12-13)
 
 - **New web UI layout: a menu on the left with a page per function**: Downloads (intake), Metadata, Folders, Files, Collections, Covers, Missing books, Wanted, Bulk import, Notifications, then Runs & jobs, Log, Config and Settings. Each page has its own address (`/#metadata`).
