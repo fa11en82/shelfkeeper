@@ -87,7 +87,8 @@ Repeat until the log shows what you want.
 **Dashboard**
 - **Status**: what's running now, the last run and its result, the next scheduled run, and whether the config is in dry-run mode.
 - **Needs review**: appears only when intake has a download for you to decide on (see 7.6).
-- **Run now**: choose steps, a library, and dry run or live, then **Run**. Steps that run on command only (**folders**, unless you changed it) start unticked. Folder correction only touches the folders you point it at: use **Fix folders** for that. Only one run happens at a time. Starting one while another is running is refused.
+- **Run now**: choose steps, a library, and dry run or live, then **Run**. Steps that run on command only (**metadata** and **folders**, unless you changed them) start unticked. Metadata and folder correction only touch the books and folders you point them at: use **Fix metadata** and **Fix folders** for that. Only one run happens at a time. Starting one while another is running is refused.
+- **Fix metadata**: matching and cleanup for the books you list, one folder per line, relative to the library folder (`Frank Herbert/Dune`) or as a full path. **Missing details** fills in the books missing an ASIN (or whatever `when_missing` lists). **Preview** writes what would change to the log, **Update** does it (see 6).
 - **Fix folders**: folder correction for the folders you list, one per line, relative to the library folder (`Wicked [B002V8N45C]`, `Star Wars Saga`) or as a full path. **No author folder** fills in the book folders that sit straight in the library folder. **Preview** writes the moves to the log, **Move** does them (see 8).
 - **Undo**: **Undo last folder moves** and **Restore original covers**. Both follow the Dry run switch.
 - **Jobs**: every scheduled job: the main run, steps on their own schedule (`step_schedules` below), steps that run on command only and the download check. Each shows when it runs, its next and last run, **Run now** and **Pause** (on-command jobs have only **Run now**). A paused job skips its schedule until you resume it, also after a restart (kept in `config/state/jobs.json`).
@@ -548,9 +549,10 @@ A token works only on `/api/` and can't create or revoke tokens. A read-only tok
 | Endpoint | What it does |
 |---|---|
 | `GET /api/status` | Version, current and last run, next scheduled run, config state. |
-| `POST /api/run` | Start a run. Body: `only` (list of steps), `library`, `dry_run`, `folders` (folders to fix: implies `only: ["folders"]`); or `action`: `undo_moves` / `reset_covers`. 409 while a run is going. |
+| `POST /api/run` | Start a run. Body: `only` (list of steps), `library`, `dry_run`, `folders` (folders to fix: implies `only: ["folders"]`), `books` (book folders whose metadata to update: implies `only: ["metadata"]`); or `action`: `undo_moves` / `reset_covers`. 409 while a run is going. |
 | `GET /api/jobs` | Scheduled jobs with next and last run. |
 | `GET /api/folders/no-author` | Book folders straight in the library folder, with no author folder above them (`?library=` for one library). |
+| `GET /api/metadata/needs-match` | Books missing what `metadata.match.when_missing` lists (an ASIN by default), with their folder paths (`?library=` for one library). |
 | `POST /api/jobs/<id>/run`, `/pause`, `/resume` | Run a job now, or pause or resume its schedule. Ids: `run`, a step name, `intake`. |
 | `GET /api/state` | History: imports, folder moves, unmatched books, collections, missing books. |
 | `GET /api/logs?after=<seq>` | Recent log lines after a sequence number. |
