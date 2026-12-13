@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8.0 (2026-12-12)
+
+**Hardlink is the default for intake and bulk import** (guide 7.5)
+- `intake.mode` now defaults to `hardlink` (was `copy`), and bulk import's **Hardlink** option is selected first. The library gets the book, the download keeps seeding, and nothing is stored twice. Where a link isn't possible (different file systems or separate container mounts), it copies, as before, and says so once in the log.
+- Each import records whether it was linked (`linked` in the import history).
+
+**Embedding skips hardlinked books** (`files.embed_metadata.skip_hardlinked`, default `true`; guide 9.2)
+- ABS's Embed metadata writes the new tags into the existing file, which for a hardlinked book is also the seeding download: the torrent would fail its check. shelfkeeper now skips such books while any file still has another link, and embeds them once the download is gone. Without the library mounted, it goes by what intake recorded.
+
+**Upgrading:** a config that sets `mode:` keeps it. Without `mode:`, new imports are hardlinked: put the download folder and the library in one container mount (guide 7.5), or set `mode: copy` to keep copying. Don't use ABS's own **Embed metadata** on books that are still seeding.
+
 ## 1.7.0 (2026-12-12)
 
 **Prowlarr search and grabbing removed**

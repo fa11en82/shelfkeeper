@@ -199,7 +199,8 @@ def run_once(args, info=None):
             if want("files") and lib_cfg.files:
                 if run_merge(api, library, books, lib_cfg.files.get("merge_m4b"), state, dry) and not dry:
                     books = load_books()
-                run_embed(api, library, books, lib_cfg.files.get("embed_metadata"), state, dry)
+                run_embed(api, library, books, lib_cfg.files.get("embed_metadata"), state, dry,
+                          PathMap((lib_cfg.folders or {}).get("path_map")))
 
             # 4. collections
             if want("collections"):

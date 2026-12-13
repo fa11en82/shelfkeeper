@@ -180,14 +180,14 @@ def run_import(api, cfg, state, ids, mode, dry, notifier=None):
             status = "would import"
         else:
             try:
-                place(local, dest, mode)
+                linked = place(local, dest, mode)
                 status = "imported"
                 imported += 1
                 key = f"bulk:{os.path.join(base, row['path'])}"
                 done[key] = {"name": row["path"], "status": "imported" if row["status"] == "ready" else "unorganized",
                              "library": lib_name, "dest": row["dest"], "author_source": row.get("source"),
                              "new_author": row.get("new_author", False),
-                             "sources": row.get("sources"), "at": time.time(), "bulk": True}
+                             "sources": row.get("sources"), "at": time.time(), "bulk": True, "linked": linked}
                 state.save()
                 log.info("[%s] bulk import: %s  ->  %s  (%s, %s)", lib_name, row["path"], row["dest"], row["how"], mode)
                 notes.append(("📥" if row["status"] == "ready" else "❓") + f" **{row['path']}** → `{row['dest']}`")
