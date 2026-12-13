@@ -78,7 +78,7 @@ You need Docker with the Compose plugin (`docker compose version` prints a versi
 2. Under `libraries:`, replace `Audiobooks` with your library name from step 1.
 3. Remove what you don't want from the examples: collections, overlays, cleanup rules. Leave `dry_run: true`.
 4. Click **Validate**, then **Save**.
-5. On the **Dashboard**, keep **Dry run** ticked and click **Run**.
+5. Open **Runs & jobs**, keep **Dry run** (top bar) ticked and click **Run**.
 
 **Check:** the log ends without errors and lists `[dry-run] ...` lines for what it would do. If it says
 `library 'X' not found`, the name doesn't match ABS exactly. Other messages: [troubleshooting](GUIDE.md#13-troubleshooting).
@@ -200,7 +200,7 @@ Apply it: `docker compose up -d`.
      [notifications](GUIDE.md#14-notifications);
    - **Tags** on imported downloads, also per tracker ([7.6](GUIDE.md#76-after-the-import-and-reviews)).
 3. **Validate**, **Save**, then `docker compose up -d` if you changed `.env` or `docker-compose.yml`.
-4. On the Dashboard, tick only **intake**, keep **Dry run** ticked, and click **Run**.
+4. On **Runs & jobs**, tick only **intake**, keep **Dry run** ticked, and click **Run**.
 
 **Check:** for each finished download in the category, the log shows where the author came from and where the book
 would go:
@@ -217,14 +217,14 @@ would go:
 ## 7. Go live
 
 1. On the **Config** tab, set `dry_run: false` and save.
-2. To watch the first real run, untick **Dry run** on the Dashboard and click **Run**. Otherwise wait for the schedule
+2. To watch the first real run, untick **Dry run** in the top bar and click **Run** on **Runs & jobs**. Otherwise wait for the schedule
    (`settings.schedule`, default 03:00). Intake also checks on its own every `interval_minutes` (default 10).
 
 **Check:**
 - Metadata and collections: open a few books and collections in ABS.
 - Intake: the book appears in ABS in the right author folder, the torrent is in the `seeding` category in qBittorrent,
   and the **History** tab lists the import.
-- Something wrong? **Undo last folder moves** and **Restore original covers** are on the Dashboard; the rest is in
+- Something wrong? **Undo last folder moves** (Folders page) and **Restore original covers** (Covers page) are there; the rest is in
   [undo and recovery](GUIDE.md#12-undo-and-recovery).
 
 ## 8. Keep it running
@@ -234,7 +234,7 @@ would go:
   original covers) and `.env`. Keep `.env` private: it holds your API keys.
 - **Logs:** the **Log** panel, `config/logs/shelfkeeper.log`, or `docker compose logs -f shelfkeeper`.
 - **Remote access:** don't open port 8585 to the internet. Use a VPN, or a reverse proxy with its own login.
-- **Needs review** on the Dashboard is where intake waits for you. With
+- **Waiting for review** on the Downloads (intake) page is where intake waits for you. With
   [notifications](GUIDE.md#14-notifications) set, you get a message when something lands there, and when a run
   logs an error.
 

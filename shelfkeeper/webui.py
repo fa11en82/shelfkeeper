@@ -20,6 +20,7 @@ from .items import ConfigError
 from .notify import EVENTS, Notifier
 from .runner import LOG_BUFFER, STEPS
 from .state import State
+from . import health
 from .tokens import Tokens
 
 log = logging.getLogger("shelfkeeper.web")
@@ -34,6 +35,8 @@ def create_app(runner, config_path):
     password = os.environ.get("WEBUI_PASSWORD", "")
 
     tokens = Tokens(state_dir)
+    errlog = health.install(state_dir)
+    abs_check = {"at": 0, "ok": None, "detail": ""}
 
     @app.before_request
     def guard():
@@ -615,6 +618,117 @@ def create_app(runner, config_path):
         return jsonify(ok=True)
 
     # ----------------------------------------------------------- history --
+    @app.get("/api/overview")
+    def overview():
+        """One status per function for the Overview page: ok (green), bad (red, with its recent errors) or off."""
+        from .lengths import load_suggestions
+        from .api import ABS, ABSError
+        try:
+            cfg = load(config_path)
+            cfg_err = None
+        except ConfigError as e:
+            cfg, cfg_err = None, str(e)
+        st = State(state_dir).data
+        libs = list(cfg.libraries.values()) if cfg else []
+        has = lambda attr: any(getattr(l, attr) for l in libs)
+        now = time.time()
+        # Audiobookshelf reachable? checked at most once a minute
+        if cfg and now - abs_check["at"] > 60:
+            try:
+                n = len(ABS(cfg.url, cfg.token, timeout=10).libraries())
+                abs_check.update(ok=True, detail=f"{cfg.url} - {n} libraries")
+            except (ABSError, Exception) as e:  # noqa: BLE001
+                abs_check.update(ok=False, detail=f"{cfg.url}: {str(e)[:200]}")
+            abs_check["at"] = now
+        jobs = {j["id"]: j for j in runner.jobs()}
+        running = runner.current or {}
+
+        def ago(t):
+            if not t:
+                return "never"
+            m = int((now - t) / 60)
+            return "just now" if m < 1 else f"{m} min ago" if m < 60 else f"{m // 60} h ago" if m < 2880 else f"{m // 1440} days ago"
+
+        intake_rows = intake_history(st)
+        review = sum(1 for r in intake_rows if r.get("status") == "review")
+        sugg = sum(1 for v in load_suggestions(state_dir).values() if not v.get("dismissed"))
+        unmatched = sum(1 for v in (st.get("matches") or {}).values() if v.get("result") == "unmatched")
+        folder_review = len(st.get("folder_review") or {})
+        moves = 0
+        ml = os.path.join(state_dir, "moves.jsonl")
+        if os.path.exists(ml):
+            with open(ml, encoding="utf-8") as f:
+                moves = sum(1 for line in f if line.strip())
+        cols = sum(len(c) for c in (st.get("collections") or {}).values())
+        wanted_rows = wanted.rows(st)
+        missing = missing_rows(st)
+        targets = 0
+        if cfg:
+            try:
+                targets = len(Notifier(cfg.settings.get("notifications")).targets)
+            except Exception:  # noqa: BLE001
+                targets = 0
+        last_job = lambda jid: (jobs.get(jid) or {}).get("last")
+        li = runner.last_intake
+
+        def step_line(step):
+            j = last_job(step) or (runner.last if runner.last and step in (jobs.get("run") or {}).get("steps", []) else None)
+            sched = jobs.get(step)
+            how = "on command" if (sched and sched.get("manual")) else \
+                ("in the scheduled run" if step in (jobs.get("run") or {}).get("steps", []) else "own schedule")
+            return f"{how} - last {ago(j['finished']) if j else 'never'}"
+
+        info = {
+            "intake": (has("intake"), (f"checks every {jobs['intake']['every']} min - last check {ago(li['finished']) if li else 'never'}"
+                                       if "intake" in jobs else "not set up"),
+                       {"waiting for review": review}, li and li.get("result") not in (None, "ok")),
+            "metadata": (has("metadata") or has("authors"), "on command (Fix metadata)",
+                         {"match suggestions": sugg, "with no match": unmatched}, False),
+            "folders": (has("folders"), "on command (Fix folders)",
+                        {"in the review folder": folder_review, "folders moved": moves}, False),
+            "files": (has("files"), step_line("files"), {}, False),
+            "collections": (has("collections") or has("dynamic_collections"), step_line("collections"),
+                            {"collections managed": cols}, False),
+            "covers": (bool(libs), step_line("covers"), {"covers changed": len(st.get("covers") or {})}, False),
+            "missing": (has("missing"), step_line("missing"),
+                        {"series with missing books": len(missing)}, False),
+            "wanted": (bool(libs), "your list - nothing is downloaded",
+                       {"wanted": sum(1 for r in wanted_rows if r.get("status") == "wanted"),
+                        "not out yet": sum(1 for r in wanted_rows if r.get("status") == "waiting")}, False),
+            "import": (bool(libs), "a mounted folder, on command", {}, False),
+            "notifications": (targets > 0, f"{targets} agent(s)" if targets else "no agents set up", {}, False),
+            "runs": (bool(cfg), (f"last {runner.last['label']}: {runner.last['result']}, {ago(runner.last['finished'])}"
+                                 if runner.last else "no run since start"),
+                     {}, runner.last and runner.last.get("result") != "ok"),
+        }
+        busy_steps = set((jobs.get(running.get("job")) or {}).get("steps", [])) if running else set()
+        out = []
+        for fid, (label, _) in health.FUNCTIONS.items():
+            on, line, counts, failed = info[fid]
+            errs = errlog.recent(fid)
+            status = "bad" if (errs or failed) else "off" if not on else "ok"
+            if not on:
+                line = "not set up (see the Config page)"
+            if running and status == "ok" and (fid == "runs" or fid in busy_steps):
+                status = "run"
+            out.append({"id": fid, "label": label, "status": status, "line": line,
+                        "counts": {k: v for k, v in counts.items() if v}, "errors": errs[:10],
+                        "error_count": len(errs)})
+        return jsonify(
+            functions=out,
+            abs={"ok": abs_check["ok"], "detail": abs_check["detail"]} if cfg else {"ok": False, "detail": "config error"},
+            config={"ok": cfg_err is None, "error": cfg_err, "dry_run": cfg.settings["dry_run"] if cfg else None},
+            running=runner.current, next_run=runner.next_run, version=__version__)
+
+    @app.post("/api/overview/clear")
+    def overview_clear():
+        """Mark a function's errors as seen: it turns green again until the next error."""
+        fid = str((request.get_json(silent=True) or {}).get("id", ""))
+        if fid not in health.FUNCTIONS:
+            return jsonify(ok=False, error="unknown function"), 404
+        errlog.clear(fid)
+        return jsonify(ok=True)
+
     def _suggestions():
         from .lengths import load_suggestions
         return load_suggestions(state_dir)

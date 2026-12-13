@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.13.0 (2026-12-13)
+
+- **New web UI layout: a menu on the left with a page per function**: Downloads (intake), Metadata, Folders, Files, Collections, Covers, Missing books, Wanted, Bulk import, Notifications, then Runs & jobs, Log, Config and Settings. Each page has its own address (`/#metadata`).
+- **The Overview page** (the new start page) shows only status:
+  - Audiobookshelf (reachable or not), the config (valid, dry run or live), and what's running.
+  - A card per function: **green** when it works with no error in the last 24 hours, **red** when it has one (with the latest error), **grey** when it isn't set up. Counts show what's waiting for you (downloads to review, match suggestions, books in the review folder, wanted books…). Click a card to open its page.
+  - The same coloured dots in the menu.
+- Each function page starts with its status, its recent errors with **Clear errors**, and **Run … now** for steps that run on their own. What was on the Dashboard and the History tab moved to the page it belongs to: Needs review is split into **Waiting for review** (Downloads) and **Review folder** (Folders); Match suggestions, Fix metadata and No match found are on Metadata; Fix folders, Folder moves and Undo moves on Folders; and so on.
+- The **Dry run** switch moved to the top bar and applies to every manual action.
+- Errors are kept per function in `config/state/errors.json` for 7 days. API: `GET /api/overview`, `POST /api/overview/clear`.
+
 ## 1.12.0 (2026-12-13)
 
 - **A wrong match is only suggested, never replaced on its own** (changes 1.11.0). When a book's Audible length is more than 5 minutes from its files, the edition that fits is saved as a suggestion and shown on the Dashboard under **Match suggestions**: book, the current edition and its length, the suggested edition with its narrators and length. **Apply** or **Dismiss** each one, or select several (or all) and apply or dismiss them together. Applying matches the book to that edition with its details replaced; it follows the Dry run switch. Dismissed suggestions aren't made again until you point Fix metadata at the book.

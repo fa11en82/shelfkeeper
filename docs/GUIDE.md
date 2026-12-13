@@ -94,37 +94,40 @@ On first start, shelfkeeper writes an example `config/config.yml` with `dry_run:
 3. Delete or comment out the examples you don't want: collections, overlays, cleanup rules.
 4. Click **Validate**. It checks the config without saving and names the setting that has a problem.
 5. Click **Save**. The previous version is kept as `config.yml.bak`.
-6. Go to the **Dashboard**, leave **Dry run** ticked, and click **Run**.
+6. Open **Runs & jobs**, leave **Dry run** (top bar) ticked, and click **Run**.
 7. Read the **Log**. Every change it would make is listed as `[dry-run] ...`. Nothing in ABS or on disk has changed.
 
 Repeat until the log shows what you want.
 
 ## 4. The web UI
 
-**Dashboard**
-- **Status**: what's running now, the last run and its result, the next scheduled run, and whether the config is in dry-run mode.
-- **Needs review**: appears only when intake has a download for you to decide on (see 7.6).
-- **Run now**: choose steps, a library, and dry run or live, then **Run**. Steps that run on command only (**metadata** and **folders**, unless you changed them) start unticked. Metadata and folder correction only touch the books and folders you point them at: use **Fix metadata** and **Fix folders** for that. Only one run happens at a time. Starting one while another is running is refused.
-- **Needs review**: downloads intake left for you, and books waiting in the review folder (`_unorganized`) with the reason; **Fix folder…** and **Dismiss** for those (see 8).
-- **Fix metadata**: matching and cleanup for the books you list, one folder per line, relative to the library folder (`Frank Herbert/Dune`) or as a full path. **Missing details** lists the books missing an ASIN (or whatever `when_missing` lists) and those matched to an edition of the wrong length; **Author fixes** the books your `authors` rules would change (see 6.3). **Preview** writes what would change to the log, **Update** does it (see 6).
-- **Fix folders**: folder correction for the folders you list, one per line, relative to the library folder (`Wicked [B002V8N45C]`, `Star Wars Saga`) or as a full path. **No author folder** fills in the book folders that sit straight in the library folder. **Preview** writes the moves to the log, **Move** does them (see 8).
-- **Undo**: **Undo last folder moves** and **Restore original covers**. Both follow the Dry run switch.
+A menu on the left opens a page per function (1.13.0). Each page has its own address (`/#metadata`), so it can be bookmarked. The **Dry run** switch in the top bar applies to every manual action (Run, Update, Move, Apply, Undo…); it starts as `settings.dry_run` says.
+
+**Overview**: the status of everything at a glance.
+- **Audiobookshelf** (reachable or not, checked once a minute), **Config** (valid, dry run or live) and **Now** (what's running, or the next scheduled run).
+- A card per function: **green** when it works and has had no error in the last 24 hours, **red** when it has (with the latest error), **grey** when it isn't set up. Counts show what's waiting for you: downloads to review, match suggestions, books in the review folder, wanted books… Click a card to open its page.
+- Counters for collections, covers, matches, folder moves and imported downloads.
+
+Every function page starts with the same status line, the function's errors from the last 24 hours with **Clear errors** (it turns green again until the next error; errors stay in the log and in `config/state/errors.json` for 7 days), and **Run … now** for steps that run on their own.
+
+**Downloads (intake)**: **Waiting for review**, the downloads intake left for you (see 7.6), and **Downloads**, every download it looked at, what it decided and where the book went.
+
+**Metadata**: **Match suggestions** (see 6), **Fix metadata** (matching and cleanup for the books you list, one folder per line, relative to the library folder like `Frank Herbert/Dune` or as a full path; **Missing details** lists the books missing an ASIN, or whatever `when_missing` lists, and those matched to an edition of the wrong length; **Author fixes** the books your `authors` rules would change, see 6.3; **Preview** writes what would change to the log, **Update** does it) and **No match found**.
+
+**Folders**: **Review folder**, the books waiting in `_unorganized` with **Fix folder…**, **Compare…** and **Dismiss** (see 8); **Fix folders** (the folders you list, one per line; **No author folder** fills in the book folders that sit straight in the library folder; **Preview** / **Move**); **Folder moves**, every move from → to; **Undo last folder moves**.
+
+**Files**, **Collections** (the collections shelfkeeper created or adopted), **Covers** (**Restore original covers**) and **Missing books** (the books of your series you don't have yet, with **Want**; see 15).
+
+**Wanted**: the books you want, from missing books, watched series and authors, or added by hand, with **Skip** and **Remove** (see 17). **Bulk import**: import from a folder (see 7.9). **Notifications** opens its settings.
+
+**Runs & jobs**
+- **Now**: what's running, the last run and its result, the next scheduled run, the mode, Audiobookshelf and the config.
+- **Run now**: choose steps and a library, then **Run**. Steps that run on command only (**metadata** and **folders**, unless you changed them) start unticked; those only touch the books and folders you point them at (the Metadata and Folders pages). Only one run happens at a time.
 - **Jobs**: every scheduled job: the main run, steps on their own schedule (`step_schedules` below), steps that run on command only and the download check. Each shows when it runs, its next and last run, **Run now** and **Pause** (on-command jobs have only **Run now**). A paused job skips its schedule until you resume it, also after a restart (kept in `config/state/jobs.json`).
-- **Log**: streams live. Untick **Follow** to scroll back. Type in the filter box, or pick **Warnings and errors** or **Errors only**, to show only matching lines; **Search all logs** (or Enter) searches the log files too, back to before the last restart, and **Back to live log** returns.
+
+**Log**: streams live. Untick **Follow** to scroll back. Type in the filter box, or pick **Warnings and errors** or **Errors only**, to show only matching lines; **Search all logs** (or Enter) searches the log files too, back to before the last restart, and **Back to live log** returns.
 
 **Config**: edit `config.yml` in the browser. Ctrl+S saves. A saved config applies on the next run, and schedule changes apply straight away.
-
-**Import**: bulk import from a folder (see 7.9).
-
-**Wanted**: the books you want, from missing books, watched series and authors, or added by hand, when each was added, and **Skip** and **Remove** (see 17).
-
-**History**
-- Counters for collections, covers, matches, folder moves and imported downloads.
-- **Downloads (intake)**: every download intake looked at, what it decided and where the book went.
-- **Folder moves**: every move, from → to.
-- **No match found**: books no metadata provider matched.
-- **Managed collections**: collections shelfkeeper created or adopted.
-- **Missing from your series**: the books you don't have yet, with **Want** (see 15 and 17).
 
 **Settings** (1.10.0) has four sections along the top:
 - **General**: **Dry run**, **Run times**, **Run on start** and the ABS request timeout, as switches and fields. **Save changes** writes them into `settings:` in config.yml; the rest of the file, comments included, is left as it is, and the previous version goes to `config.yml.bak`. Below them, **Appearance** sets the theme: **Light**, **Dark** or **Match system** (the default), saved in your browser; the sun/moon button at the top right switches too.
@@ -152,7 +155,7 @@ The UI asks for the password whenever `WEBUI_PASSWORD` is set. Don't expose port
    Those steps then leave the main run. Intake has its own `interval_minutes`, so it can't be listed.
 
    Instead of times, a step can be `manual` (it runs only when you start it: **Run now** on its job, or `--only STEP`) or `run` (it stays in the main run). **Metadata and folders are `manual` by default**, and they only change the books and folders you point them at (see 6 and 8). New downloads that intake files are still put in the right place straight away.
-3. To try one live run first, untick **Dry run** on the Dashboard and click **Run**.
+3. To try one live run first, untick **Dry run** in the top bar and click **Run** on **Runs & jobs**.
 
 Each run goes through the steps in this order: **intake → metadata → folders → files → collections → covers → missing → search**. A step runs only if its section is in the config. Intake also runs on its own every few minutes (see 7).
 
@@ -171,7 +174,7 @@ metadata:
 
 **Only the books you point it at** (since 1.5.0): metadata isn't changed on a schedule. To update books:
 
-1. On the Dashboard, under **Fix metadata**, list the book folders, one per line: relative to the library folder (`Frank Herbert/Dune`) or a full path. A folder can hold many books (`Frank Herbert` updates every book inside it). **Missing details** lists every book missing a field in `when_missing` (an ASIN by default) and every book matched to an Audible edition whose length is more than 5 minutes from its files.
+1. On the **Metadata** page, under **Fix metadata**, list the book folders, one per line: relative to the library folder (`Frank Herbert/Dune`) or a full path. A folder can hold many books (`Frank Herbert` updates every book inside it). **Missing details** lists every book missing a field in `when_missing` (an ASIN by default) and every book matched to an Audible edition whose length is more than 5 minutes from its files.
 2. Click **Preview** and read the log: which books would be matched, and through which provider.
 3. Click **Update**. Each run does at most `max_per_run` books; click again for the next batch.
 
@@ -184,7 +187,7 @@ To check **every** book instead, as before 1.5.0, set `metadata.scope: library`.
 - **Matching** runs ABS's own quick match, the same as the Match button. It tries each provider in order until one matches.
   - **A book is only matched again when its match is wrong or missing** (since 1.11.0, `length_check`). Shelfkeeper compares the length Audible gives for the book's ASIN with the length of its files:
     - within `tolerance_minutes` (5): the match is right and the book is left alone, even when you point at it;
-    - further off: **nothing is changed on its own.** The Audible edition whose length fits is saved as a suggestion and shown on the Dashboard under **Match suggestions** (book, current edition and length, suggested edition, narrators and length). **Apply** a suggestion, or select several and **Apply selected**, to match the book to that edition: its details are then replaced by the edition's, as the current ones belong to another edition. **Dismiss** keeps the current match and stops suggesting it (pointing Fix metadata at the book suggests again). Suggestions are found on a dry run too: finding one changes nothing. If no edition fits, the book is left as it is and only the log says so. That's often a sign the files themselves are incomplete or doubled;
+    - further off: **nothing is changed on its own.** The Audible edition whose length fits is saved as a suggestion and shown on the **Metadata** page under **Match suggestions** (book, current edition and length, suggested edition, narrators and length). **Apply** a suggestion, or select several and **Apply selected**, to match the book to that edition: its details are then replaced by the edition's, as the current ones belong to another edition. **Dismiss** keeps the current match and stops suggesting it (pointing Fix metadata at the book suggests again). Suggestions are found on a dry run too: finding one changes nothing. If no edition fits, the book is left as it is and only the log says so. That's often a sign the files themselves are incomplete or doubled;
     - no ASIN, or one Audible doesn't know in any region: it counts as not matched.
 
     Lengths come from Audible's public catalog, 50 books a request, and are kept for 30 days in `state/runtimes.json`. `length_check: false` turns this off: then a book you point at is matched even if nothing is missing.
@@ -273,7 +276,7 @@ What each rule does, in the order they're applied:
 
 **Choosing `min_authors`.** Books with a handful of co-writers are often one author's book (Brandon Sanderson's *Shadows Beneath* lists four), while collections usually list five or more. 5 is a good start; look at the Anthologies rows in **Author fixes** before moving.
 
-To see what the rules would change, click **Author fixes** in the Dashboard's **Fix metadata** box: it fills in every book whose author list would change, or that the rules would move to another folder (books that stay where they are with the same authors aren't listed). **Preview** shows the new author lists; the same paths in **Fix folders** preview the moves. `GET /api/authors/changes` gives the same list. A full library scan suits this because it's read-only; nothing changes until you click **Update** or **Move**.
+To see what the rules would change, click **Author fixes** in the **Fix metadata** box (Metadata page): it fills in every book whose author list would change, or that the rules would move to another folder (books that stay where they are with the same authors aren't listed). **Preview** shows the new author lists; the same paths in **Fix folders** preview the moves. `GET /api/authors/changes` gives the same list. A full library scan suits this because it's read-only; nothing changes until you click **Update** or **Move**.
 
 ## 7. Intake: importing downloads
 
@@ -468,7 +471,7 @@ What happens to each download that isn't already one `.m4b`:
 4. **Tags and cover.** The m4b gets the title, author(s), and the cover (a `cover.jpg`/`folder.jpg` in the download, or the first file's embedded picture). ABS reads them on its scan.
 5. **Check.** The m4b is written under a temporary name, its length is checked against the files', and only then does the book folder get its real name. There must be free space for it first.
 
-If anything goes wrong (a damaged file, no ffmpeg, a timeout), the book is imported **as it is**, and the log, the History tab and the notification say why. Nothing is lost; ABS's **merge into one m4b** (section 9.1) can still do it later.
+If anything goes wrong (a damaged file, no ffmpeg, a timeout), the book is imported **as it is**, and the log, the Downloads page and the notification say why. Nothing is lost; ABS's **merge into one m4b** (section 9.1) can still do it later.
 
 The log shows what was done, e.g.:
 ```
@@ -487,7 +490,7 @@ A dry run shows the same line as `would convert: ...` without writing anything.
 
 After a book is safely in the library, the download gets its tags and moves to `category`, as far as the client supports it (see the table in 7.2; what a client can't do is skipped with a note in the log). With qBittorrent's Automatic Torrent Management on, the category change also moves its files to that category's folder, which takes them out of the synced download folder. If the client can't be reached, this is retried on the next check.
 
-**Needs review.** Intake never overwrites anything. A download waits on the Dashboard under **Needs review** when:
+**Needs review.** Intake never overwrites anything. A download waits on the **Downloads (intake)** page under **Waiting for review** when:
 
 - the book is already in the library: the target folder exists, or a folder with the same name is anywhere in that author's folder;
 - the download has no audio files.
@@ -510,7 +513,7 @@ Nothing is copied, and the download stays in its category, untouched. Choose one
 ### 7.8 Trying it
 
 1. Uncomment the `intake:` section in the config and fill it in. Keep `dry_run: true`.
-2. On the Dashboard, tick only **intake** and click **Run**.
+2. On **Runs & jobs**, tick only **intake** and click **Run** (or **Run intake now** on the Downloads page).
 3. The log shows each download and what would happen to it, for example:
    ```
    [Audiobooks] intake: 'Some Book' authors: Audible Jane Doe; files Jane Doe
@@ -538,7 +541,7 @@ Imports show on the **History** tab with the intake ones, and are sent as `impor
 Renames book folders into one layout, by default `Author/Series/01 - Title`. **It only touches the folders you point it at**: renaming books already in your library changes paths that other tools (players, backups, scripts) may rely on, so nothing is renamed on a schedule or across the whole library unless you choose that.
 
 1. Mount the library into shelfkeeper with **the same host folder and the same container path** as in your ABS container. If the paths differ, set `folders.path_map` (`ABS path: container path`).
-2. On the Dashboard, under **Fix folders**, list the folders to fix, one per line: relative to the library folder (`Wicked [B002V8N45C]`) or a full path. A folder can hold many books (`Star Wars Saga` fixes every book inside it). **No author folder** fills in every book folder that sits straight in the library folder, with no author folder above it.
+2. On the **Folders** page, under **Fix folders**, list the folders to fix, one per line: relative to the library folder (`Wicked [B002V8N45C]`) or a full path. A folder can hold many books (`Star Wars Saga` fixes every book inside it). **No author folder** fills in every book folder that sits straight in the library folder, with no author folder above it.
 3. Click **Preview** and read the `move A -> B` lines in the log. Remove any folder you want left alone.
 4. Click **Move**. Each run moves at most `max_moves_per_run` folders; click again for the next batch.
 
@@ -548,7 +551,7 @@ To check **every** book instead, as before 1.4.0, set `folders.scope: library`. 
 
 Books with more than one author go under the first author Audiobookshelf lists, unless the library has `authors` rules (see 6.3): then they decide, the same way intake does.
 
-**The review folder.** Some books can't be filed without you. They go to `review_folder` (default `_unorganized`, the same folder intake uses for unknown authors) and show up on the Dashboard under **Needs review**, with the reason:
+**The review folder.** Some books can't be filed without you. They go to `review_folder` (default `_unorganized`, the same folder intake uses for unknown authors) and show up on the **Folders** page under **Review folder**, with the reason:
 
 - **no author**: the book has no author in Audiobookshelf;
 - **co-authors: unclear which one leads** (see 6.3, `unclear: review`);
@@ -668,8 +671,8 @@ Filters, sort keys and template variables are listed at the end of `config/confi
 
 | To | Do |
 |---|---|
-| Reverse the last folder moves | Dashboard: **Undo last folder moves** (live mode), or `docker compose run --rm shelfkeeper --undo-moves`. Repeat to go further back. |
-| Put every original cover back | Dashboard: **Restore original covers**, or `--reset-covers` |
+| Reverse the last folder moves | Folders page: **Undo last folder moves** (live mode), or `docker compose run --rm shelfkeeper --undo-moves`. Repeat to go further back. |
+| Put every original cover back | Covers page: **Restore original covers**, or `--reset-covers` |
 | Re-check a download intake already handled | Needs review: **Check again**; for other downloads, remove its entry from `intake` in `config/state/state.json` while the container is stopped |
 | Go back to the previous config | `config/config.yml.bak` |
 
@@ -679,7 +682,7 @@ Back up the whole `config/` folder. It holds your rules, the state and the cover
 
 | Log message | Cause and fix |
 |---|---|
-| `config error: ...` | The config has a mistake. **Validate** on the Config tab shows where. |
+| `config error: ...` | The config has a mistake. **Validate** on the Config page shows where. |
 | `library 'X' not found in Audiobookshelf (have: ...)` | The name under `libraries:` must match ABS exactly, including capitals. |
 | `Audiobookshelf error: ... HTTP 401` | Wrong or expired `ABS_TOKEN`. |
 | `can't see '...' inside the container` | Folder correction: the library isn't mounted at the path ABS uses. Fix the volume or `folders.path_map`. |
@@ -708,7 +711,7 @@ shelfkeeper can tell you when something happens. The easiest way to set it up is
 | Type | Sent when |
 |---|---|
 | `import` | Intake put a download in the library (one message per check, listing every book). |
-| `review` | A download, or a book in the review folder, is waiting under **Needs review** on the Dashboard. |
+| `review` | A download, or a book in the review folder, is waiting for review (Downloads or Folders page). |
 | `error` | A run, or the intake check, logged an error. The message holds the first 10 error lines. A config that stops loading is reported too, to the agents of the last config that worked. |
 | `run` | A run finished, with how long it took and its result. Not sent for the 10-minute intake check. |
 | `missing` | A book you don't have appeared in one of your series (see 15). Not sent for what the first check finds. |
@@ -822,6 +825,8 @@ A token works only on `/api/` and can't create or revoke tokens. A read-only tok
 | `GET /api/metadata/needs-match` | Books missing what `metadata.match.when_missing` lists (an ASIN by default), and books whose Audible length is more than `length_check.tolerance_minutes` from their files (`why`), with their folder paths (`?library=` for one library). |
 | `POST /api/jobs/<id>/run`, `/pause`, `/resume` | Run a job now, or pause or resume its schedule. Ids: `run`, a step name, `intake`. |
 | `GET /api/state` | History: imports, folder moves, unmatched books, collections, missing books. |
+| `GET /api/overview` | The Overview page: per function `status` (`ok`, `bad`, `off`, `run`), a one-line summary, counts of what's waiting, and its errors from the last 24 hours; also Audiobookshelf and config status. |
+| `POST /api/overview/clear` | `{"id": "<function>"}`: mark its errors as seen (green until the next error). |
 | `GET /api/logs?after=<seq>` | Recent log lines after a sequence number. |
 | `GET /api/logs/search?q=&level=&limit=` | Search the log files. `level`: `WARNING` or `ERROR`. |
 | `GET /api/config`, `PUT /api/config`, `POST /api/config/validate` | Read, save (checked first) or check `config.yml` as `{"text": "..."}`. |
@@ -839,7 +844,7 @@ A token works only on `/api/` and can't create or revoke tokens. A read-only tok
 
 ## 17. The wanted list and watching series and authors
 
-The **Wanted** tab lists the books you want, so you can get them however you like. shelfkeeper doesn't search for or download them (see 17.3 for why). Add a book there by title and author (an ASIN helps), with **Want** next to a missing book on the History tab, or let `want_missing: true` put every missing book on it. Watched series and authors (17.2) add theirs too.
+The **Wanted** page lists the books you want, so you can get them however you like. shelfkeeper doesn't search for or download them (see 17.3 for why). Add a book there by title and author (an ASIN helps), with **Want** next to a missing book on the Missing books page, or let `want_missing: true` put every missing book on it. Watched series and authors (17.2) add theirs too.
 
 The **search** step runs last in each run (or on its own times with `settings.step_schedules: { search: "04:00" }`). Despite its name it searches nothing: it adds watched books and (with `want_missing`) missing books to the list, and keeps each entry's status up to date:
 

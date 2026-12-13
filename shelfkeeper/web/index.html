@@ -43,17 +43,51 @@ header { display: flex; align-items: center; gap: 16px; padding: 14px 24px;
 header .logo { display: block; margin-right: -6px; }
 header h1 { font-size: 18px; margin: 0; letter-spacing: -0.01em; }
 header h1 span { color: var(--muted); font-weight: 400; font-size: 13px; margin-left: 6px; }
-nav { display: flex; gap: 4px; margin-left: auto; }
-nav button { background: none; border: 0; color: var(--muted); padding: 6px 12px; border-radius: 6px;
-  font: inherit; cursor: pointer; }
-nav button.on { background: var(--chip); color: var(--ink); font-weight: 600; }
+.grow { flex: 1; }
+.shell { display: flex; align-items: stretch; min-height: calc(100vh - 69px); }
+.side { width: 220px; flex: none; border-right: 1px solid var(--line); background: var(--panel); }
+.sideinner { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; padding: 16px 10px; }
+.side button { display: flex; align-items: center; gap: 10px; text-align: left; background: none; border: 0;
+  color: var(--muted); padding: 7px 12px; border-radius: 8px; font: inherit; cursor: pointer; }
+.side button:hover { color: var(--ink); background: var(--chip); }
+.side button.on { background: var(--chip); color: var(--ink); font-weight: 600; }
+.sidehead { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
+  padding: 14px 12px 4px; font-weight: 600; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: transparent; flex: none; }
+.dot.ok { background: var(--good); } .dot.bad { background: var(--bad); } .dot.off { background: var(--line); }
+.dot.run { background: var(--accent); animation: pulse 1s infinite alternate; }
+.stack { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
+.fnhead .fnrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fnhead .dot { width: 12px; height: 12px; }
+.card.fnhead h2 { margin: 0; font-size: 16px; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.fnhead .fnline { margin: 0; }
+.fncounts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.fncounts:empty, .fnerrs:empty { display: none; }
+.count { background: var(--chip); border-radius: 99px; padding: 2px 10px; font-size: 13px; }
+.count b { font-weight: 650; }
+.fnerrs { margin-top: 12px; border-left: 3px solid var(--bad); padding: 4px 0 4px 12px; font-size: 13px; }
+.fnerrs div { margin: 2px 0; overflow-wrap: anywhere; } .fnerrs time { color: var(--muted); margin-right: 8px; }
+.ovtop { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.ovsys { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; }
+.ovsys .dot { margin-top: 7px; width: 12px; height: 12px; }
+.ovgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.ovcard { text-align: left; font: inherit; color: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 6px;
+  border-left-width: 4px; }
+.ovcard:hover { border-color: var(--accent); }
+.ovcard.ok { border-left-color: var(--good); } .ovcard.bad { border-left-color: var(--bad); }
+.ovcard.off { border-left-color: var(--line); opacity: .75; } .ovcard.run { border-left-color: var(--accent); }
+.ovcard .t { display: flex; align-items: center; gap: 8px; font-weight: 650; }
+.ovcard .st { margin-left: auto; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.ovcard.ok .st { color: var(--good); } .ovcard.bad .st { color: var(--bad); } .ovcard.off .st { color: var(--muted); }
+.ovcard.run .st { color: var(--accent); }
+.ovcard .err { color: var(--bad); font-size: 13px; overflow-wrap: anywhere; }
 .theme { background: none; border: 1px solid var(--line); color: var(--muted); width: 34px; height: 34px;
   border-radius: 8px; display: grid; place-items: center; cursor: pointer; padding: 0; }
 .theme:hover { color: var(--ink); background: var(--chip); }
 .theme svg { width: 18px; height: 18px; }
 :root .theme .sun, :root[data-dark] .theme .moon { display: none; }
 :root[data-dark] .theme .sun { display: block; }
-main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
+main { flex: 1; min-width: 0; max-width: 1180px; margin: 0 auto; padding: 24px 24px 48px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
 .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
@@ -147,7 +181,9 @@ dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--li
 dialog::backdrop { background: rgba(0, 0, 0, .45); }
 dialog h2 { font-size: 16px; margin: 0 0 4px; }
 @media (max-width: 640px) {
-  header { padding: 12px 16px; } nav { margin-left: 0; width: 100%; }
+  header { padding: 12px 16px; }
+  .shell { flex-direction: column; } .side { width: 100%; border-right: 0; border-bottom: 1px solid var(--line); }
+  .sideinner { position: static; flex-direction: row; flex-wrap: wrap; } .sidehead { display: none; }
   main { padding: 16px; } #log { height: 320px; }
 }
 </style>
@@ -157,36 +193,80 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
   <img src="logo.svg" alt="" width="40" height="40" class="logo">
   <h1>shelfkeeper<span id="ver"></span></h1>
   <span id="statePill" class="pill">loading</span>
-  <nav>
-    <button data-tab="dash" class="on">Dashboard</button>
-    <button data-tab="config">Config</button>
-    <button data-tab="import">Import</button>
-    <button data-tab="wanted">Wanted</button>
-    <button data-tab="history">History</button>
-    <button data-tab="settings">Settings</button>
-  </nav>
+  <span class="grow"></span>
+  <label class="switch" title="Manual actions (Run, Update, Move, Apply…) only write to the log while this is on"><input type="checkbox" id="dry"> Dry run</label>
   <button id="themeBtn" class="theme" type="button">
     <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
     <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
   </button>
 </header>
 
+<div class="shell">
+<aside class="side" id="side"><div class="sideinner">
+  <button data-tab="overview" class="on"><span class="dot"></span>Overview</button>
+  <div class="sidehead">Functions</div>
+  <button data-tab="intake"><span class="dot" data-fn="intake"></span>Downloads (intake)</button>
+  <button data-tab="metadata"><span class="dot" data-fn="metadata"></span>Metadata</button>
+  <button data-tab="folders"><span class="dot" data-fn="folders"></span>Folders</button>
+  <button data-tab="files"><span class="dot" data-fn="files"></span>Files</button>
+  <button data-tab="collections"><span class="dot" data-fn="collections"></span>Collections</button>
+  <button data-tab="covers"><span class="dot" data-fn="covers"></span>Covers</button>
+  <button data-tab="missing"><span class="dot" data-fn="missing"></span>Missing books</button>
+  <button data-tab="wanted"><span class="dot" data-fn="wanted"></span>Wanted</button>
+  <button data-tab="import"><span class="dot" data-fn="import"></span>Bulk import</button>
+  <button data-tab="notifications"><span class="dot" data-fn="notifications"></span>Notifications</button>
+  <div class="sidehead">System</div>
+  <button data-tab="runs"><span class="dot" data-fn="runs"></span>Runs &amp; jobs</button>
+  <button data-tab="log"><span class="dot"></span>Log</button>
+  <button data-tab="config"><span class="dot" id="cfgDot"></span>Config</button>
+  <button data-tab="settings"><span class="dot"></span>Settings</button>
+</div></aside>
 <main>
-  <!-- DASHBOARD -->
-  <section id="tab-dash">
-    <div class="card hidden" id="reviewCard" style="margin-bottom:16px">
-      <h2>Needs review</h2>
-      <p class="hint" style="margin-top:0">Downloads that weren't put in the library (left untouched in your download client), and books waiting in the review folder (<code>_unorganized</code>) until you decide where they go.</p>
-      <div class="scroll"><table><thead><tr><th>Download</th><th>Why</th><th></th></tr></thead>
-        <tbody id="reviewBody"></tbody></table></div>
-      <p class="hint"><b>Keep library copy</b>: the book in the library is right; finish the download (tags and category from <code>after_import</code>).
-        <b>Check again</b>: look at it on the next check, for example after you removed or renamed the library copy.
-        <b>Ignore</b>: leave the download alone and stop asking.
-        <b>Fix folder…</b>: puts the book's path in <b>Fix folders</b>; fix its author in Audiobookshelf (or add an <code>authors</code> rule) first, then Preview and Move.
-        <b>Compare…</b> (when the book's folder was already taken): the two copies side by side (length, bitrate, format) with a suggestion; keep either one.
-        <b>Dismiss</b>: take it off this list and leave it where it is.</p>
+  <!-- OVERVIEW -->
+  <section id="tab-overview">
+    <div class="ovtop">
+      <div class="card ovsys" id="ovAbs"><span class="dot"></span><div><b>Audiobookshelf</b><div class="hint" style="margin:0" id="ovAbsLine">–</div></div></div>
+      <div class="card ovsys" id="ovCfg"><span class="dot"></span><div><b>Config</b><div class="hint" style="margin:0" id="ovCfgLine">–</div></div></div>
+      <div class="card ovsys" id="ovRun"><span class="dot"></span><div><b>Now</b><div class="hint" style="margin:0" id="ovRunLine">–</div></div></div>
     </div>
-    <div class="card hidden" id="suggCard" style="margin-bottom:16px">
+    <div class="ovgrid" id="ovGrid"></div>
+    <div class="tiles">
+      <div class="tile"><div class="n" id="tCols">–</div><div class="l">collections managed</div></div>
+      <div class="tile"><div class="n" id="tCovers">–</div><div class="l">covers changed</div></div>
+      <div class="tile"><div class="n" id="tMatched">–</div><div class="l">books matched</div></div>
+      <div class="tile"><div class="n" id="tUnmatched">–</div><div class="l">books with no match</div></div>
+      <div class="tile"><div class="n" id="tMoves">–</div><div class="l">folders moved</div></div>
+      <div class="tile"><div class="n" id="tIntake">–</div><div class="l">downloads imported</div></div>
+    </div>
+    <p class="hint">Green: working, no errors in the last 24 hours. Red: an error in the last 24 hours (open it to see it, and clear it once dealt with). Grey: not set up. Counts in bold are things waiting for you.</p>
+  </section>
+
+  <!-- INTAKE -->
+  <section id="tab-intake" class="hidden">
+    <div class="card fnhead" data-fn="intake"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn" data-runstep="intake">Run intake now</button><button class="btn hidden" data-clear="intake">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
+    <div class="stack">
+      <div class="card">
+        <h2>Waiting for review</h2>
+        <p class="hint" style="margin-top:0">Downloads that weren't put in the library (left untouched in your download client).</p>
+        <div class="scroll"><table><thead><tr><th>Download</th><th>Why</th><th></th></tr></thead>
+          <tbody id="reviewBody"></tbody></table></div>
+        <p class="hint"><b>Keep library copy</b>: the book in the library is right; finish the download (tags and category from <code>after_import</code>).
+          <b>Check again</b>: look at it on the next check, for example after you removed or renamed the library copy.
+          <b>Ignore</b>: leave the download alone and stop asking.</p>
+      </div>
+      <div class="card">
+        <h2>Downloads</h2>
+        <div class="scroll"><table><thead><tr><th>When</th><th>Download</th><th>Result</th><th>Put in</th></tr></thead>
+          <tbody id="intakeBody"></tbody></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- METADATA -->
+  <section id="tab-metadata" class="hidden">
+    <div class="card fnhead" data-fn="metadata"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn hidden" data-clear="metadata">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
+    <div class="stack">
+      <div class="card" id="suggCard">
       <h2>Match suggestions</h2>
       <p class="hint" style="margin-top:0">Books matched to an Audible edition whose length is more than 5 minutes from their files, with the edition that fits. Nothing changes until you apply a suggestion.</p>
       <div class="actions" style="margin-bottom:8px">
@@ -196,34 +276,10 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
       </div>
       <div class="scroll"><table><thead><tr><th><input type="checkbox" id="suggAll" title="Select all"></th><th>Book</th><th>Matched now</th><th>Suggested</th><th></th></tr></thead>
         <tbody id="suggBody"></tbody></table></div>
-      <p class="hint"><b>Apply</b>: match the book to the suggested edition; its details (title, narrators, description, series…) are replaced by that edition's, as the current ones belong to another edition. Follows the <b>Dry run</b> switch above.
+      <p class="hint"><b>Apply</b>: match the book to the suggested edition; its details (title, narrators, description, series…) are replaced by that edition's, as the current ones belong to another edition. Follows the <b>Dry run</b> switch in the top bar.
         <b>Dismiss</b>: keep the current match and don't suggest it again (until you point Fix metadata at the book).
         A big gap with no edition that fits often means the files are incomplete or doubled; those books are only in the log.</p>
     </div>
-    <div class="grid">
-      <div class="card">
-        <h2>Status</h2>
-        <div class="row"><span>Now</span><b id="sNow">–</b></div>
-        <div class="row"><span>Last run</span><b id="sLast">–</b></div>
-        <div class="row"><span>Next scheduled run</span><b id="sNext">–</b></div>
-        <div class="row"><span>Mode</span><b id="sMode">–</b></div>
-        <div class="row"><span>Audiobookshelf</span><b id="sUrl">–</b></div>
-        <div class="row"><span>Config</span><b id="sCfg">–</b></div>
-      </div>
-
-      <div class="card">
-        <h2>Run now</h2>
-        <div class="steps" id="steps"></div>
-        <div class="actions" style="margin-top:0">
-          <select id="lib"><option value="">All libraries</option></select>
-          <label class="switch"><input type="checkbox" id="dry"> Dry run</label>
-        </div>
-        <div class="actions">
-          <button class="btn primary" id="runBtn">Run</button>
-        </div>
-        <p class="hint">A dry run only writes to the log. Steps run in order: intake, metadata, folders, files, collections, covers, missing. Intake also checks for finished downloads on its own every few minutes.</p>
-      </div>
-
       <div class="card">
         <h2>Fix metadata</h2>
         <textarea id="mdPaths" spellcheck="false" rows="5" style="width:100%;font:12px/1.4 var(--mono)" placeholder="One book folder per line, relative to the library folder (or a full path)&#10;e.g.  Frank Herbert/Dune&#10;      Wicked [B002V8N45C]"></textarea>
@@ -236,7 +292,27 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
         </div>
         <p class="hint" id="mdNote">Matches only these books with your providers, then applies your cleanup rules. Preview writes what would change to the log; Update does it (at most <code>max_per_run</code> a run). Only empty fields are filled unless <code>override_details</code> / <code>override_cover</code> are on.</p>
       </div>
+      <div class="card">
+        <h2>No match found</h2>
+        <div class="scroll"><table><thead><tr><th>Book</th><th>Last tried</th></tr></thead>
+          <tbody id="unmatchedBody"></tbody></table></div>
+      </div>
+    </div>
+  </section>
 
+  <!-- FOLDERS -->
+  <section id="tab-folders" class="hidden">
+    <div class="card fnhead" data-fn="folders"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn hidden" data-clear="folders">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
+    <div class="stack">
+      <div class="card">
+        <h2>Review folder</h2>
+        <p class="hint" style="margin-top:0">Books waiting in the review folder (<code>_unorganized</code>) until you decide where they go.</p>
+        <div class="scroll"><table><thead><tr><th>Book</th><th>Why</th><th></th></tr></thead>
+          <tbody id="folderReviewBody"></tbody></table></div>
+        <p class="hint"><b>Fix folder…</b>: puts the book's path in <b>Fix folders</b> below; fix its author in Audiobookshelf (or add an <code>authors</code> rule) first, then Preview and Move.
+          <b>Compare…</b> (when the book's folder was already taken): the two copies side by side (length, bitrate, format) with a suggestion; keep either one.
+          <b>Dismiss</b>: take it off this list and leave it where it is.</p>
+      </div>
       <div class="card">
         <h2>Fix folders</h2>
         <textarea id="fixPaths" spellcheck="false" rows="5" style="width:100%;font:12px/1.4 var(--mono)" placeholder="One folder per line, relative to the library folder (or a full path)&#10;e.g.  Wicked [B002V8N45C]&#10;      Star Wars Saga"></textarea>
@@ -248,25 +324,96 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
         </div>
         <p class="hint" id="fixNote">Renames only the books in these folders into your folder template. Preview writes the moves to the log; Move does them (at most <code>max_moves_per_run</code> a run). Undo with <b>Undo last folder moves</b>.</p>
       </div>
-
+      <div class="card">
+        <h2>Folder moves</h2>
+        <div class="scroll"><table><thead><tr><th>When</th><th>From</th><th>To</th></tr></thead>
+          <tbody id="movesBody"></tbody></table></div>
+      </div>
       <div class="card">
         <h2>Undo</h2>
-        <div class="actions" style="margin-top:0">
-          <button class="btn danger" id="undoBtn">Undo last folder moves</button>
-          <button class="btn danger" id="resetBtn">Restore original covers</button>
-        </div>
-        <p class="hint">Both follow the Dry run switch. Undo moves reverses only the most recent run that moved folders; click again to go further back.</p>
+        <div class="actions" style="margin-top:0"><button class="btn danger" id="undoBtn">Undo last folder moves</button></div>
+        <p class="hint">Follows the Dry run switch. Reverses only the most recent run that moved folders; click again to go further back.</p>
       </div>
     </div>
+  </section>
 
-    <div class="card" style="margin-top:16px">
+  <!-- FILES -->
+  <section id="tab-files" class="hidden">
+    <div class="card fnhead" data-fn="files"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn" data-runstep="files">Run files now</button><button class="btn hidden" data-clear="files">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
+    <div class="stack"><div class="card">
+        <h2>What it does</h2>
+        <p class="hint" style="margin-top:0"><b>Merge</b> (<code>files.merge_m4b</code>): books made of many audio files become one .m4b with chapters, through Audiobookshelf.
+          <b>Embed</b> (<code>files.embed_metadata</code>): writes the metadata into the files' tags. Set them up on the Config page; see the guide, section 7.</p>
+      </div></div>
+  </section>
+
+  <!-- COLLECTIONS -->
+  <section id="tab-collections" class="hidden">
+    <div class="card fnhead" data-fn="collections"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn" data-runstep="collections">Run collections now</button><button class="btn hidden" data-clear="collections">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
+    <div class="stack"><div class="card">
+        <h2>Managed collections</h2>
+        <div class="scroll"><table><thead><tr><th>Name</th><th>Owner</th></tr></thead>
+          <tbody id="colsBody"></tbody></table></div>
+      </div></div>
+  </section>
+
+  <!-- COVERS -->
+  <section id="tab-covers" class="hidden">
+    <div class="card fnhead" data-fn="covers"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn" data-runstep="covers">Run covers now</button><button class="btn hidden" data-clear="covers">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
+    <div class="stack"><div class="card">
+        <h2>Restore</h2>
+        <div class="actions" style="margin-top:0"><button class="btn danger" id="resetBtn">Restore original covers</button></div>
+        <p class="hint">Follows the Dry run switch. Puts back every cover shelfkeeper changed and removes all overlays.</p>
+      </div></div>
+  </section>
+
+  <!-- MISSING -->
+  <section id="tab-missing" class="hidden">
+    <div class="card fnhead" data-fn="missing"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn" data-runstep="missing">Run missing now</button><button class="btn hidden" data-clear="missing">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
+    <div class="stack"><div class="card">
+        <h2>Missing from your series</h2>
+        <div class="scroll"><table><thead><tr><th>Series</th><th>You have</th><th>Missing</th><th>Checked</th></tr></thead>
+          <tbody id="missingBody"></tbody></table></div>
+        <p class="hint">From Audible's catalog, for libraries with a <code>missing:</code> section (see the guide). Each series is checked again every few days. <b>Want</b> puts a book on the Wanted tab.</p>
+      </div></div>
+  </section>
+
+  <!-- RUNS -->
+  <section id="tab-runs" class="hidden">
+    <div class="card fnhead" data-fn="runs"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn hidden" data-clear="runs">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
+    <div class="grid">
+      <div class="card">
+        <h2>Now</h2>
+        <div class="row"><span>Now</span><b id="sNow">–</b></div>
+        <div class="row"><span>Last run</span><b id="sLast">–</b></div>
+        <div class="row"><span>Next scheduled run</span><b id="sNext">–</b></div>
+        <div class="row"><span>Mode</span><b id="sMode">–</b></div>
+        <div class="row"><span>Audiobookshelf</span><b id="sUrl">–</b></div>
+        <div class="row"><span>Config</span><b id="sCfg">–</b></div>
+      </div>
+      <div class="card">
+        <h2>Run now</h2>
+        <div class="steps" id="steps"></div>
+        <div class="actions" style="margin-top:0">
+          <select id="lib"><option value="">All libraries</option></select>
+        </div>
+        <div class="actions">
+          <button class="btn primary" id="runBtn">Run</button>
+        </div>
+        <p class="hint">Follows the <b>Dry run</b> switch in the top bar: a dry run only writes to the log. Steps run in order: intake, metadata, folders, files, collections, covers, missing. Intake also checks for finished downloads on its own every few minutes.</p>
+      </div>
+    </div>
+    <div class="stack"><div class="card">
       <h2>Jobs</h2>
       <div class="scroll"><table><thead><tr><th>Job</th><th>When</th><th>Next</th><th>Last</th><th></th></tr></thead>
         <tbody id="jobsBody"></tbody></table></div>
-      <p class="hint">Times come from <code>settings.schedule</code>, <code>settings.step_schedules</code> (a step on its own times, or <code>manual</code>: on command only, the default for folders) and <code>intake.interval_minutes</code> on the Config tab. A paused job doesn't run on its schedule, even after a restart; <b>Run now</b> still works.</p>
-    </div>
+      <p class="hint">Times come from <code>settings.schedule</code>, <code>settings.step_schedules</code> (a step on its own times, or <code>manual</code>: on command only, the default for folders) and <code>intake.interval_minutes</code> on the Config page. A paused job doesn't run on its schedule, even after a restart; <b>Run now</b> still works.</p>
+    </div></div>
+  </section>
 
-    <div class="card" style="margin-top:16px">
+  <!-- LOG -->
+  <section id="tab-log" class="hidden">
+    <div class="card">
       <div class="loghead" style="flex-wrap:wrap">
         <h2>Log</h2>
         <div class="actions" style="margin:0">
@@ -398,6 +545,8 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
 
   <!-- IMPORT -->
   <section id="tab-import" class="hidden">
+    <div class="card fnhead" data-fn="import"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn hidden" data-clear="import">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
+    <div class="stack">
     <div class="card">
       <h2>Bulk import</h2>
       <p class="hint" style="margin-top:0">Scan a folder of audiobooks that's mounted in this container (for example an old collection). Each book's author is matched the same way as intake, and you pick which books to put in the library. Nothing in the library is ever overwritten.</p>
@@ -427,15 +576,17 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
         <label class="switch"><input type="checkbox" id="impDry" checked> Dry run</label>
         <button class="btn primary" id="impRunBtn">Import ticked books</button>
       </div>
-      <p class="hint">Books marked <b>author not found</b> go to the unknown-author folder (<code>intake.unknown_author_folder</code>) for you to sort. Hardlink (the default) keeps the originals and uses no extra space; it copies when the folder and the library are on different disks or mounts. Don't use ABS's Embed metadata on hardlinked books that are still seeding. Move takes the books out of the scanned folder. Progress shows in the log on the Dashboard.</p>
+      <p class="hint">Books marked <b>author not found</b> go to the unknown-author folder (<code>intake.unknown_author_folder</code>) for you to sort. Hardlink (the default) keeps the originals and uses no extra space; it copies when the folder and the library are on different disks or mounts. Don't use ABS's Embed metadata on hardlinked books that are still seeding. Move takes the books out of the scanned folder. Progress shows on the Log page.</p>
     </div>
+  </div>
   </section>
 
-  <!-- HISTORY -->
-  <section id="tab-wanted" class="hidden">
+    <section id="tab-wanted" class="hidden">
+    <div class="card fnhead" data-fn="wanted"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn hidden" data-clear="wanted">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
+    <div class="stack">
     <div class="card">
       <h2>Wanted</h2>
-      <p class="hint" style="margin-top:0">Books you want, to get however you like: shelfkeeper doesn't search for or download them (Prowlarr support was removed in 1.7.0). Each one is marked <b>in the library</b> once it arrives. Books come from <b>Want</b> on Missing books (History tab), from here, and from watched series and authors.</p>
+      <p class="hint" style="margin-top:0">Books you want, to get however you like: shelfkeeper doesn't search for or download them (Prowlarr support was removed in 1.7.0). Each one is marked <b>in the library</b> once it arrives. Books come from <b>Want</b> on the Missing books page, from here, and from watched series and authors.</p>
       <div class="actions">
         <select id="wLib" aria-label="Library"></select>
         <input type="text" id="wTitle" placeholder="Title" style="min-width:220px">
@@ -448,47 +599,11 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
         <th>Book</th><th>Status</th><th>Added</th><th></th></tr></thead>
         <tbody id="wBody"></tbody></table></div>
     </div>
+  </div>
   </section>
 
-  <section id="tab-history" class="hidden">
-    <div class="tiles">
-      <div class="tile"><div class="n" id="tCols">–</div><div class="l">collections managed</div></div>
-      <div class="tile"><div class="n" id="tCovers">–</div><div class="l">covers changed</div></div>
-      <div class="tile"><div class="n" id="tMatched">–</div><div class="l">books matched</div></div>
-      <div class="tile"><div class="n" id="tUnmatched">–</div><div class="l">books with no match</div></div>
-      <div class="tile"><div class="n" id="tMoves">–</div><div class="l">folders moved</div></div>
-      <div class="tile"><div class="n" id="tIntake">–</div><div class="l">downloads imported</div></div>
-    </div>
-    <div class="grid">
-      <div class="card" style="grid-column: 1 / -1">
-        <h2>Downloads (intake)</h2>
-        <div class="scroll"><table><thead><tr><th>When</th><th>Download</th><th>Result</th><th>Put in</th></tr></thead>
-          <tbody id="intakeBody"></tbody></table></div>
-      </div>
-      <div class="card" style="grid-column: 1 / -1">
-        <h2>Folder moves</h2>
-        <div class="scroll"><table><thead><tr><th>When</th><th>From</th><th>To</th></tr></thead>
-          <tbody id="movesBody"></tbody></table></div>
-      </div>
-      <div class="card" style="grid-column: 1 / -1">
-        <h2>Missing from your series</h2>
-        <div class="scroll"><table><thead><tr><th>Series</th><th>You have</th><th>Missing</th><th>Checked</th></tr></thead>
-          <tbody id="missingBody"></tbody></table></div>
-        <p class="hint">From Audible's catalog, for libraries with a <code>missing:</code> section (see the guide). Each series is checked again every few days. <b>Want</b> puts a book on the Wanted tab.</p>
-      </div>
-      <div class="card">
-        <h2>No match found</h2>
-        <div class="scroll"><table><thead><tr><th>Book</th><th>Last tried</th></tr></thead>
-          <tbody id="unmatchedBody"></tbody></table></div>
-      </div>
-      <div class="card">
-        <h2>Managed collections</h2>
-        <div class="scroll"><table><thead><tr><th>Name</th><th>Owner</th></tr></thead>
-          <tbody id="colsBody"></tbody></table></div>
-      </div>
-    </div>
-  </section>
 </main>
+</div>
 
 <script>
 // ---------------------------------------------------------------- theme --
@@ -531,15 +646,78 @@ async function api(path, opts = {}) {
   return data;
 }
 
-// ---------------------------------------------------------------- tabs
-document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => {
-  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("on", x === b));
-  ["dash", "config", "import", "wanted", "history", "settings"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab));
-  if (b.dataset.tab === "config" && !cfgLoaded) loadConfig();
-  if (b.dataset.tab === "import") loadImport();
-  if (b.dataset.tab === "settings") { loadTokens(); $("tokNew").classList.add("hidden"); }
-  if (b.dataset.tab === "history") loadHistory();
-  if (b.dataset.tab === "wanted") loadWanted();
+// ---------------------------------------------------------------- pages
+// a left-hand menu; each page has its own address (#metadata) so a page can be bookmarked or reloaded
+const PAGES = ["overview", "intake", "metadata", "folders", "files", "collections", "covers", "missing", "wanted",
+  "import", "runs", "log", "config", "settings"];
+function showPage(t) {
+  let sub = null;
+  if (t === "notifications") { t = "settings"; sub = "notifications"; }   // its settings live on the Settings page
+  if (!PAGES.includes(t)) t = "overview";
+  document.querySelectorAll("#side button").forEach((x) => x.classList.toggle("on", x.dataset.tab === (sub || t)));
+  PAGES.forEach((p) => $("tab-" + p).classList.toggle("hidden", p !== t));
+  if (t === "config" && !cfgLoaded) loadConfig();
+  if (t === "import") loadImport();
+  if (t === "settings") { loadTokens(); $("tokNew").classList.add("hidden");
+    const b = document.querySelector(`.subnav button[data-sub="${sub || "general"}"]`); if (b) b.click(); }
+  if (["overview", "intake", "metadata", "folders", "collections", "covers", "missing"].includes(t)) loadHistory();
+  if (t === "wanted") loadWanted();
+  if (t === "runs") loadJobs();
+  if (t === "intake" || t === "folders") loadReview();
+  if (t === "metadata") loadSugg();
+  if (t === "log" && $("follow").checked) $("log").scrollTop = $("log").scrollHeight;
+  loadOverview();
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll("#side button").forEach((b) => b.addEventListener("click", () => {
+  if (location.hash !== "#" + b.dataset.tab) location.hash = b.dataset.tab; else showPage(b.dataset.tab);
+}));
+window.addEventListener("hashchange", () => showPage(location.hash.slice(1)));
+
+// ------------------------------------------------------------- overview
+const ST_WORD = { ok: "OK", bad: "Error", off: "Off", run: "Running" };
+async function loadOverview() {
+  let d;
+  try { d = await api("/api/overview"); } catch (e) { return; }
+  const dot = (el, st) => { if (el) el.className = "dot " + st; };
+  dot($("ovAbs").querySelector(".dot"), d.abs.ok ? "ok" : d.abs.ok === false ? "bad" : "off");
+  $("ovAbsLine").textContent = (d.abs.detail || "checking…").slice(0, 140);
+  dot($("ovCfg").querySelector(".dot"), d.config.ok ? "ok" : "bad");
+  dot($("cfgDot"), d.config.ok ? "ok" : "bad");
+  $("ovCfgLine").textContent = d.config.ok ? (d.config.dry_run ? "OK - dry run (nothing is changed)" : "OK - live") : d.config.error;
+  dot($("ovRun").querySelector(".dot"), d.running ? "run" : "ok");
+  $("ovRunLine").textContent = d.running ? `${d.running.label} (since ${when(d.running.started)})` : `idle - next scheduled run ${when(d.next_run)}`;
+  const counts = (c) => Object.entries(c).map(([k, v]) => `<span class="count"><b>${v}</b> ${esc(k)}</span>`).join(" ");
+  $("ovGrid").innerHTML = d.functions.map((f) =>
+    `<button class="card ovcard ${f.status}" data-go="${f.id === "notifications" ? "notifications" : f.id}">` +
+    `<div class="t"><span class="dot ${f.status}"></span>${esc(f.label)}<span class="st">${ST_WORD[f.status]}</span></div>` +
+    `<div class="hint" style="margin:0">${esc(f.line)}</div>` +
+    (Object.keys(f.counts).length ? `<div class="fncounts" style="margin:0">${counts(f.counts)}</div>` : "") +
+    (f.errors.length ? `<div class="err">${f.error_count} error(s), latest ${when(f.errors[0].at)}: ${esc(f.errors[0].msg.slice(0, 110))}</div>` : "") +
+    `</button>`).join("");
+  for (const f of d.functions) {
+    dot(document.querySelector(`#side .dot[data-fn="${f.id}"]`), f.status);
+    const h = document.querySelector(`.fnhead[data-fn="${f.id}"]`);
+    if (!h) continue;
+    dot(h.querySelector(".dot"), f.status);
+    h.querySelector(".fntitle").textContent = `${f.label} - ${ST_WORD[f.status]}`;
+    h.querySelector(".fnline").textContent = f.line;
+    h.querySelector(".fncounts").innerHTML = counts(f.counts);
+    h.querySelector(".fnerrs").innerHTML = f.errors.map((e) => `<div><time>${when(e.at)}</time>${esc(e.msg)}</div>`).join("") +
+      (f.error_count > f.errors.length ? `<div class="hint">… and ${f.error_count - f.errors.length} more (see the Log)</div>` : "");
+    h.querySelector("[data-clear]").classList.toggle("hidden", !f.errors.length);
+  }
+}
+$("ovGrid").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-go]");
+  if (b) location.hash = b.dataset.go;
+});
+document.querySelectorAll(".fnhead").forEach((h) => h.addEventListener("click", async (e) => {
+  const c = e.target.closest("[data-clear]");
+  if (c) { await api("/api/overview/clear", { method: "POST", body: JSON.stringify({ id: c.dataset.clear }) }); loadOverview(); return; }
+  const r = e.target.closest("[data-runstep]");
+  if (r) start({ action: "run", only: [r.dataset.runstep], library: null },
+    $("dry").checked ? null : `Run the ${r.dataset.runstep} step for real?`);
 }));
 
 // -------------------------------------------------------------- status
@@ -774,14 +952,14 @@ async function loadReview() {
   try { d = await api("/api/state"); } catch (e) { return; }
   const items = d.intake.filter((r) => r.status === "review");
   const folders = d.folder_review || [];
-  $("reviewCard").classList.toggle("hidden", !items.length && !folders.length);
-  $("reviewBody").innerHTML = folders.map((r) =>
+  $("folderReviewBody").innerHTML = (folders.length ? "" : `<tr><td colspan="3" class="empty">Nothing waiting in the review folder</td></tr>`) + folders.map((r) =>
     `<tr><td class="path">${esc(r.path)}<div class="hint" style="margin:0">${esc(r.title)}</div></td>` +
     `<td>Waiting in the review folder: ${esc(r.reason)}<div class="hint" style="margin:0">was: ${esc(r.from)}</div></td>` +
     `<td style="white-space:nowrap">${r.target ? `<button class="btn" data-cmp="${esc(r.id)}">Compare…</button> ` : ""}` +
     `<button class="btn" data-fix="${esc(r.path)}">Fix folder…</button> ` +
     `<button class="btn" data-id="${esc(r.id)}" data-a="dismiss">Dismiss</button></td></tr>` +
-    (r.target ? `<tr class="hidden" id="cmp-${esc(r.id)}"><td colspan="3"></td></tr>` : "")).join("") + items.map((r) =>
+    (r.target ? `<tr class="hidden" id="cmp-${esc(r.id)}"><td colspan="3"></td></tr>` : "")).join("");
+  $("reviewBody").innerHTML = (items.length ? "" : `<tr><td colspan="3" class="empty">No downloads waiting for review</td></tr>`) + items.map((r) =>
     `<tr><td class="path">${esc(r.name)}</td><td>${esc(r.detail || "")}${r.dest ? `<div class="hint" style="margin:0">library: ${esc(r.dest)}</div>` : ""}` +
     `${r.would_go ? `<div class="hint" style="margin:0">would have gone to: ${esc(r.would_go)}</div>` : ""}</td>` +
     `<td style="white-space:nowrap">${r.dest ? `<button class="btn" data-h="${esc(r.hash)}" data-a="keep">Keep library copy</button> ` : ""}` +
@@ -814,7 +992,7 @@ async function showCompare(id) {
     `<code>${esc(d.old_path)}</code>; <b>Keep library copy</b> removes this copy (ABS entry and files). ` +
     `Listening progress is on the ABS entry that's removed.</p>`;
 }
-$("reviewBody").addEventListener("click", async (ev) => {
+async function onReviewClick(ev) {
   const c = ev.target.closest("button[data-cmp]");
   if (c) { showCompare(c.dataset.cmp); return; }
   const k = ev.target.closest("button[data-keep]");
@@ -853,7 +1031,9 @@ $("reviewBody").addEventListener("click", async (ev) => {
     if (!r.ok) alert(r.error || "failed");
   } catch (e) { alert(e.message); }
   loadReview();
-});
+}
+$("reviewBody").addEventListener("click", onReviewClick);
+$("folderReviewBody").addEventListener("click", onReviewClick);
 loadReview();
 setInterval(loadReview, 30000);
 
@@ -864,9 +1044,8 @@ async function loadSugg() {
   try { d = await api("/api/state"); } catch (e) { return; }
   const rows = d.match_suggestions || [];
   const keep = new Set([...document.querySelectorAll("#suggBody input:checked")].map((x) => x.value));
-  $("suggCard").classList.toggle("hidden", !rows.length);
   $("suggNote").textContent = rows.length ? `${rows.length} suggestion(s)` : "";
-  $("suggBody").innerHTML = rows.map((r) =>
+  $("suggBody").innerHTML = (rows.length ? "" : `<tr><td colspan="5" class="empty">No suggestions. Missing details, then Preview below, looks for books matched to an edition of the wrong length.</td></tr>`) + rows.map((r) =>
     `<tr><td><input type="checkbox" value="${esc(r.id)}"${keep.has(r.id) ? " checked" : ""}></td>` +
     `<td class="path">${esc(r.path || r.title)}<div class="hint" style="margin:0">${esc(r.title)} · files ${hmin(r.file_minutes)}</div></td>` +
     `<td>${esc(r.asin)} · <b>${hmin(r.minutes)}</b><div class="hint" style="margin:0">${esc(r.narrators || "")}</div></td>` +
@@ -1121,14 +1300,14 @@ function showAgent(k) {
   $("agForm").innerHTML = `<div class="field"><label for="af-enabled">Enable agent</label><div><label class="toggle"><input type="checkbox" id="af-enabled" ${saved.length && t.enabled !== false ? "checked" : ""}><span></span></label></div></div>` +
     a.fields.map((f) => fieldHtml(f, t[f.key])).join("");
   const ev = t.events ? (Array.isArray(t.events) ? t.events : [t.events]) : SET.events.filter((e) => e.default).map((e) => e.key);
-  const desc = { import: "A download was put in the library", review: "A download or book is waiting for you on the Dashboard",
+  const desc = { import: "A download was put in the library", review: "A download or book is waiting for review (Downloads or Folders page)",
     error: "A run logged errors, or a download couldn't be imported", run: "A run finished (a short summary)",
     missing: "A book you don't have yet appeared in one of your series" };
   $("agEvents").innerHTML = SET.events.map((e) => `<label><input type="checkbox" value="${e.key}" ${ev.includes(e.key) ? "checked" : ""}>` +
     `<span><b>${esc(e.label)}</b><br><span class="hint" style="margin:0">${esc(desc[e.key] || "")}</span></span></label>`).join("");
   $("agRemove").classList.toggle("hidden", !saved.length);
   $("agMsg").textContent = "";
-  $("agNote").innerHTML = (saved.length > 1 ? `${saved.length - 1} more ${esc(a.label)} target(s) in config.yml are kept as they are (edit those on the Config tab). ` : "") +
+  $("agNote").innerHTML = (saved.length > 1 ? `${saved.length - 1} more ${esc(a.label)} target(s) in config.yml are kept as they are (edit those on the Config page). ` : "") +
     `Tip: write a secret as <code>\${VAR}</code> and put it in your .env, so config.yml never holds it.`;
 }
 function collectAgent() {
@@ -1194,7 +1373,9 @@ $("notifyTestBtn").addEventListener("click", async () => {
 });
 
 refreshStatus(); pollLog(); loadJobs();
-setInterval(() => { if (!$("tab-dash").classList.contains("hidden")) loadJobs(); }, 5000);
+setInterval(() => { if (!$("tab-runs").classList.contains("hidden")) loadJobs(); }, 5000);
+setInterval(loadOverview, 15000);
+showPage(location.hash.slice(1));
 setInterval(refreshStatus, 3000);
 setInterval(pollLog, 1500);
 setInterval(() => { if (!$("tab-import").classList.contains("hidden") || impBusy) loadImport(); }, 2000);
