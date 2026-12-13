@@ -136,7 +136,7 @@ class Audible:
     def __init__(self, region="us", timeout=20):
         self.base = f"https://{AUDIBLE_HOSTS[region]}/1.0/catalog/products"
         self.timeout = timeout
-        self.groups = "contributors,series,product_desc"
+        self.groups = "contributors,series,product_desc,product_attrs"
 
     @staticmethod
     def _parse(p):
@@ -146,7 +146,7 @@ class Audible:
         series = [s.get("title") for s in p.get("series") or [] if s.get("title")]
         return {"asin": p.get("asin"), "title": p["title"], "authors": [a for a in authors if a],
                 "narrators": [n.get("name") for n in p.get("narrators") or [] if n.get("name")],
-                "series": series[0] if series else None}
+                "series": series[0] if series else None, "runtime": p.get("runtime_length_min")}
 
     def by_asin(self, asin):
         try:

@@ -42,7 +42,7 @@ POSITIONS = {"top-left", "top", "top-right", "left", "center", "right",
 ENRICH_KEYS = {"enabled", "sources", "fields", "filter", "original_year", "original_year_tag",
                "hardcover_token", "contact_email", "max_per_run", "retry_days"}
 MATCH_KEYS = {"enabled", "providers", "when_missing", "filter", "override_cover", "square_covers",
-              "override_details", "retry_unmatched_days", "max_per_run", "rematch"}
+              "override_details", "retry_unmatched_days", "max_per_run", "rematch", "length_check"}
 CLEANUP_KEYS = {"enabled", "filter", "genre_map", "drop_genres", "split_genres", "genre_case",
                 "max_genres", "tag_map", "drop_tags", "add_tags", "author_map", "narrator_map",
                 "series_map", "publisher_map", "language_map", "normalize_initials",
@@ -74,6 +74,10 @@ def _check_metadata(m, where):
         _check_keys(mc, MATCH_KEYS, f"{where}.match")
         if mc.get("square_covers", "pad") not in ("pad", "crop", False):
             raise ConfigError(f"{where}.match.square_covers: pad (whole cover on a blurred square), crop, or false")
+        from .lengths import check_config as _check_lengths
+        probs = _check_lengths(mc.get("length_check"), f"{where}.match.length_check")
+        if probs:
+            raise ConfigError("; ".join(probs))
         bad = set(_as_list(mc.get("when_missing", []))) - set(MISSING_CHECKS)
         if bad:
             raise ConfigError(f"{where}.match.when_missing: unknown {sorted(bad)}; "

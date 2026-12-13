@@ -106,7 +106,7 @@ Repeat until the log shows what you want.
 - **Needs review**: appears only when intake has a download for you to decide on (see 7.6).
 - **Run now**: choose steps, a library, and dry run or live, then **Run**. Steps that run on command only (**metadata** and **folders**, unless you changed them) start unticked. Metadata and folder correction only touch the books and folders you point them at: use **Fix metadata** and **Fix folders** for that. Only one run happens at a time. Starting one while another is running is refused.
 - **Needs review**: downloads intake left for you, and books waiting in the review folder (`_unorganized`) with the reason; **Fix folder…** and **Dismiss** for those (see 8).
-- **Fix metadata**: matching and cleanup for the books you list, one folder per line, relative to the library folder (`Frank Herbert/Dune`) or as a full path. **Missing details** fills in the books missing an ASIN (or whatever `when_missing` lists); **Author fixes** the books your `authors` rules would change (see 6.3). **Preview** writes what would change to the log, **Update** does it (see 6).
+- **Fix metadata**: matching and cleanup for the books you list, one folder per line, relative to the library folder (`Frank Herbert/Dune`) or as a full path. **Missing details** lists the books missing an ASIN (or whatever `when_missing` lists) and those matched to an edition of the wrong length; **Author fixes** the books your `authors` rules would change (see 6.3). **Preview** writes what would change to the log, **Update** does it (see 6).
 - **Fix folders**: folder correction for the folders you list, one per line, relative to the library folder (`Wicked [B002V8N45C]`, `Star Wars Saga`) or as a full path. **No author folder** fills in the book folders that sit straight in the library folder. **Preview** writes the moves to the log, **Move** does them (see 8).
 - **Undo**: **Undo last folder moves** and **Restore original covers**. Both follow the Dry run switch.
 - **Jobs**: every scheduled job: the main run, steps on their own schedule (`step_schedules` below), steps that run on command only and the download check. Each shows when it runs, its next and last run, **Run now** and **Pause** (on-command jobs have only **Run now**). A paused job skips its schedule until you resume it, also after a restart (kept in `config/state/jobs.json`).
@@ -171,7 +171,7 @@ metadata:
 
 **Only the books you point it at** (since 1.5.0): metadata isn't changed on a schedule. To update books:
 
-1. On the Dashboard, under **Fix metadata**, list the book folders, one per line: relative to the library folder (`Frank Herbert/Dune`) or a full path. A folder can hold many books (`Frank Herbert` updates every book inside it). **Missing details** fills in every book missing a field in `when_missing` (an ASIN by default).
+1. On the Dashboard, under **Fix metadata**, list the book folders, one per line: relative to the library folder (`Frank Herbert/Dune`) or a full path. A folder can hold many books (`Frank Herbert` updates every book inside it). **Missing details** lists every book missing a field in `when_missing` (an ASIN by default) and every book matched to an Audible edition whose length is more than 5 minutes from its files.
 2. Click **Preview** and read the log: which books would be matched, and through which provider.
 3. Click **Update**. Each run does at most `max_per_run` books; click again for the next batch.
 
@@ -182,7 +182,20 @@ New books that intake files or you import aren't matched on their own any more: 
 To check **every** book instead, as before 1.5.0, set `metadata.scope: library`. It then runs on command (the **Metadata** job, or `--only metadata`), or in the main run with `settings.step_schedules: { metadata: run }` (see 5).
 
 - **Matching** runs ABS's own quick match, the same as the Match button. It tries each provider in order until one matches.
-  - A book you point at is matched even if nothing is missing or it was matched before. With `scope: library`, only books missing a field in `when_missing` are matched; a matched book isn't matched again, and unmatched books are retried after `retry_unmatched_days`.
+  - **A book is only matched again when its match is wrong or missing** (since 1.11.0, `length_check`). Shelfkeeper compares the length Audible gives for the book's ASIN with the length of its files:
+    - within `tolerance_minutes` (5): the match is right and the book is left alone, even when you point at it;
+    - further off: it's matched to an Audible edition whose length fits (its details replaced, as the old ones belong to another edition). If no edition fits, it's left as it is and the log says so. That's often a sign the files themselves are incomplete or doubled;
+    - no ASIN, or one Audible doesn't know in any region: it counts as not matched.
+
+    Lengths come from Audible's public catalog, 50 books a request, and are kept for 30 days in `state/runtimes.json`. `length_check: false` turns this off: then a book you point at is matched even if nothing is missing.
+
+    ```yaml
+    match:
+      length_check:
+        tolerance_minutes: 5
+        regions: [us, ca, uk, au]     # Audible stores to look an ASIN up in, in order
+    ```
+  - With `scope: library`, books missing a field in `when_missing` and books whose length is off are matched; a matched book isn't matched again (unless its length is off), and books with no match, or no edition of the right length, are retried after `retry_unmatched_days`.
   - With `override_details: false` it only fills empty fields.
   - **Covers come out square.** Audible's covers are square; other providers give tall book covers. When a match brings in a new cover that isn't square, shelfkeeper makes it square: the whole cover centred on a blurred, darkened copy of itself, so nothing is cut off (`square_covers: pad`, the default). `crop` takes the centre square instead; `false` leaves covers as they come. Covers a match didn't change are never touched.
   - `max_per_run` limits each run.
@@ -202,10 +215,10 @@ metadata:
     contact_email: ${OPENLIBRARY_CONTACT}
 ```
 
-- **isbn**: a print edition's ISBN-13 (the audiobook itself usually has none).
+- **isbn**: a print edition's ISBN-13 (the audiobook itself usually has none), **only for books with no ASIN**: an ASIN already identifies the book. `isbn_with_asin: true` looks one up for every book. An English book only gets an English-language ISBN (978-0, 978-1, 979-8), never a translation's.
 - **original_year**: when the book first came out. By default it's added as a tag, `First published 1839` (`original_year_tag`), so ABS's year stays the audiobook's; `original_year: year` replaces the year instead. Nothing is added when it's the same year as the audiobook.
 - **series**: only for books with no series.
-- A result is used only when its title and an author agree with the book.
+- A result is used only when its title and an author agree with the book: `Aftermath` for `Aftermath: Star Wars`, but not `Star Wars: Die letzte Prophezeiung` for `Star Wars: New Jedi Order: Edge of Victory II: Rebirth`. For an English book, results that only list other languages' ISBNs (translations) are skipped, and a book by the author comes before a retelling that credits them further down. A "series" named after the book itself (`David Copperfield #1`) isn't used.
 
 Each source is used within its own rules:
 
@@ -804,7 +817,7 @@ A token works only on `/api/` and can't create or revoke tokens. A read-only tok
 | `GET /api/folders/no-author` | Book folders straight in the library folder, with no author folder above them (`?library=` for one library). |
 | `GET /api/authors/changes` | Books whose author list or author folder the `authors` rules would change, with the new list and folder (`?library=`). |
 | `POST /api/folders/review/dismiss` | Take a book off the review list (`{"id": "..."}`); it stays where it is. |
-| `GET /api/metadata/needs-match` | Books missing what `metadata.match.when_missing` lists (an ASIN by default), with their folder paths (`?library=` for one library). |
+| `GET /api/metadata/needs-match` | Books missing what `metadata.match.when_missing` lists (an ASIN by default), and books whose Audible length is more than `length_check.tolerance_minutes` from their files (`why`), with their folder paths (`?library=` for one library). |
 | `POST /api/jobs/<id>/run`, `/pause`, `/resume` | Run a job now, or pause or resume its schedule. Ids: `run`, a step name, `intake`. |
 | `GET /api/state` | History: imports, folder moves, unmatched books, collections, missing books. |
 | `GET /api/logs?after=<seq>` | Recent log lines after a sequence number. |

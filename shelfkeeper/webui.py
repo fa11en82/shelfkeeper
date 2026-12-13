@@ -155,6 +155,7 @@ def create_app(runner, config_path):
         from .api import ABS, ABSError
         from .items import Book, _as_list
         from .metadata import MISSING_CHECKS
+        from .lengths import audible_runtimes, length_cfg, verdict
         try:
             cfg = load(config_path)
             api = ABS(cfg.url, cfg.token, timeout=cfg.settings["request_timeout"], dry_run=True)
@@ -166,11 +167,16 @@ def create_app(runner, config_path):
                     continue
                 mc = (lc.metadata or {}).get("match") or {}
                 checks = [MISSING_CHECKS[m] for m in _as_list(mc.get("when_missing", ["asin"]))]
-                for it in api.items(lib["id"]):
-                    b = Book.from_api(it)
-                    if not b.missing and b.rel_path and any(c(b) for c in checks):
+                books = [Book.from_api(it) for it in api.items(lib["id"])]
+                books = [b for b in books if not b.missing and b.rel_path]
+                # matched to the wrong edition (Audible's length more than tolerance_minutes from the files)
+                lcfg = length_cfg(mc)
+                rt = audible_runtimes([b.asin for b in books if b.asin], lcfg["regions"], state_dir) if lcfg else {}
+                for b in books:
+                    v, why = verdict(b, rt, lcfg) if lcfg else (None, "")
+                    if v == "off" or any(c(b) for c in checks):
                         out.append({"library": lib["name"], "path": b.rel_path, "title": b.title,
-                                    "author": ", ".join(b.authors)})
+                                    "author": ", ".join(b.authors), "why": why if v == "off" else "missing"})
         except (ConfigError, ABSError) as e:
             return jsonify(ok=False, error=str(e)), 400
         return jsonify(ok=True, books=sorted(out, key=lambda x: x["path"].lower()))

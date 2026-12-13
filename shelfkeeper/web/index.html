@@ -215,7 +215,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
         <textarea id="mdPaths" spellcheck="false" rows="5" style="width:100%;font:12px/1.4 var(--mono)" placeholder="One book folder per line, relative to the library folder (or a full path)&#10;e.g.  Frank Herbert/Dune&#10;      Wicked [B002V8N45C]"></textarea>
         <div class="actions">
           <select id="mdLib"><option value="">All libraries</option></select>
-          <button class="btn" id="mdFind" title="Fill in the books missing what metadata.match.when_missing lists (an ASIN by default)">Missing details</button>
+          <button class="btn" id="mdFind" title="Books missing what metadata.match.when_missing lists (an ASIN by default), and books matched to an Audible edition whose length is more than 5 minutes from their files">Missing details</button>
           <button class="btn" id="mdAuthors" title="Fill in the books whose author list or author folder your authors rules would change">Author fixes</button>
           <button class="btn" id="mdPreview">Preview</button>
           <button class="btn primary" id="mdRun">Update</button>
@@ -625,7 +625,10 @@ $("mdFind").addEventListener("click", async () => {
     const lib = $("mdLib").value;
     const d = await api("/api/metadata/needs-match" + (lib ? `?library=${encodeURIComponent(lib)}` : ""));
     $("mdPaths").value = d.books.map((b) => b.path).join("\n");
-    $("mdNote").textContent = `${d.books.length} book(s) missing details. Remove any you want left alone, then Preview.`;
+    const off = d.books.filter((b) => b.why && b.why !== "missing").length;
+    $("mdNote").textContent = `${d.books.length - off} book(s) missing details` +
+      (off ? `, ${off} matched to an edition whose length is more than 5 minutes off` : "") +
+      ". Remove any you want left alone, then Preview.";
   } catch (e) { alert(e.message); }
   $("mdFind").disabled = false;
 });

@@ -19,7 +19,7 @@ import requests
 
 from . import __version__
 from .api import ABSError
-from .intake import _overlap, _same_title, split_authors
+from .intake import _overlap, norm_text, split_authors
 from .items import Book, matches, _as_list
 
 log = logging.getLogger("shelfkeeper.enrich")
@@ -40,6 +40,38 @@ def _short_titles(title):
     return out
 
 
+def _title_ok(hit_title, book_title):
+    """Is this search result the same book? Full title (with or without bracketed notes) close enough, or the
+    result is just the book's main title ('Aftermath' for 'Aftermath: Star Wars'), or it shares the part before
+    the colon AND its own subtitle is in the book's title. 'Star Wars: Die letzte Prophezeiung' is not
+    'Star Wars: New Jedi Order: ... Rebirth' just because both start with 'Star Wars'."""
+    from difflib import SequenceMatcher
+    h = norm_text(hit_title)
+    if not h:
+        return False
+    full = _short_titles(book_title)
+    for t in full[:2]:
+        n = norm_text(t)
+        if n and (h == n or SequenceMatcher(None, h, n).ratio() >= 0.9):
+            return True
+    plain = re.sub(r"\s*[\[(][^\])]*[\])]\s*", " ", book_title).strip()    # without (Unabridged) etc.
+    main = norm_text(re.split(r"\s*:\s*|\s+-\s+", plain)[0])
+    if h == main:
+        return True
+    parts = re.split(r"\s*:\s*|\s+-\s+", hit_title, maxsplit=1)
+    if len(parts) == 2 and norm_text(parts[0]) == main:
+        rest = norm_text(parts[1])
+        return bool(rest) and rest in norm_text(plain)
+    return False
+
+
+def _foreign_only(isbns):
+    """True when a result lists ISBN-13s and none of them is from an English-language group: a translation."""
+    clean = [re.sub(r"[^0-9Xx]", "", str(i)) for i in isbns or []]
+    thirteen = [i for i in clean if len(i) == 13 and i[:3] in ("978", "979")]
+    return bool(thirteen) and not any(i[:4] in ("9780", "9781", "9798") for i in thirteen)
+
+
 def _isbn13(isbns, english=True):
     """An ISBN-13 from the list: for English books one from an English-language group (978-0, 978-1,
     979-8) first, as sources list every translation's ISBNs too. Else the first ISBN-13, then ISBN-10."""
@@ -49,8 +81,8 @@ def _isbn13(isbns, english=True):
         en = [i for i in thirteen if i[:4] in ("9780", "9781", "9798")]
         if en:
             return en[0]
-        return next((i.upper() for i in clean if len(i) == 10 and i[0] in "01"), None) or \
-            (thirteen[0] if thirteen else None)
+        # an English book never gets a translation's ISBN (2026-12-13: a German one was picked)
+        return next((i.upper() for i in clean if len(i) == 10 and i[0] in "01"), None)
     return (thirteen[0] if thirteen else None) or next((i.upper() for i in clean if len(i) == 10), None)
 
 
@@ -97,10 +129,17 @@ class Source:
                 # title + author first; then the title alone, as popular books drown in summaries
                 # and study guides when the author's name is in the query
                 for a in ([author, ""] if author else [""]):
-                    for hit in self._search(title, a):
-                        if any(_same_title(hit["title"], t) for t in _short_titles(book.title)) and \
-                                (not book.authors or _overlap(hit["authors"], book.authors)):
-                            return hit
+                    english = (book.language or "English").lower() in ("english", "en", "eng")
+                    ok = [h for h in self._search(title, a)
+                          if _title_ok(h["title"], book.title)
+                          and (not book.authors or _overlap(h["authors"], book.authors))
+                          and not (english and _foreign_only(h["isbns"]))]
+                    if ok:
+                        # the book itself before a retelling that lists the author further down
+                        # (Wishbone's 'The Legend of Sleepy Hollow' credits Washington Irving third)
+                        lead = [h for h in ok if book.authors and h["authors"]
+                                and _overlap(h["authors"][:1], book.authors[:1])]
+                        return (lead or ok)[0]
         except requests.HTTPError as e:
             code = e.response.status_code if e.response is not None else 0
             if code in (401, 403, 429):
@@ -193,7 +232,9 @@ def make_sources(ecfg, chosen):
 
 def _wanted(b, fields, ecfg):
     want = []
-    if "isbn" in fields and not b.isbn:
+    # an ISBN only for books with no ASIN: a book Audible knows is already identified (isbn_with_asin: true
+    # looks one up for those too)
+    if "isbn" in fields and not b.isbn and (not b.asin or ecfg.get("isbn_with_asin", False)):
         want.append("isbn")
     if "series" in fields and not b.series:
         want.append("series")
@@ -253,7 +294,10 @@ def run_enrich(api, books, ecfg, state, dry, chosen=False):
             isbn = _isbn13(hit.get("isbns"), english=(b.language or "English").lower() in ("english", "en", "eng"))
             if "isbn" in want and "isbn" not in found and isbn:
                 found["isbn"] = (isbn, src.name)
-            if "series" in want and "series" not in found and hit["series"]:
+            if "series" in want and "series" not in found and hit["series"] and \
+                    norm_text(hit["series"][0]) != norm_text(_short_titles(b.title)[-1]):
+                # a "series" named after the book itself ('David Copperfield #1') is just how a site
+                # groups its editions
                 found["series"] = (hit["series"], src.name)
             y = hit["year"]
             if "original_year" in want and "original_year" not in found and y and 1400 <= y <= time.gmtime().tm_year \
