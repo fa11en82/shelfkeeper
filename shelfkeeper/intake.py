@@ -57,7 +57,7 @@ DEFAULTS = {
     "category": "audiobooks",
     "interval_minutes": 10,
     "settle_minutes": 5,
-    "mode": "copy",                  # copy | hardlink (falls back to copy across file systems) | move
+    "mode": "hardlink",              # hardlink (default; copies across file systems) | copy | move
     "unknown_author_folder": "_unorganized",
     "multi_author": "auto",          # auto (library's majority) | combined | first
     "initials": "auto",              # auto | compact ("J.R.R.") | spaced ("J. R. R.") | keep
@@ -549,8 +549,24 @@ def plan_book(local, label, style, ic, aud=None, strip_author=False):
             or (style.existing_copy(folder, as_named) if as_named != book else None)}
 
 
+def hardlinked(path):
+    """True when any file in path (a file or folder) has another hardlink, e.g. the download
+    it was linked from. Writing into such a file changes the download too."""
+    if os.path.isfile(path):
+        return os.stat(path).st_nlink > 1
+    for root, _dirs, files in os.walk(path):
+        for f in files:
+            try:
+                if os.lstat(os.path.join(root, f)).st_nlink > 1:
+                    return True
+            except OSError:
+                pass
+    return False
+
+
 def place(local, dest, mode):
-    """Put a file or folder at dest: copy | hardlink | move. Never half there under its real name."""
+    """Put a file or folder at dest: copy | hardlink | move. Never half there under its real name.
+    Returns True when the result shares files with the source (hardlinked)."""
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     if mode == "move":
         try:
@@ -560,6 +576,7 @@ def place(local, dest, mode):
             shutil.rmtree(local) if os.path.isdir(local) else os.remove(local)
     else:
         _copy(local, dest, link=mode == "hardlink")
+    return mode == "hardlink" and hardlinked(dest)
 
 
 # ------------------------------------------------------------- the step --
@@ -741,14 +758,14 @@ def run_intake(api, library, lib_folders, ic, state, dry, notifier=None, authors
             imported += 1
             continue
         try:
-            place(local, dest, ic["mode"])
+            linked = place(local, dest, ic["mode"])
         except (OSError, IntakeError) as e:
             log.error("[%s] intake: '%s' failed: %s", name, label, e)
             done[h] = {"name": label, "status": "error", "detail": str(e)[:200], "at": time.time()}
             continue
         status = "unorganized" if unknown else "imported"
         done[h] = {"name": label, "status": status, "library": name, "dest": rel, "author_source": source, "sources": details,
-                           "new_author": new_author, "at": time.time()}
+                           "new_author": new_author, "at": time.time(), "linked": linked}
         _after_import(dc, t, ic, done[h], name)
         state.save()
         log.info("[%s] intake: %s  ->  %s  (%s)", name, label, rel, how)

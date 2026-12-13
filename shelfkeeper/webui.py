@@ -440,7 +440,7 @@ def create_app(runner, config_path):
     def import_run():
         body = request.get_json(silent=True) or {}
         ids = [str(x) for x in body.get("ids") or []]
-        mode = str(body.get("mode") or "copy")
+        mode = str(body.get("mode") or "hardlink")
         dry = bool(body.get("dry_run", True))
         if not ids:
             return jsonify(ok=False, error="tick the books to import"), 400

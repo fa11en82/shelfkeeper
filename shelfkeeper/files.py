@@ -8,10 +8,18 @@ copy of every original file in its metadata/cache folder.
 Each book's metadata is fingerprinted. The first run only records the
 fingerprints (unless embed_existing is on), so it doesn't rewrite the whole
 library; after that a book is embedded again whenever its metadata changes.
+
+Hardlinked books are skipped (skip_hardlinked, default on). ABS writes the new tags into the
+existing file, so for a book hardlinked from a download that is still seeding it would change
+the download as well, and the torrent would fail its check. A book is skipped while any of its
+files has another link (seen through the library mount), or, when shelfkeeper can't see the
+library, while intake or bulk import recorded that it was linked. It's embedded once the
+download is gone.
 """
 import hashlib
 import json
 import logging
+import os
 import time
 
 from .api import ABSError
@@ -19,7 +27,7 @@ from .items import ConfigError, matches, validate_filter
 
 log = logging.getLogger("shelfkeeper.files")
 
-EMBED_KEYS = {"enabled", "filter", "backup", "chapters", "embed_existing", "max_per_run"}
+EMBED_KEYS = {"enabled", "filter", "backup", "chapters", "embed_existing", "max_per_run", "skip_hardlinked"}
 MERGE_KEYS = {"enabled", "filter", "min_files", "codec", "bitrate", "channels", "max_per_run",
               "timeout_minutes", "retry_failed_days"}
 FILES_KEYS = {"embed_metadata", "merge_m4b"}
@@ -43,6 +51,8 @@ def check_config(fc, where):
             raise ConfigError(f"{where}.embed_metadata: unknown key(s) {sorted(extra)}; allowed: {sorted(EMBED_KEYS)}")
         if em.get("filter") is not None:
             validate_filter(em["filter"], f"{where}.embed_metadata.filter")
+        if "skip_hardlinked" in em and not isinstance(em["skip_hardlinked"], bool):
+            raise ConfigError(f"{where}.embed_metadata.skip_hardlinked must be true or false")
         if int(em.get("max_per_run", 50)) < 1:
             raise ConfigError(f"{where}.embed_metadata.max_per_run must be 1 or more")
     mc = fc.get("merge_m4b")
@@ -68,8 +78,25 @@ def fingerprint(b):
     return hashlib.sha1(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
-def run_embed(api, library, books, ec, state, dry):
-    """Embed metadata into books whose metadata changed. Returns how many were sent to ABS."""
+def _linked_records(state, lib_name):
+    """Library folders intake / bulk import put in as hardlinks."""
+    return {(r.get("dest") or "").strip("/") for r in (state.data.get("intake") or {}).values()
+            if r.get("linked") and r.get("library") == lib_name and r.get("dest")}
+
+
+def is_hardlinked(b, pm, records):
+    """-> (linked?, how we know)."""
+    local = pm.local(b.path) if pm else b.path
+    if local and os.path.exists(local):
+        from .intake import hardlinked
+        return hardlinked(local), "seen"
+    rel = (b.rel_path or "").strip("/")
+    return any(rel == r or rel.startswith(r + "/") or r.startswith(rel + "/") for r in records), "recorded"
+
+
+def run_embed(api, library, books, ec, state, dry, pm=None):
+    """Embed metadata into books whose metadata changed. Returns how many were sent to ABS.
+    pm: a folders.PathMap to find the books' folders in this container (hardlink check)."""
     if ec is None or ec is False:
         return 0
     if ec is True:
@@ -92,6 +119,19 @@ def run_embed(api, library, books, ec, state, dry):
             baseline += 1
             continue
         todo.append((b, fp))
+    if todo and ec.get("skip_hardlinked", True):
+        records, keep = _linked_records(state, name), []
+        for b, fp in todo:
+            linked, how = is_hardlinked(b, pm, records)
+            if linked:
+                log.info("[%s] embed metadata: skipping '%s': its files are hardlinked to a download (%s), and "
+                         "ABS writes tags into the file itself, which would change the download too. Tried again "
+                         "next run%s", name, b.title, "still linked" if how == "seen" else "recorded at import",
+                         "" if how == "seen" else " (mount the library into shelfkeeper so it can see when the "
+                         "download is gone)")
+                continue
+            keep.append((b, fp))
+        todo = keep
     if baseline:
         log.info("[%s] embed metadata: first run, noted %d books as they are now; from now on a book's files "
                  "are updated when its metadata changes (embed_existing: true does the whole library)", name, baseline)

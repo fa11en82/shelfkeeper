@@ -338,11 +338,20 @@ The **History** tab shows what each source said for every download.
 
 | `mode` | What happens |
 |---|---|
-| `copy` (default) | Copies the files. Seeding and syncing are not affected. |
-| `hardlink` | Links the files instead, which takes no extra space. Only possible when the download folder and the library are on the same file system; otherwise it copies and says so once in the log. |
+| `hardlink` (default) | Links the files instead of copying them: the book appears in the library and the download keeps seeding, with no extra disk space. Only possible when the download folder and the library are on the same file system and inside one container mount; otherwise it copies and says so once in the log. |
+| `copy` | Copies the files. Seeding and syncing are not affected, but the book takes its space twice. |
 | `move` | Moves the files. A torrent client can no longer seed them. With a watch folder, this empties it. |
 
 Files are placed under a temporary `*.shelfkeeper-partial` name and the size is checked before the folder gets its real name, so ABS never sees half a book.
+
+**Why hardlink is the default (1.8.0).** A hardlink is a second name for the same file on disk. The library gets the book at once, the torrent keeps seeding from the original name, and nothing is stored twice; when the client later deletes the download, the library copy stays. Moving or renaming the library folder (folder correction) doesn't affect the download either.
+
+**What not to do with hardlinked books.** Both names share one file, so anything that writes *into* the file changes the download too, and the torrent then fails its check:
+- **ABS's Embed metadata** writes the new tags into the existing file. shelfkeeper's own embed step skips books that are still linked (`skip_hardlinked`, section 9.2) and embeds them once the download is gone. Don't use **Embed metadata** in ABS's own menus on a book that's still seeding.
+- **Merging into one m4b** is fine: it writes a new file and only takes the originals out of the library folder.
+- Covers, `metadata.json`/`.opf` and folder moves are separate files or renames, so they're fine too.
+
+For hardlinks to work in Docker, the download folder and the library must be inside the **same container mount** (for example `- /srv/media:/srv/media`, holding both). Two separate mounts count as two file systems even on the same disk, and intake then copies (the log says so once). Set `mode: copy` to always copy.
 
 ### 7.6 After the import, and reviews
 
@@ -394,7 +403,7 @@ For a folder of audiobooks that's already on disk (an old collection, a friend's
 1. Mount the folder into the container, next to the library (folder correction's mount), for example `- /mnt/old-audiobooks:/import` in `docker-compose.yml`.
 2. On the **Import** tab, pick the library, type the folder (`/import`) and click **Scan**.
 3. Each book gets a row: where it would go and why (the same author matching and folder naming as intake, using the library's `intake:` settings, or intake's defaults when the library has none, and its `authors` rules). The book folder keeps its name, except that a leading author name is dropped because the book already goes into that author's folder: `Martha Wells - All Systems Red` becomes `Martha Wells/All Systems Red`. Books already in the library, under either name, can't be ticked.
-4. Tick the books you want, pick **Copy**, **Hardlink** or **Move**, and click **Import ticked books**. **Dry run** (ticked at first) only writes to the log. When it's done, ABS scans the library.
+4. Tick the books you want, pick **Hardlink** (the default, see 7.5), **Copy** or **Move**, and click **Import ticked books**. **Dry run** (ticked at first) only writes to the log. When it's done, ABS scans the library.
 
 What counts as a book: a folder with audio files in it, or a folder whose audio is only in disc folders (`CD1`, `Disc 2`, `Part 3`). Loose audio files right in the scanned folder are a book each. Up to 1000 books per scan.
 
@@ -472,10 +481,13 @@ Writes the library's metadata (title, authors, narrators, series, genres, descri
         chapters: false       # true = also write ABS's chapters into the files
         embed_existing: false # true = also do every book on the first run, max_per_run at a time
         max_per_run: 50
+        skip_hardlinked: true # leave books whose files are hardlinked to a download alone (see below)
         # filter: { genre: Fantasy }
 ```
 
 `embed_metadata: true` uses those defaults.
+
+**Hardlinked books are skipped.** ABS writes the new tags into the existing audio file. For a book that intake or bulk import hardlinked (the default since 1.8.0, section 7.5), that file is also the download your client is seeding, so embedding would change it and the torrent would fail its check. So a book is skipped while any of its files has another link, and embedded on a later run once the download is gone. shelfkeeper checks the files through the library mount (with `folders.path_map` when the paths differ). When it can't see the library, it goes by what intake and bulk import recorded at import time; then those books are skipped until you mount the library. `skip_hardlinked: false` turns this off; only do that if you don't seed the downloads.
 
 How it works:
 - **Only changed books.** shelfkeeper remembers a fingerprint of each book's metadata. The first run only notes how every book is now. After that, a book is embedded again whenever its metadata changes, for example after a match or a cleanup rule in the same run. To do the whole library once, set `embed_existing: true` before the first run.

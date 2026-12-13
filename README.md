@@ -50,7 +50,7 @@ watch folder.
 3. **File it the way your library already looks.** Existing author folders are reused even when spelled slightly
    differently (`J.N. Chaney` = `J. N. Chaney`); new ones follow your library's habits for initials and co-authors; a
    book goes inside its series folder when there is one.
-4. **Copy, hardlink or move** it in under a temporary name, check the size, then give it its real name, so ABS never
+4. **Hardlink** it in (the default: the download keeps seeding and no space is used twice; or copy or move) under a temporary name, check the size, then give it its real name, so ABS never
    sees half a book. Then ABS scans.
 5. **Finish the download.** It gets your tags (also per tracker) and moves to another category, for example `seeding`,
    as far as the client supports that.
@@ -66,7 +66,7 @@ said about the author.
       # or type: transmission / deluge / rtorrent / sabnzbd / nzbget / folder (see the guide)
       category: audiobooks
       path_map: { /data/torrents: /downloads }     # the client's path -> the path inside the container
-      mode: copy                                   # or hardlink / move
+      mode: hardlink                               # the default (or copy / move)
       after_import: { category: seeding }
 ```
 
@@ -100,7 +100,7 @@ Published for amd64 and arm64:
 - Docker Hub: [`fa11en82/shelfkeeper`](https://hub.docker.com/r/fa11en82/shelfkeeper)
 - GitHub Container Registry: `ghcr.io/fa11en82/shelfkeeper`
 
-Tags: `latest`, the version (`1.7.0`) and `major.minor` (`1.7`). What changed in each version: [CHANGELOG](CHANGELOG.md). Update with `docker compose pull && docker compose up -d`.
+Tags: `latest`, the version (`1.8.0`) and `major.minor` (`1.8`). What changed in each version: [CHANGELOG](CHANGELOG.md). Update with `docker compose pull && docker compose up -d`.
 
 To build it yourself instead, clone the repo, swap `image:` for `build: .` in `docker-compose.yml`, and run `docker compose up -d --build`.
 

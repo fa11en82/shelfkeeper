@@ -318,14 +318,14 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
         <tbody id="impBody"></tbody></table></div>
       <div class="actions">
         <div class="seg" role="radiogroup" aria-label="How">
-          <label><input type="radio" name="impMode" value="copy" checked> Copy</label>
-          <label><input type="radio" name="impMode" value="hardlink"> Hardlink</label>
+          <label><input type="radio" name="impMode" value="hardlink" checked> Hardlink</label>
+          <label><input type="radio" name="impMode" value="copy"> Copy</label>
           <label><input type="radio" name="impMode" value="move"> Move</label>
         </div>
         <label class="switch"><input type="checkbox" id="impDry" checked> Dry run</label>
         <button class="btn primary" id="impRunBtn">Import ticked books</button>
       </div>
-      <p class="hint">Books marked <b>author not found</b> go to the unknown-author folder (<code>intake.unknown_author_folder</code>) for you to sort. Hardlink copies when the folder and the library are on different disks. Move takes the books out of the scanned folder. Progress shows in the log on the Dashboard.</p>
+      <p class="hint">Books marked <b>author not found</b> go to the unknown-author folder (<code>intake.unknown_author_folder</code>) for you to sort. Hardlink (the default) keeps the originals and uses no extra space; it copies when the folder and the library are on different disks or mounts. Don't use ABS's Embed metadata on hardlinked books that are still seeding. Move takes the books out of the scanned folder. Progress shows in the log on the Dashboard.</p>
     </div>
   </section>
 

@@ -99,7 +99,7 @@ locations with its own paths.
          - ./config:/config
          - /srv/media/audiobooks:/audiobooks
    ```
-   Planning to use `mode: hardlink` for intake? Hardlinks only work inside a single mount. Mount one parent folder
+   Using intake? Its default, `mode: hardlink`, only works inside a single mount (otherwise it copies). Mount one parent folder
    that holds both the library and the downloads (for example `- /srv/media:/srv/media`) and use those paths
    everywhere, including in ABS.
 2. Apply it: `docker compose up -d`.
@@ -186,7 +186,7 @@ Apply it: `docker compose up -d`.
          category: audiobooks
          path_map:                              # the client's path : the same folder in this container
            /data/torrents/audiobooks: /downloads/audiobooks
-         mode: copy                             # hardlink only with one shared mount (step 4)
+         mode: hardlink                         # the default; needs one shared mount (step 1), else it copies
          after_import:
            category: seeding
    ```
