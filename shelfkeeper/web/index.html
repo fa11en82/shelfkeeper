@@ -155,6 +155,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
         <b>Check again</b>: look at it on the next check, for example after you removed or renamed the library copy.
         <b>Ignore</b>: leave the download alone and stop asking.
         <b>Fix folder…</b>: puts the book's path in <b>Fix folders</b>; fix its author in Audiobookshelf (or add an <code>authors</code> rule) first, then Preview and Move.
+        <b>Compare…</b> (when the book's folder was already taken): the two copies side by side (length, bitrate, format) with a suggestion; keep either one.
         <b>Dismiss</b>: take it off this list and leave it where it is.</p>
     </div>
     <div class="grid">
@@ -674,15 +675,58 @@ async function loadReview() {
   $("reviewBody").innerHTML = folders.map((r) =>
     `<tr><td class="path">${esc(r.path)}<div class="hint" style="margin:0">${esc(r.title)}</div></td>` +
     `<td>Waiting in the review folder: ${esc(r.reason)}<div class="hint" style="margin:0">was: ${esc(r.from)}</div></td>` +
-    `<td style="white-space:nowrap"><button class="btn" data-fix="${esc(r.path)}">Fix folder…</button> ` +
-    `<button class="btn" data-id="${esc(r.id)}" data-a="dismiss">Dismiss</button></td></tr>`).join("") + items.map((r) =>
+    `<td style="white-space:nowrap">${r.target ? `<button class="btn" data-cmp="${esc(r.id)}">Compare…</button> ` : ""}` +
+    `<button class="btn" data-fix="${esc(r.path)}">Fix folder…</button> ` +
+    `<button class="btn" data-id="${esc(r.id)}" data-a="dismiss">Dismiss</button></td></tr>` +
+    (r.target ? `<tr class="hidden" id="cmp-${esc(r.id)}"><td colspan="3"></td></tr>` : "")).join("") + items.map((r) =>
     `<tr><td class="path">${esc(r.name)}</td><td>${esc(r.detail || "")}${r.dest ? `<div class="hint" style="margin:0">library: ${esc(r.dest)}</div>` : ""}` +
     `${r.would_go ? `<div class="hint" style="margin:0">would have gone to: ${esc(r.would_go)}</div>` : ""}</td>` +
     `<td style="white-space:nowrap">${r.dest ? `<button class="btn" data-h="${esc(r.hash)}" data-a="keep">Keep library copy</button> ` : ""}` +
     `<button class="btn" data-h="${esc(r.hash)}" data-a="retry">Check again</button> ` +
     `<button class="btn" data-h="${esc(r.hash)}" data-a="ignore">Ignore</button></td></tr>`).join("");
 }
+function fmtStats(s) {
+  if (!s) return "<i>folder missing</i>";
+  const h = Math.floor(s.duration / 3600), m = Math.round((s.duration % 3600) / 60);
+  return `${h}h ${String(m).padStart(2, "0")}m · <b>${s.bitrate_kbps} kbps</b> ${esc(s.codec)} · ` +
+    `${s.channels === 1 ? "mono" : s.channels === 2 ? "stereo" : s.channels + " ch"} · ` +
+    `${s.sample_rate ? (s.sample_rate / 1000) + " kHz" : "?"} · ${s.files} file(s) ${esc(s.formats.join("/"))} · ${(s.size / 1e6).toFixed(0)} MB`;
+}
+async function showCompare(id) {
+  const row = $("cmp-" + id), cell = row.firstElementChild;
+  if (!row.classList.contains("hidden")) { row.classList.add("hidden"); return; }
+  row.classList.remove("hidden");
+  cell.innerHTML = `<p class="hint">Reading both copies…</p>`;
+  let d;
+  try { d = await api("/api/folders/conflicts/compare?id=" + encodeURIComponent(id)); }
+  catch (e) { cell.innerHTML = `<p class="msg bad">${esc(e.message)}</p>`; return; }
+  if (!d.ok) { cell.innerHTML = `<p class="msg bad">${esc(d.error)}</p>`; return; }
+  const tag = (k) => d.suggest === k ? ` <span class="pill ok">suggested</span>` : "";
+  cell.innerHTML = `<table><tbody>` +
+    `<tr><td>Copy in the review folder${tag("new")}<div class="hint" style="margin:0">${esc(d.new_path)}</div></td><td>${fmtStats(d.new)}</td>` +
+    `<td><button class="btn${d.suggest === "new" ? " primary" : ""}" data-keep="new" data-cid="${esc(id)}">Keep this copy</button></td></tr>` +
+    `<tr><td>Library copy${tag("old")}<div class="hint" style="margin:0">${esc(d.old_path)}</div></td><td>${fmtStats(d.old)}</td>` +
+    `<td><button class="btn${d.suggest === "old" ? " primary" : ""}" data-keep="old" data-cid="${esc(id)}">Keep library copy</button></td></tr>` +
+    `</tbody></table><p class="hint">${esc(d.why)}. <b>Keep this copy</b> removes the library copy (ABS entry and files) and moves this one into ` +
+    `<code>${esc(d.old_path)}</code>; <b>Keep library copy</b> removes this copy (ABS entry and files). ` +
+    `Listening progress is on the ABS entry that's removed.</p>`;
+}
 $("reviewBody").addEventListener("click", async (ev) => {
+  const c = ev.target.closest("button[data-cmp]");
+  if (c) { showCompare(c.dataset.cmp); return; }
+  const k = ev.target.closest("button[data-keep]");
+  if (k) {
+    const what = k.dataset.keep === "new" ? "Replace the library copy with the copy in the review folder? The library copy's files are deleted."
+                                         : "Keep the library copy and delete the copy in the review folder?";
+    if (!confirm(what)) return;
+    k.disabled = true;
+    try {
+      const r = await api("/api/folders/conflicts/resolve", { method: "POST", body: JSON.stringify({ id: k.dataset.cid, keep: k.dataset.keep }) });
+      alert(r.ok ? r.message : (r.error || "failed"));
+    } catch (e) { alert(e.message); }
+    loadReview();
+    return;
+  }
   const f = ev.target.closest("button[data-fix]");
   if (f) {   // put the path in the Fix folders box: fix the author in ABS first, then Preview / Move
     $("fixPaths").value = f.dataset.fix;

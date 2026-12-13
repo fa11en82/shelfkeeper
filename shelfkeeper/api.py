@@ -168,11 +168,11 @@ class ABS:
     def tasks(self):
         return self._req("GET", "/api/tasks").json().get("tasks", [])
 
-    def delete_item(self, item_id, label=""):
-        """Remove a book's entry from ABS. Never deletes files (no hard=1)."""
-        if self._write(f"remove the ABS entry of '{label or item_id}'"):
+    def delete_item(self, item_id, label="", hard=False):
+        """Remove a book's entry from ABS. With hard=True ABS deletes its folder too (conflict resolution only)."""
+        if self._write(f"remove the ABS entry{' and files' if hard else ''} of '{label or item_id}'"):
             return
-        self._req("DELETE", f"/api/items/{item_id}", ok404=True)
+        self._req("DELETE", f"/api/items/{item_id}", ok404=True, params={"hard": "1"} if hard else None)
 
     def scan_item(self, item_id):
         self._req("POST", f"/api/items/{item_id}/scan")
