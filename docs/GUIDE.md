@@ -386,6 +386,8 @@ The **History** tab shows what each source said for every download.
   - several authors: `A, B` together or the first author only (`multi_author: auto | combined | first`);
   - initials: `J.R.R.` or `J. R. R.` (`initials: auto | compact | spaced | keep`);
   - characters that can't be used in folder names (`replace`, default `:` → `꞉` and `?` → `_`).
+- **Book folder name** (`folder_name: title`, the default from 1.9.6): the new folder is named after the book's title: Audible's title when the book was found there, else the files' album tag, else the download's name without the author, `[ASIN]`, bitrate and similar. `Blessed by Death_ An Archmage's Second Life [B0HBHZX2QN].m4b` becomes `Euterpe/Blessed by Death꞉ An Archmage's Second Life`. `folder_name: download` keeps the download's own name, as before.
+- **The download is never touched.** Only the new folder in the library gets the clean name: the download keeps its name, files and tags, so it keeps seeding as it is. With `mode: hardlink` the library files are hardlinks of the download's files in the new folder (the folder and links are new; the download's own names stay); conversion writes a new file; and embedding metadata skips books whose files are still linked to a download (see 9). You can mount the download folder read-only (`:ro`) to be sure.
 - **Series folders**: if the author folder already has a folder for the book's series, the book goes inside it (`nest_series: true`).
 
 ### 7.5 Copy, hardlink or move
