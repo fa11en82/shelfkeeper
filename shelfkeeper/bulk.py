@@ -107,6 +107,9 @@ def run_scan(api, cfg, lib_name, path):
         raise IntakeError("that folder is inside the library already; pick a folder outside it")
     ic = _settings(lib_cfg)
     style = LibraryStyle(root, ic)
+    if lib_cfg.authors:
+        from .authors import AuthorRules
+        style.rules = AuthorRules(lib_cfg.authors, folders=style.single.values())
     aud = Audible(ic["audible_region"]) if ic.get("audible_region") else None
     books = find_books(path)
     log.info("[%s] bulk import: %d books in '%s'; matching authors", lib_name, len(books), path)
@@ -115,7 +118,7 @@ def run_scan(api, cfg, lib_name, path):
         label = os.path.basename(local)
         row = {"id": str(i), "path": os.path.relpath(local, path), "files": len(_audio_files(local))}
         try:
-            p = plan_book(local, label, style, ic, None, aud, strip_author=True)
+            p = plan_book(local, label, style, ic, aud, strip_author=True)
         except Exception as e:  # noqa: BLE001  (unreadable tags and the like)
             row.update(status="error", detail=str(e)[:200])
             rows.append(row)

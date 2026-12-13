@@ -49,8 +49,8 @@ CLEANUP_KEYS = {"enabled", "filter", "genre_map", "drop_genres", "split_genres",
                 "series_map", "publisher_map", "language_map", "normalize_initials",
                 "strip_title_patterns"}
 FOLDER_KEYS = {"enabled", "filter", "template", "template_no_sequence", "template_no_series",
-               "path_map", "max_moves_per_run", "scan_wait_seconds", "scope"}
-LIBRARY_KEYS = {"collections", "dynamic_collections", "overlays", "assets", "metadata", "folders", "files", "intake", "missing",
+               "path_map", "max_moves_per_run", "scan_wait_seconds", "scope", "review_folder"}
+LIBRARY_KEYS = {"authors", "collections", "dynamic_collections", "overlays", "assets", "metadata", "folders", "files", "intake", "missing",
                 "search", "watch"}
 
 
@@ -113,6 +113,7 @@ class LibraryConfig:
     overlays: list = field(default_factory=list)
     assets: bool = True
     metadata: dict = field(default_factory=dict)
+    authors: dict = field(default_factory=dict)
     folders: dict = field(default_factory=dict)
     files: dict = field(default_factory=dict)
     missing: object = None
@@ -212,6 +213,14 @@ def load(path):
         _check_keys(lc, LIBRARY_KEYS, f"libraries.{lib_name}")
         if lc.get("metadata"):
             _check_metadata(lc["metadata"], f"libraries.{lib_name}.metadata")
+        if lc.get("authors"):
+            from .authors import check as _check_authors
+            if not isinstance(lc["authors"], dict):
+                raise ConfigError(f"libraries.{lib_name}.authors: expected settings (see the guide)")
+            try:
+                _check_authors(lc["authors"], f"libraries.{lib_name}.authors")
+            except ValueError as e:
+                raise ConfigError(str(e))
         if lc.get("folders"):
             _check_folders(lc["folders"], f"libraries.{lib_name}.folders")
         if lc.get("files"):
@@ -255,6 +264,7 @@ def load(path):
             overlays=ovs,
             assets=bool(lc.get("assets", True)),
             metadata=lc.get("metadata") or {},
+            authors=lc.get("authors") or {},
             folders=lc.get("folders") or {},
             files=lc.get("files") or {},
             missing=lc.get("missing") or None,

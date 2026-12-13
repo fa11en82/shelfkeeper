@@ -194,8 +194,6 @@ Apply it: `docker compose up -d`.
    the right side is where you mounted it in step 5.2. When the client runs in the same container setup and the
    paths already match, map the folder to itself. (`type: folder` needs no `path_map`.)
 2. Optional extras, each explained in the guide:
-   - **MyAnonamouse author lookup** ([7.3](GUIDE.md#73-finding-the-author)): add `MAM_ID=...` to `.env` and
-     `docker-compose.yml`, then `mam: { mam_id: ${MAM_ID} }` under `intake:`;
    - **Messages** for every import and review, on Discord, ntfy, Pushover or through Apprise: see
      [notifications](GUIDE.md#14-notifications);
    - **Tags** on imported downloads, also per tracker ([7.6](GUIDE.md#76-after-the-import-and-reviews)).
@@ -205,7 +203,7 @@ Apply it: `docker compose up -d`.
 **Check:** for each finished download in the category, the log shows where the author came from and where the book
 would go:
 ```
-[Audiobooks] intake: 'Some Book' authors: Audible Jane Doe; MAM Jane Doe; files Jane Doe
+[Audiobooks] intake: 'Some Book' authors: Audible Jane Doe; files Jane Doe
 [dry-run] [Audiobooks] intake: Some Book  ->  Jane Doe/Some Book  (author from Audible)
 [dry-run] [Audiobooks] intake: qBittorrent: 'Some Book', category -> seeding
 ```

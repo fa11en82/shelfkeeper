@@ -17,6 +17,7 @@ from .folders import PathMap, run_folders, undo_moves
 from .intake import IntakeError, run_intake
 from .items import Book, ConfigError
 from .folders import pick_targets
+from .authors import AuthorRules
 from .enrich import run_enrich
 from .metadata import run_matching, run_cleanup
 from .notify import ErrorCollector, Notifier
@@ -138,7 +139,7 @@ def run_once(args, info=None):
                 lib_folders = [pm.local(f["fullPath"].rstrip("/"))
                                for f in api.get_library(library["id"]).get("folders", [])]
                 try:
-                    if run_intake(api, library, lib_folders, lib_cfg.intake, state, dry, notifier) and not dry and not quiet:
+                    if run_intake(api, library, lib_folders, lib_cfg.intake, state, dry, notifier, lib_cfg.authors) and not dry and not quiet:
                         log.info("waiting 60s for the library scan")
                         time.sleep(60)
                 except IntakeError as e:
@@ -154,9 +155,10 @@ def run_once(args, info=None):
             log.info("[%s] %d books", name, len(books))
 
             # 1. metadata: match against providers, then rule-based cleanup
-            if "metadata" in manual and lib_cfg.metadata:
+            if "metadata" in manual and (lib_cfg.metadata or lib_cfg.authors):
                 log.info("[%s] metadata: updated only on command (Dashboard > Fix metadata, or --book PATH)", name)
-            if want("metadata") and lib_cfg.metadata:
+            rules = AuthorRules(lib_cfg.authors, books) if lib_cfg.authors else None
+            if want("metadata") and (lib_cfg.metadata or lib_cfg.authors):
                 mbooks, chosen = books, False
                 if book_targets:
                     pm = PathMap(lib_cfg.folders.get("path_map") if lib_cfg.folders else None)
@@ -178,14 +180,16 @@ def run_once(args, info=None):
                         mbooks = [b for b in books if b.id in ids]
                     if not dry:
                         state.save()
-                    if run_cleanup(api, mbooks, lib_cfg.metadata.get("cleanup"), dry) and not dry:
+                    if run_cleanup(api, mbooks, lib_cfg.metadata.get("cleanup"), dry, rules) and not dry:
                         books = load_books()
+                        if rules:
+                            rules = AuthorRules(lib_cfg.authors, books)
 
             # 2. folders: rename into the template layout, then let ABS rescan
             if "folders" in manual and lib_cfg.folders and lib_cfg.folders.get("enabled", True):
                 log.info("[%s] folders: renamed only on command (Dashboard > Fix folders, or --folder PATH)", name)
             if want("folders") and lib_cfg.folders:
-                if run_folders(api, library, books, lib_cfg.folders, state, dry, targets) and not dry:
+                if run_folders(api, library, books, lib_cfg.folders, state, dry, targets, rules) and not dry:
                     wait = int(lib_cfg.folders.get("scan_wait_seconds", 60))
                     log.info("waiting %ds for the library scan", wait)
                     time.sleep(wait)

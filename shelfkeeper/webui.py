@@ -177,6 +177,38 @@ def create_app(runner, config_path):
             return jsonify(ok=False, error=str(e)), 400
         return jsonify(ok=True, books=sorted(out, key=lambda x: x["path"].lower()))
 
+    @app.get("/api/authors/changes")
+    def authors_changes():
+        """Books whose author list or author folder the libraries.<name>.authors rules would change."""
+        from .api import ABS, ABSError
+        from .authors import AuthorRules
+        from .folders import target_parts
+        from .items import Book
+        try:
+            cfg = load(config_path)
+            api = ABS(cfg.url, cfg.token, timeout=cfg.settings["request_timeout"], dry_run=True)
+            want = request.args.get("library") or None
+            out = []
+            for lib in api.libraries():
+                lc = cfg.libraries.get(lib["name"])
+                if lc is None or not lc.authors or (want and lib["name"] != want):
+                    continue
+                books = [Book.from_api(it) for it in api.items(lib["id"])]
+                rules = AuthorRules(lc.authors, books)
+                for b in books:
+                    if b.missing or not b.rel_path or len(b.authors) < 2:
+                        continue
+                    new = rules.for_book(b).order(b.authors)
+                    folder = "/".join(target_parts(b, lc.folders or {}, rules)[:1])
+                    plain = "/".join(target_parts(b, lc.folders or {}, None)[:1])
+                    # only what the rules change (not folder-template differences such as initials)
+                    if new != b.authors or folder != plain:
+                        out.append({"library": lib["name"], "path": b.rel_path, "title": b.title,
+                                    "authors": b.authors, "new_authors": new, "folder": folder})
+        except (ConfigError, ABSError) as e:
+            return jsonify(ok=False, error=str(e)), 400
+        return jsonify(ok=True, books=sorted(out, key=lambda x: x["path"].lower()))
+
     # ------------------------------------------------------------ tokens --
     @app.get("/api/tokens")
     def token_list():
@@ -326,6 +358,21 @@ def create_app(runner, config_path):
             return jsonify(ok=True)
         except (IntakeError, ConfigError) as e:
             return jsonify(ok=False, error=str(e)), 400
+        finally:
+            runner._lock.release()
+
+    @app.post("/api/folders/review/dismiss")
+    def folder_review_dismiss():
+        """Take a book off the folder review list (it stays where it is)."""
+        body = request.get_json(silent=True) or {}
+        if not runner._lock.acquire(blocking=False):
+            return jsonify(ok=False, error="a run is in progress; try again in a moment"), 409
+        try:
+            st = State(state_dir)
+            if st.data.setdefault("folder_review", {}).pop(str(body.get("id", "")), None) is None:
+                return jsonify(ok=False, error="not on the review list"), 404
+            st.save()
+            return jsonify(ok=True)
         finally:
             runner._lock.release()
 
@@ -534,6 +581,8 @@ def create_app(runner, config_path):
             moves=list(reversed(moves))[:300],
             moves_total=len(moves),
             intake=intake_history(st)[:300],
+            folder_review=sorted(({"id": k, **v} for k, v in (st.get("folder_review") or {}).items()),
+                                 key=lambda r: r.get("title", "").lower()),
             missing=_with_grabs(missing_rows(st), st.get("grabs") or {}, st.get("wanted") or {}),
             wanted=wanted.rows(st),
             grabs=sorted(({"id": k, **v} for k, v in (st.get("grabs") or {}).items()),

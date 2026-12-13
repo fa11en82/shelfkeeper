@@ -130,16 +130,36 @@ class Prowlarr:
         ix = self._req("GET", "/api/v1/indexer", "indexers") or []
         return {"version": st.get("version", "?"),
                 "indexers": [{"id": i.get("id"), "name": i.get("name"), "protocol": i.get("protocol"),
-                              "enabled": bool(i.get("enable", True))} for i in ix]}
+                              "enabled": bool(i.get("enable", True)),
+                              "definition": i.get("definitionName") or ""} for i in ix]}
+
+    @staticmethod
+    def _is_mam(i):
+        return "myanonamouse" in norm_text(f"{i.get('name', '')} {i.get('definition', '')}").replace(" ", "")
 
     def indexer_ids(self):
-        """Ids of settings.prowlarr.indexers, in that order ([] = every indexer)."""
+        """Ids of the indexers to search: settings.prowlarr.indexers in that order, or every enabled one.
+        MyAnonamouse is always left out: its rule 1.7 doesn't allow AI-written tools to search it,
+        even through Prowlarr."""
+        ix = self.status()["indexers"]
+        mam = [i for i in ix if self._is_mam(i)]
         if not self.indexer_names:
-            return []
-        have = {norm_text(i["name"] or ""): i["id"] for i in self.status()["indexers"]}
+            if not mam:
+                return []
+            ids = [i["id"] for i in ix if i["enabled"] and not self._is_mam(i)]
+            if not ids:
+                raise ProwlarrError("the only indexer is MyAnonamouse, which shelfkeeper doesn't search "
+                                    "(MAM's rule 1.7 doesn't allow AI-written tools)")
+            return ids
+        have = {norm_text(i["name"] or ""): i for i in ix}
         ids = []
         for n in self.indexer_names:
             i = have.get(norm_text(str(n)))
+            if i is not None and self._is_mam(i):
+                log.warning("prowlarr: skipping '%s' - MyAnonamouse doesn't allow AI-written tools (its rule 1.7)", n)
+                continue
+            if i is not None:
+                i = i["id"]
             if i is None:
                 log.warning("prowlarr: no indexer named '%s' (have: %s)", n, ", ".join(sorted(have)) or "none")
             else:

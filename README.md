@@ -21,13 +21,14 @@ What it does:
 
 - **Collections**: rule-based (`Recently Added`, `Quick Listens`, genre + year, and so on) and automatic (one collection per series, author, narrator, decade, genre, and so on). Collections are kept in sync, sorted, and deleted when you remove them from the config.
 - **Artwork**: custom covers from an asset folder, plus Kometa-style overlays (series number, NEW, runtime, ABRIDGED banners, or your own PNG badges) drawn on the covers.
-- **Metadata**: matches the books you point it at (Dashboard **Fix metadata**, or `--book`; **Missing details** lists the books without an ASIN) using ABS's own providers (Audible, Google and others, tried in order), then applies cleanup rules: genre splitting, mapping and dropping, author and narrator spelling fixes, initials normalization, series renames, language codes, and title junk such as `(Unabridged)`.
-- **Intake**: watches a category in your download client (qBittorrent, Transmission, Deluge, rTorrent/ruTorrent, SABnzbd, NZBGet) or a plain watch folder, and copies each finished download into the library. The author is confirmed with MyAnonamouse, Audible and the book's own tags, and the book goes into the right author folder, or a new one named the way the library already names its folders. Afterwards the download is tagged and moved to another category, where the client supports that. Books that are already in the library wait for your review instead.
+- **Metadata**: matches the books you point it at (Dashboard **Fix metadata**, or `--book`; **Missing details** lists the books without an ASIN) using ABS's own providers (Audible, Google and others, tried in order), then applies cleanup rules: genre splitting, mapping and dropping, author and narrator spelling fixes, initials normalization, series renames, language codes, and title junk such as `(Unabridged)`. Fills in what Audible doesn't have (ISBN, original publication year, series) from Hardcover and Open Library, and makes any cover a match brings in square.
+- **Co-authors**: rules for books with more than one author: drop translators, illustrators and foreword writers from the author list, put the co-author you collect first, keep regular teams in one shared folder, and file anthologies together. The same rules decide the author list in ABS, the author folder, and where new downloads go. When it can't tell, the book waits in `_unorganized` for you.
+- **Intake**: watches a category in your download client (qBittorrent, Transmission, Deluge, rTorrent/ruTorrent, SABnzbd, NZBGet) or a plain watch folder, and copies each finished download into the library. The author is confirmed with Audible and the book's own tags, and the book goes into the right author folder, or a new one named the way the library already names its folders. Afterwards the download is tagged and moved to another category, where the client supports that. Books that are already in the library wait for your review instead.
 - **Audio files**: merges books made of many files into one `.m4b` with chapters (checked against the originals), and writes the library's metadata into the files' own tags whenever a book's metadata changes. Both use ABS's own tools, which keep backups.
 - **Bulk import**: scan a folder of audiobooks, see where each would go, and import the ones you tick (Import tab).
 - **Missing books**: lists the books of your series that you don't have yet, coming ones included, from Audible's catalog, and can tell you when a new one appears.
 - **Search and wanted list**: searches your Prowlarr indexers for missing books and sends the release you pick (or, if you turn it on, the best-scoring one) to your download client. Books you want go on a wanted list that's searched on a schedule, and you can watch series and authors so their new books are added to it automatically.
-- **Folder correction**: renames book folders into one layout (default `Author/Series/01 - Title`), only for the folders you point it at (Dashboard **Fix folders**, or `--folder`). Every move is logged and can be undone.
+- **Folder correction**: renames book folders into one layout (default `Author/Series/01 - Title`), only for the folders you point it at (Dashboard **Fix folders**, or `--folder`). Books it can't file without you (no author, unclear co-author, target folder taken) wait in `_unorganized` and are listed under **Needs review**. Every move is logged and can be undone.
 - **Web UI** on port 8585: status, run buttons (all or chosen steps, dry run or live), scheduled jobs you can run now or pause, bulk import, a live log you can filter and search, a config editor that checks the config before saving, downloads waiting for your review, and a history of imports, folder moves, unmatched books and managed collections.
 - **Notifications** to Discord, ntfy, Pushover, Apprise (Slack, Telegram, email and more) or your own webhook, for imports, downloads that need review, errors and finished runs.
 - **API tokens** for scripts and home automation: everything the web UI does, over a small JSON API.
@@ -44,7 +45,7 @@ watch folder.
 1. **Wait until it's really done.** A download is only taken when the client says it's finished **and** the files are
    complete on disk: full size, no temporary sync files, and nothing changed for 5 minutes. This makes it safe with a
    remote seedbox and a sync tool such as Syncthing.
-2. **Find the author.** MyAnonamouse (optional), Audible and the book's own tags or `.opf` are compared, so a wrong
+2. **Find the author.** Audible and the book's own tags or `.opf` are compared, so a wrong
    search result can't win.
 3. **File it the way your library already looks.** Existing author folders are reused even when spelled slightly
    differently (`J.N. Chaney` = `J. N. Chaney`); new ones follow your library's habits for initials and co-authors; a
@@ -89,7 +90,7 @@ New to it? **[The setup guide](docs/SETUP.md) walks through everything in order*
 
 **The [wiki](https://github.com/fa11en82/shelfkeeper/wiki) (also in [docs/GUIDE.md](docs/GUIDE.md)) explains each feature in detail**, including:
 - intake with a seedbox and a sync tool;
-- MyAnonamouse and Audible author matching;
+- Audible author matching, and author rules for co-authors;
 - reviews in the web UI;
 - undo, recovery and troubleshooting.
 
@@ -99,7 +100,7 @@ Published for amd64 and arm64:
 - Docker Hub: [`fa11en82/shelfkeeper`](https://hub.docker.com/r/fa11en82/shelfkeeper)
 - GitHub Container Registry: `ghcr.io/fa11en82/shelfkeeper`
 
-Tags: `latest`, the version (`1.5.0`) and `major.minor` (`1.5`). What changed in each version: [CHANGELOG](CHANGELOG.md). Update with `docker compose pull && docker compose up -d`.
+Tags: `latest`, the version (`1.6.0`) and `major.minor` (`1.6`). What changed in each version: [CHANGELOG](CHANGELOG.md). Update with `docker compose pull && docker compose up -d`.
 
 To build it yourself instead, clone the repo, swap `image:` for `build: .` in `docker-compose.yml`, and run `docker compose up -d --build`.
 
