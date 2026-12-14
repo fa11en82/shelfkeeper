@@ -228,15 +228,15 @@ def create_app(runner, config_path):
     @app.post("/api/tokens")
     def token_create():
         body = request.get_json(silent=True) or {}
-        token, rec = tokens.create(str(body.get("name") or ""), bool(body.get("read_only")))
-        log.info("API token '%s' created%s", rec["name"], " (read-only)" if rec["read_only"] else "")
+        token, rec = tokens.create(str(body.get("name") or ""), bool(body.get("read_only")), str(body.get("app") or "other"))
+        log.info("connection '%s' (%s) added%s", rec["name"], rec["app"], " (read-only)" if rec["read_only"] else "")
         return jsonify(ok=True, token=token, record=rec)
 
     @app.delete("/api/tokens/<token_id>")
     def token_revoke(token_id):
         if not tokens.revoke(token_id):
             return jsonify(ok=False, error="no such token"), 404
-        log.info("API token %s revoked", token_id)
+        log.info("connection %s removed (its token no longer works)", token_id)
         return jsonify(ok=True)
 
     # -------------------------------------------------------------- jobs --
@@ -815,6 +815,26 @@ def create_app(runner, config_path):
             abs={"ok": abs_check["ok"], "detail": abs_check["detail"]} if cfg else {"ok": False, "detail": "config error"},
             config={"ok": cfg_err is None, "error": cfg_err, "dry_run": cfg.settings["dry_run"] if cfg else None},
             running=runner.current, next_run=runner.next_run, version=__version__)
+
+    @app.get("/api/summary")
+    def summary():
+        """The Overview as flat numbers, for dashboards (Homepage, Home Assistant, Uptime Kuma)."""
+        o = overview().get_json()
+        fn = {f["id"]: f for f in o["functions"]}
+        c = lambda fid, k: int((fn.get(fid) or {}).get("counts", {}).get(k, 0) or 0)
+        problems = [f["label"] for f in o["functions"] if f["status"] == "bad"]
+        if o["abs"]["ok"] is False:
+            problems.insert(0, "Audiobookshelf")
+        if not o["config"]["ok"]:
+            problems.insert(0, "config")
+        return jsonify(status="problem" if problems else "running" if o["running"] else "ok",
+                       problems=len(problems), problem_list=problems, abs="ok" if o["abs"]["ok"] else "down",
+                       mode="dry run" if o["config"].get("dry_run") else "live", version=o["version"],
+                       running=(o["running"] or {}).get("label") or "",
+                       downloads_to_review=c("intake", "waiting for review"), match_suggestions=c("metadata", "match suggestions"),
+                       unmatched=c("metadata", "with no match"), review_folder=c("folders", "in the review folder"),
+                       wanted=c("wanted", "wanted"), not_out_yet=c("wanted", "not out yet"),
+                       series_with_missing_books=c("missing", "series with missing books"))
 
     @app.post("/api/overview/clear")
     def overview_clear():

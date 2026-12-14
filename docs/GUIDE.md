@@ -139,7 +139,7 @@ Below it: **Waiting for review**, the downloads intake left for you (see 7.6), a
 **Settings** (1.10.0) has four sections along the top:
 - **General**: **Dry run**, **Run times**, **Run on start** and the ABS request timeout, as switches and fields. **Save changes** writes them into `settings:` in config.yml; the rest of the file, comments included, is left as it is, and the previous version goes to `config.yml.bak`. Below them, **Appearance** sets the theme: **Light**, **Dark** or **Match system** (the default), saved in your browser; the sun/moon button at the top right switches too.
 - **Notifications**: one page per agent (Discord, Email, Gotify, LunaSea, ntfy, Pushbullet, Pushover, Slack, Telegram, Webhook, Apprise). Each has **Enable agent**, its settings, the **Notification types** it gets, **Save changes**, **Test** (sends a test with what's in the form, before saving) and **Remove**. A green dot in the list marks an enabled agent, orange a disabled one. **Test all saved agents** sends one message to every enabled agent in config.yml. See 14.
-- **API tokens**: create and revoke tokens for scripts (see 16).
+- **Connections** (1.17.0; was API tokens): the apps that connect to shelfkeeper (Homepage, Home Assistant, Uptime Kuma, your scripts), each with its own key, when it last connected, and **Remove**. Adding one shows a ready-to-paste example for that app. Below it, the **API** card: how to send the key and the main endpoints (see 16). `/#connections` opens it.
 - **About**: the version, the config file in use, and links to the wiki, changelog, source and image.
 
 Libraries, intake, authors and the other per-library settings stay on the **Config** tab.
@@ -814,9 +814,11 @@ How it works:
 
 ## 16. API for scripts
 
-Everything the web UI does goes through a small JSON API under `/api/`, so scripts, cron jobs and home automation can use it too.
+Everything the web UI does goes through a small JSON API under `/api/`, so scripts, cron jobs, dashboards and home automation can use it too.
 
-1. On the **Settings** tab, under **API tokens**, give the token a name and click **Create token**. Tick **Read-only** for anything that only needs to look. Copy the token: it's shown once. Only a hash of it is kept (`config/state/tokens.json`).
+1. Open **Settings → Connections**, pick the app (**Homepage**, **Home Assistant**, **Uptime Kuma**, or **Script or other app**), give it a name and click **Add connection**. **Read-only** is ticked for dashboards and monitors; untick it for a script that starts runs. Copy the key: it's shown once. Only a hash of it is kept (`config/state/tokens.json`).
+   - For Homepage, Home Assistant and Uptime Kuma, the page then shows a ready-to-paste example with your address and the key: a Homepage `customapi` widget, a Home Assistant `rest` sensor, or an Uptime Kuma JSON-query monitor that goes down when shelfkeeper reports a problem.
+   - They all read `GET /api/summary`: `status` (ok, running or problem), `problems` and `problem_list`, `abs`, `mode` (dry run or live), `version`, `running`, and the counts `downloads_to_review`, `match_suggestions`, `unmatched`, `review_folder`, `wanted`, `not_out_yet`, `series_with_missing_books`.
 2. Send it as a bearer token:
    ```bash
    curl -H "Authorization: Bearer sk_..." http://shelfkeeper:8585/api/status
@@ -824,10 +826,11 @@ Everything the web UI does goes through a small JSON API under `/api/`, so scrip
         -d '{"only": ["missing"], "dry_run": false}' http://shelfkeeper:8585/api/run
    ```
 
-A token works only on `/api/` and can't create or revoke tokens. A read-only token can only `GET`. Runs started with a token show up as `api (<name>): ...`. Revoke a token on the Settings tab and it stops working at once. Without `WEBUI_PASSWORD` the API is open to anyone who can reach port 8585, token or not.
+A key works only on `/api/` and can't add or remove connections. A read-only key can only `GET`. Runs started with a key show up as `api (<name>): ...`. **Remove** a connection under Settings → Connections and its key stops working at once. Without `WEBUI_PASSWORD` the API is open to anyone who can reach port 8585, token or not.
 
 | Endpoint | What it does |
 |---|---|
+| `GET /api/summary` | Status, problems and counts as flat values, for dashboards and monitors (see above). |
 | `GET /api/status` | Version, current and last run, next scheduled run, config state. |
 | `POST /api/run` | Start a run. Body: `only` (list of steps), `library`, `dry_run`, `folders` (folders to fix: implies `only: ["folders"]`), `books` (book folders whose metadata to update: implies `only: ["metadata"]`); or `action`: `undo_moves` / `reset_covers`. 409 while a run is going. |
 | `GET /api/jobs` | Scheduled jobs with next and last run. |
