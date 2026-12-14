@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.19.0 (2026-12-14)
+
+- **Suggestions page** replaces Missing books (`/#missing` still opens it), with **Want** and **Dismiss** on every book:
+  - **Continue your series**: the next books of your series you don't have and haven't put on the wanted list, with **Want all** per series.
+  - **Listeners also enjoyed**: Audible's similar titles for your recent downloads and newest books, ranked by how many of your books point to them (recent downloads count most) and by your top genres and authors. Each shows the genres that matched and which of your books it came from.
+  - **More from your authors**: the authors you have the most books by, and their books you don't have yet (anthologies and introduction credits left out), with **Want all** per author.
+  - Rebuilt once a day by the missing step (also in dry run: it only reads Audible's catalog), or with **Rebuild suggestions**. Dismissed books stay away until **Show dismissed again**.
+- API: `GET /api/suggestions`, `POST /api/suggestions/refresh`, `/dismiss`, `/undismiss`.
+
 ## 1.18.0 (2026-12-14)
 
 - **Calendar page** (in the menu under Downloads): the wanted list on a release calendar, like Sonarr's and Radarr's.

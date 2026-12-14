@@ -18,7 +18,7 @@ How each feature works and every option. Setting up for the first time? Follow t
 12. [Undo and recovery](#12-undo-and-recovery)
 13. [Troubleshooting](#13-troubleshooting)
 14. [Notifications](#14-notifications)
-15. [Missing books in your series](#15-missing-books-in-your-series)
+15. [Suggestions and missing books in your series](#15-suggestions-and-missing-books-in-your-series)
 16. [API for scripts](#16-api-for-scripts)
 17. [The wanted list and watching series and authors](#17-the-wanted-list-and-watching-series-and-authors)
 
@@ -125,7 +125,7 @@ Below it: **Waiting for review**, the downloads intake left for you (see 7.6), a
 
 **Folders**: **Review folder**, the books waiting in `_unorganized` with **Fix folder…**, **Compare…** and **Dismiss** (see 8); **Fix folders** (the folders you list, one per line; **No author folder** fills in the book folders that sit straight in the library folder; **Preview** / **Move**); **Folder moves**, every move from → to; **Undo last folder moves**.
 
-**Files**, **Collections** (the collections shelfkeeper created or adopted), **Covers** (**Restore original covers**) and **Missing books** (the books of your series you don't have yet, with **Want**; see 15).
+**Files**, **Collections** (the collections shelfkeeper created or adopted), **Covers** (**Restore original covers**) and **Suggestions** (1.19.0, replaces Missing books: the next books of your series, books listeners pair with yours, and more from your authors, each with **Want** and **Dismiss**; see 15).
 
 **Wanted**: **Find a book** (search Audible by title, author or series and choose what to add, or **Want series** on a book to add its whole series; **Library** picks which of your libraries the book is for) and the books you want, from that search, missing books, watched series and authors, or added by hand, with **Skip** and **Remove** (see 17). **Bulk import**: import from a folder (see 7.9). Notifications are under **Settings** (1.14.2); the dot next to **Settings** in the menu shows their status.
 
@@ -790,9 +790,19 @@ settings:
 
 Logs are in `config/logs/shelfkeeper.log`, and in `docker compose logs -f shelfkeeper`. Add `--debug` to a command-line run for more detail.
 
-## 15. Missing books in your series
+## 15. Suggestions and missing books in your series
 
-Lists the books of your series that aren't in the library yet, including ones that are announced but not out, using Audible's public catalog. It's the last step of a run, and the list is on the **History** tab, with a link to each book on Audible.
+The **Suggestions** page (1.19.0; it replaces the Missing books page, and `/#missing` still opens it) suggests what to get next, from Audible's public catalog. Pick the library at the top if you have more than one. Every suggestion has **Want** (onto the wanted list, source `suggestion`) and **Dismiss** (never suggested again; **Show N dismissed again** brings them back). Books you have or have on the wanted list are never suggested; nor are other languages, podcasts or abridged editions.
+
+- **Continue your series**: the next books of your series you don't have and haven't listed (the missing-books report below, for libraries with a `missing:` section), with **Want all** per series.
+- **Listeners also enjoyed**: Audible's "listeners also enjoyed" titles for up to 24 of your books: your most recent downloads first (intake's history), then your newest books. Each is scored by how many of your books point to it (downloads from the last 90 days count three times, other downloads and books added in that time twice), plus a bonus when it's in your top genres (from your books' genres, weighted the same way) or by an author you have. It shows the genres that matched and which of your books it came from. The top 12 are shown; **Show all** shows up to 40.
+- **More from your authors**: for the 10 authors you have the most books by, their other books, newest first (from Audible's "by the same author"). Anthologies they only contributed to, and books where they're only credited for an introduction or translation, are left out. **Want all** per author.
+
+Suggestions are rebuilt by the **missing** step of a run at most once a day (about 35 catalog requests per library), also in dry run, since they only read Audible's catalog; **Rebuild suggestions** does it at once. They're kept in `state.json` under `suggestions`.
+
+### 15.1 Missing books in your series
+
+Lists the books of your series that aren't in the library yet, including ones that are announced but not out, using Audible's public catalog. It's part of the missing step of a run, and the list is under **Continue your series** on the Suggestions page, with a link to each book on Audible.
 
 ```yaml
     missing:
@@ -860,6 +870,9 @@ A key works only on `/api/` and can't add or remove connections. A **Calendar ap
 | `POST /api/folders/conflicts/resolve` | `{"id": ..., "keep": "new" / "old"}`: keep the review copy (replacing the library copy) or the library copy. |
 | `GET /api/wanted` | The wanted list. |
 | `GET /api/wanted/search?library=&by=&q=` | Search Audible's catalog for the wanted list: `by` is `title`, `author` or `series`. Each result has `asin`, `title`, `authors`, `narrators`, `series`, `sequence`, `series_asin`, `series_list` (every series the book is in: `title`, `asin`, `sequence`), `release_date`, `runtime` (minutes), `url`, `in_library`, `on_list`, `upcoming`. `by=series&series=<series ASIN>&q=<name>` lists that one series (**Want series**). |
+| `GET /api/suggestions` | The Suggestions page: `libraries` (per library `built`, `genres`, `authors_top`, `seeds`, `because`, `authors`, `dismissed`) and `series` (missing books not on the wanted list). |
+| `POST /api/suggestions/refresh` | Rebuild one library's suggestions now: `{"library"}` (about half a minute). |
+| `POST /api/suggestions/dismiss`, `/undismiss` | `{"library", "asin"}` (or `"asins": [...]`): never suggest it again; `undismiss` `{"library"}` brings every dismissed one back. |
 | `GET /api/wanted/calendar.ics` | The release calendar as an iCalendar feed: one all-day event per wanted book with a release date (not out yet, out, in the library; skipped ones left out). With a Calendar app key: `?key=sk_...`. |
 | `GET /api/intake/pending` | Downloads in the intake category not in the library yet: `downloads` (`name`, `library`, `client`, `size`, `progress` 0–1, `speed`, `eta`, `status`: downloading, stalled, error, waiting or ready, `detail`), `errors` (a client that didn't answer), `every` (minutes between download checks). |
 | `POST /api/wanted` | Add a book: `{"library", "book": {"title", "authors", "asin", "series", "sequence", "release_date"}}`, or several: `{"library", "books": [...]}` (answers `added`). Optional `source` (default "added by hand"). |
@@ -867,7 +880,7 @@ A key works only on `/api/` and can't add or remove connections. A **Calendar ap
 
 ## 17. The wanted list and watching series and authors
 
-The **Wanted** page lists the books you want, so you can get them however you like. shelfkeeper doesn't search for or download them (see 17.3 for why). Books get on the list from the page's **Find a book** search (below), with **Want** next to a missing book on the Missing books page, or with `want_missing: true` (every missing book). Watched series and authors (17.2) add theirs too.
+The **Wanted** page lists the books you want, so you can get them however you like. shelfkeeper doesn't search for or download them (see 17.3 for why). Books get on the list from the page's **Find a book** search (below), with **Want** on the Suggestions page, or with `want_missing: true` (every missing book). Watched series and authors (17.2) add theirs too.
 
 **Find a book** searches Audible's public catalog. Nothing is added until you choose:
 

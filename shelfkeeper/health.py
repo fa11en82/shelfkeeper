@@ -20,7 +20,7 @@ FUNCTIONS = {
     "files": ("Files", ("shelfkeeper.files",)),
     "collections": ("Collections", ("shelfkeeper.collections",)),
     "covers": ("Covers", ("shelfkeeper.artwork",)),
-    "missing": ("Missing books", ("shelfkeeper.series",)),
+    "missing": ("Suggestions", ("shelfkeeper.series",)),
     "wanted": ("Wanted", ("shelfkeeper.wanted", "shelfkeeper.watch")),
     "import": ("Bulk import", ("shelfkeeper.bulk",)),
     "notifications": ("Notifications", ("shelfkeeper.notify",)),

@@ -212,9 +212,12 @@ def run_once(args, info=None):
                 if lib_cfg.overlays or (assets and assets.map) or state.covers:
                     process_covers(api, library, books, lib_cfg, state, settings, cfg.config_dir, assets)
 
-            # 6. missing: books of your series you don't have yet (Audible catalog)
+            # 6. missing: books of your series you don't have yet (Audible catalog), and the
+            #    Suggestions page (suggest.py), rebuilt at most once a day
             if want("missing") and lib_cfg.missing:
                 run_missing(api, library, books, lib_cfg.missing, state, dry, notifier)
+            if want("missing"):
+                _suggestions(state, name, books, lib_cfg)
 
             # 7. search: keep the wanted list up to date (watched series and authors, missing books,
             #    what's arrived). Nothing is searched for or downloaded (Prowlarr removed in 1.7.0).
@@ -227,6 +230,23 @@ def run_once(args, info=None):
             if not dry:
                 state.save()
     (log.debug if quiet else log.info)("=== run finished in %.1fs ===", time.time() - started)
+
+
+def _suggestions(state, name, books, lib_cfg):
+    """Rebuild a library's suggestions when they're a day old. They only read Audible's catalog, so they're
+    kept in dry run too (in a fresh copy of state.json, so nothing else of a dry run is saved)."""
+    import requests
+    from . import booksearch, suggest
+    if not suggest.stale(state, name):
+        return
+    try:
+        fresh = State(os.path.dirname(state.path))
+        region, lang = booksearch.library_settings(lib_cfg)
+        suggest.build(fresh, name, books, region, lang)
+        fresh.save()
+        state.data["suggestions"] = fresh.data["suggestions"]
+    except requests.RequestException as e:
+        log.warning("[%s] suggestions: Audible's catalog didn't answer (%s); trying again next run", name, e)
 
 
 _last_notifier = None    # from the last config that loaded: still tells you when the config breaks
