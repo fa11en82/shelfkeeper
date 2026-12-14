@@ -119,13 +119,15 @@ It reads the client named in `intake.client` (qBittorrent, Transmission, Deluge,
 
 Below it: **Waiting for review**, the downloads intake left for you (see 7.6), and **Downloads**, every download it looked at, what it decided and where the book went.
 
+**Calendar** (1.18.0): the wanted list on a release calendar, with **Week**, **Month** (the default) and **Year** views, colour-coded like Sonarr's and Radarr's: not out yet, out but not in the library, in the library, skipped. See 17.4.
+
 **Metadata**: **Match suggestions** (see 6), **Fix metadata** (matching and cleanup for the books you list, one folder per line, relative to the library folder like `Frank Herbert/Dune` or as a full path; **Missing details** lists the books missing an ASIN, or whatever `when_missing` lists, and those matched to an edition of the wrong length; **Author fixes** the books your `authors` rules would change, see 6.3; **Preview** writes what would change to the log, **Update** does it) and **No match found**.
 
 **Folders**: **Review folder**, the books waiting in `_unorganized` with **Fix folder…**, **Compare…** and **Dismiss** (see 8); **Fix folders** (the folders you list, one per line; **No author folder** fills in the book folders that sit straight in the library folder; **Preview** / **Move**); **Folder moves**, every move from → to; **Undo last folder moves**.
 
 **Files**, **Collections** (the collections shelfkeeper created or adopted), **Covers** (**Restore original covers**) and **Missing books** (the books of your series you don't have yet, with **Want**; see 15).
 
-**Wanted**: **Find a book** (search Audible by title, author or series and choose what to add; **Library** picks which of your libraries the book is for) and the books you want, from that search, missing books, watched series and authors, or added by hand, with **Skip** and **Remove** (see 17). **Bulk import**: import from a folder (see 7.9). Notifications are under **Settings** (1.14.2); the dot next to **Settings** in the menu shows their status.
+**Wanted**: **Find a book** (search Audible by title, author or series and choose what to add, or **Want series** on a book to add its whole series; **Library** picks which of your libraries the book is for) and the books you want, from that search, missing books, watched series and authors, or added by hand, with **Skip** and **Remove** (see 17). **Bulk import**: import from a folder (see 7.9). Notifications are under **Settings** (1.14.2); the dot next to **Settings** in the menu shows their status.
 
 **Runs & jobs**
 - **Now**: what's running, the last run and its result, the next scheduled run, the mode, Audiobookshelf and the config.
@@ -139,7 +141,7 @@ Below it: **Waiting for review**, the downloads intake left for you (see 7.6), a
 **Settings** (1.10.0) has four sections along the top:
 - **General**: **Dry run**, **Run times**, **Run on start** and the ABS request timeout, as switches and fields. **Save changes** writes them into `settings:` in config.yml; the rest of the file, comments included, is left as it is, and the previous version goes to `config.yml.bak`. Below them, **Appearance** sets the theme: **Light**, **Dark** or **Match system** (the default), saved in your browser; the sun/moon button at the top right switches too.
 - **Notifications**: one page per agent (Discord, Email, Gotify, LunaSea, ntfy, Pushbullet, Pushover, Slack, Telegram, Webhook, Apprise). Each has **Enable agent**, its settings, the **Notification types** it gets, **Save changes**, **Test** (sends a test with what's in the form, before saving) and **Remove**. A green dot in the list marks an enabled agent, orange a disabled one. **Test all saved agents** sends one message to every enabled agent in config.yml. See 14.
-- **Connections** (1.17.0; was API tokens): the apps that connect to shelfkeeper (Homepage, Home Assistant, Uptime Kuma, your scripts), each with its own key, when it last connected, and **Remove**. Adding one shows a ready-to-paste example for that app. Below it, the **API** card: how to send the key and the main endpoints (see 16). `/#connections` opens it.
+- **Connections** (1.17.0; was API tokens): the apps that connect to shelfkeeper (Homepage, Home Assistant, Uptime Kuma, a calendar app, your scripts), each with its own key, when it last connected, and **Remove**. Adding one shows a ready-to-paste example for that app. Below it, the **API** card: how to send the key and the main endpoints (see 16). `/#connections` opens it.
 - **About**: the version, the config file in use, and links to the wiki, changelog, source and image.
 
 Libraries, intake, authors and the other per-library settings stay on the **Config** tab.
@@ -816,9 +818,10 @@ How it works:
 
 Everything the web UI does goes through a small JSON API under `/api/`, so scripts, cron jobs, dashboards and home automation can use it too.
 
-1. Open **Settings → Connections**, pick the app (**Homepage**, **Home Assistant**, **Uptime Kuma**, or **Script or other app**), give it a name and click **Add connection**. **Read-only** is ticked for dashboards and monitors; untick it for a script that starts runs. Copy the key: it's shown once. Only a hash of it is kept (`config/state/tokens.json`).
+1. Open **Settings → Connections**, pick the app (**Homepage**, **Home Assistant**, **Uptime Kuma**, **Calendar app**, or **Script or other app**), give it a name and click **Add connection**. **Read-only** is ticked for dashboards and monitors; untick it for a script that starts runs. Copy the key: it's shown once. Only a hash of it is kept (`config/state/tokens.json`).
    - For Homepage, Home Assistant and Uptime Kuma, the page then shows a ready-to-paste example with your address and the key: a Homepage `customapi` widget, a Home Assistant `rest` sensor, or an Uptime Kuma JSON-query monitor that goes down when shelfkeeper reports a problem.
-   - They all read `GET /api/summary`: `status` (ok, running or problem), `problems` and `problem_list`, `abs`, `mode` (dry run or live), `version`, `running`, and the counts `downloads_to_review`, `match_suggestions`, `unmatched`, `review_folder`, `wanted`, `not_out_yet`, `series_with_missing_books`.
+   - **Calendar app** (1.18.0): the page shows a subscription address for the release calendar, with the key in it (17.4).
+   - Homepage, Home Assistant and Uptime Kuma read `GET /api/summary`: `status` (ok, running or problem), `problems` and `problem_list`, `abs`, `mode` (dry run or live), `version`, `running`, and the counts `downloads_to_review`, `match_suggestions`, `unmatched`, `review_folder`, `wanted`, `not_out_yet`, `series_with_missing_books`.
 2. Send it as a bearer token:
    ```bash
    curl -H "Authorization: Bearer sk_..." http://shelfkeeper:8585/api/status
@@ -826,7 +829,7 @@ Everything the web UI does goes through a small JSON API under `/api/`, so scrip
         -d '{"only": ["missing"], "dry_run": false}' http://shelfkeeper:8585/api/run
    ```
 
-A key works only on `/api/` and can't add or remove connections. A read-only key can only `GET`. Runs started with a key show up as `api (<name>): ...`. **Remove** a connection under Settings → Connections and its key stops working at once. Without `WEBUI_PASSWORD` the API is open to anyone who can reach port 8585, token or not.
+A key works only on `/api/` and can't add or remove connections. A **Calendar app** key is always read-only and works only for the release calendar (`/api/wanted/calendar.ics`), the one address where a key may also go in the address as `?key=`, because calendar apps can't send headers. A read-only key can only `GET`. Runs started with a key show up as `api (<name>): ...`. **Remove** a connection under Settings → Connections and its key stops working at once. Without `WEBUI_PASSWORD` the API is open to anyone who can reach port 8585, token or not.
 
 | Endpoint | What it does |
 |---|---|
@@ -856,7 +859,8 @@ A key works only on `/api/` and can't add or remove connections. A read-only key
 | `GET /api/folders/conflicts/compare?id=` | Compare the two copies of a book whose folder was taken (length, bitrate, codec, files, size) with a suggestion. |
 | `POST /api/folders/conflicts/resolve` | `{"id": ..., "keep": "new" / "old"}`: keep the review copy (replacing the library copy) or the library copy. |
 | `GET /api/wanted` | The wanted list. |
-| `GET /api/wanted/search?library=&by=&q=` | Search Audible's catalog for the wanted list: `by` is `title`, `author` or `series`. Each result has `asin`, `title`, `authors`, `narrators`, `series`, `sequence`, `release_date`, `runtime` (minutes), `url`, `in_library`, `on_list`, `upcoming`. |
+| `GET /api/wanted/search?library=&by=&q=` | Search Audible's catalog for the wanted list: `by` is `title`, `author` or `series`. Each result has `asin`, `title`, `authors`, `narrators`, `series`, `sequence`, `series_asin`, `series_list` (every series the book is in: `title`, `asin`, `sequence`), `release_date`, `runtime` (minutes), `url`, `in_library`, `on_list`, `upcoming`. `by=series&series=<series ASIN>&q=<name>` lists that one series (**Want series**). |
+| `GET /api/wanted/calendar.ics` | The release calendar as an iCalendar feed: one all-day event per wanted book with a release date (not out yet, out, in the library; skipped ones left out). With a Calendar app key: `?key=sk_...`. |
 | `GET /api/intake/pending` | Downloads in the intake category not in the library yet: `downloads` (`name`, `library`, `client`, `size`, `progress` 0–1, `speed`, `eta`, `status`: downloading, stalled, error, waiting or ready, `detail`), `errors` (a client that didn't answer), `every` (minutes between download checks). |
 | `POST /api/wanted` | Add a book: `{"library", "book": {"title", "authors", "asin", "series", "sequence", "release_date"}}`, or several: `{"library", "books": [...]}` (answers `added`). Optional `source` (default "added by hand"). |
 | `POST /api/wanted/skip`, `/unskip`, `/remove` | Change one entry: `{"library", "key"}` (`key` from `GET /api/wanted`). |
@@ -875,6 +879,7 @@ The **Wanted** page lists the books you want, so you can get them however you li
 - Each result shows its author, series and number, narrator, release date and length, and links to the book on Audible. Podcasts, other languages and abridged editions (when the unabridged one is there) are left out.
 - A book you have shows **in the library**, one already listed shows **on the wanted list**; **Hide books I have** (on by default) hides the first kind.
 - **Want** puts one book on the list; **Want all shown** puts every shown book you don't have and haven't listed (after a confirmation). Books not out yet go on as **not out yet**.
+- **Want series** (1.18.0), next to a book's series: lists every book of that series in order and asks whether to put the ones you don't have and haven't listed on the list. A book in several series (Audible files *The Final Empire* under both *The Mistborn Saga* and *The Cosmere*) has one button per series, named after it. **Back to results** returns to your search. To get the series' later books automatically, watch it as well (17.2).
 - **Not on Audible? Add a book by hand** opens the old form: title and author, an ASIN if you have one.
 
 The **search** step runs last in each run (or on its own times with `settings.step_schedules: { search: "04:00" }`). Despite its name it searches nothing: it adds watched books and (with `want_missing`) missing books to the list, and keeps each entry's status up to date:
@@ -924,3 +929,20 @@ What changed for you:
 
 If you want automatic searching, use a tool that you have checked against your trackers' rules yourself, and point its downloads at the intake category: intake files them as before.
 
+### 17.4 Release calendar (1.18.0)
+
+The **Calendar** page, under Downloads in the menu, shows every book on the wanted list on its release day (Audible's date), coloured the way Sonarr and Radarr colour episodes and films:
+
+| Colour | Means |
+|---|---|
+| blue | not out yet |
+| red | out, but not in the library yet |
+| green | in the library |
+| grey, struck through | skipped |
+
+- **Month** (the default) shows the month as a grid of weeks; **Week** shows one week with each book's author, series and status; **Year** shows twelve small months with each release day coloured (red wins over blue, blue over green), and clicking a month opens it. **‹** and **›** step through the weeks, months or years and **Today** goes back. The view you pick is remembered in your browser.
+- The line above the calendar counts the period's books by status and names the next book to come out.
+- On a phone, the week and month are shown as a list of days.
+- Books without a release date (added by hand, for example) aren't on the calendar.
+
+**In your phone's calendar.** Under **Settings → Connections**, add a **Calendar app** connection and subscribe to the address it shows (`…/api/wanted/calendar.ics?key=sk_...`): Google Calendar (*Other calendars → From URL*), Apple Calendar (*File → New Calendar Subscription*), Outlook (*Add calendar → Subscribe from web*), Thunderbird (*New Calendar → On the Network*). Each book is an all-day event on its release day; books out but not in the library yet start with ●, books in the library with ✓, and skipped books are left out. Calendar apps fetch it every few hours. Google and Outlook fetch it from their own servers, so they need the address shelfkeeper has on the internet (through your reverse proxy); Apple Calendar and Thunderbird can use your home address while you're at home. The key in the address only opens this feed and can't change anything; **Remove** the connection to cut it off.

@@ -13,7 +13,10 @@ import threading
 import time
 
 PREFIX = "sk_"
-APPS = ("homepage", "homeassistant", "uptimekuma", "other")
+APPS = ("homepage", "homeassistant", "uptimekuma", "calendar", "other")
+# A calendar app can only fetch the release calendar, with its key in the address (?key=): calendar apps
+# can't send headers. It is always read-only and works on no other address.
+CALENDAR_PATH = "/api/wanted/calendar.ics"
 
 
 def _hash(token):
@@ -47,8 +50,9 @@ class Tokens:
     def create(self, name, read_only=False, app="other"):
         """Returns (token, record). The token isn't stored and can't be shown again."""
         token = PREFIX + secrets.token_urlsafe(32)
-        rec = {"id": secrets.token_hex(6), "name": (name or "token").strip()[:60], "read_only": bool(read_only),
-               "app": app if app in APPS else "other",
+        app = app if app in APPS else "other"
+        rec = {"id": secrets.token_hex(6), "name": (name or "token").strip()[:60],
+               "read_only": bool(read_only) or app == "calendar", "app": app,
                "created": time.time(), "last_used": None, "hint": token[-4:], "sha256": _hash(token)}
         with self._lock:
             tokens = self._load()

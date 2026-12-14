@@ -66,6 +66,8 @@ def _product(p, site):
             "kind": p.get("content_delivery_type") or "",
             "series_all": series,
             "series": series[0]["title"] if series else "",
+            "series_asin": series[0]["asin"] if series else "",
+            "series_list": [{"title": s["title"], "asin": s["asin"], "sequence": s["sequence"]} for s in series if s["asin"]],
             "sequence": series[0]["sequence"] if series else "",
             "url": f"https://www.{site}/pd/{p['asin']}"}
 
@@ -92,11 +94,38 @@ def _seq_key(s):
     return (0, float(m.group(1)), s) if m else (1, 0.0, s or "")
 
 
-def search(kind, q, region="us", lang="english", cat=None):
-    """-> (results, note). Results are dicts (see _product); note explains an empty or partial answer."""
+def _series_rows(cat, site, sasin, stitle, lang):
+    """Every book of one Audible series, in series order."""
+    kids = cat.series_books(sasin)
+    seqs = {k["asin"]: k["sequence"] for k in kids}
+    asins = list(seqs)
+    prods = []
+    for i in range(0, len(asins), 50):
+        chunk = asins[i:i + 50]
+        dd = cat._get(asins=",".join(chunk), num_results=len(chunk), response_groups=GROUPS)
+        prods += [p for p in dd.get("products") or [] if p.get("asin") and p.get("title")]
+    rows = []
+    for p in prods:
+        r = _product(p, site)
+        r["series"], r["sequence"], r["series_asin"] = stitle, seqs.get(p["asin"], ""), sasin
+        rows.append(r)
+    rows = _clean(rows, lang)
+    rows.sort(key=lambda r: _seq_key(r["sequence"]))
+    return rows
+
+
+def search(kind, q, region="us", lang="english", cat=None, series_asin=""):
+    """-> (results, note). Results are dicts (see _product); note explains an empty or partial answer.
+    kind "series" with series_asin: that one series (Want series on a search result), q is its name."""
     q = (q or "").strip()
     if kind not in KINDS:
         raise ValueError(f"search by one of {', '.join(KINDS)}")
+    if kind == "series" and series_asin:
+        if not re.fullmatch(r"[A-Z0-9]{10}", series_asin):
+            raise ValueError("not an Audible series id")
+        cat = cat or WatchCatalog(region)
+        rows = _series_rows(cat, SITES.get(region, "audible.com"), series_asin, q, lang)
+        return rows, "" if rows else "Audible lists no books in this series"
     if len(q) < 2:
         raise ValueError("type at least 2 characters")
     cat = cat or WatchCatalog(region)
@@ -130,22 +159,7 @@ def search(kind, q, region="us", lang="english", cat=None):
     picks = sorted(found.items(), key=lambda kv: (not kv[1][2], -kv[1][1]))[:MAX_SERIES]
     out = []
     for sasin, (stitle, _, _) in picks:
-        kids = cat.series_books(sasin)
-        seqs = {k["asin"]: k["sequence"] for k in kids}
-        asins = list(seqs)
-        prods = []
-        for i in range(0, len(asins), 50):
-            chunk = asins[i:i + 50]
-            dd = cat._get(asins=",".join(chunk), num_results=len(chunk), response_groups=GROUPS)
-            prods += [p for p in dd.get("products") or [] if p.get("asin") and p.get("title")]
-        rows = []
-        for p in prods:
-            r = _product(p, site)
-            r["series"], r["sequence"] = stitle, seqs.get(p["asin"], "")
-            rows.append(r)
-        rows = _clean(rows, lang)
-        rows.sort(key=lambda r: _seq_key(r["sequence"]))
-        out += rows
+        out += _series_rows(cat, site, sasin, stitle, lang)
     out = _clean(out, lang)               # a book in two matching series (e.g. a dramatized set) once only
     more = len(found) - len(picks)
     return out, f"{more} more series matched; type more of the name to narrow it" if more > 0 else ""

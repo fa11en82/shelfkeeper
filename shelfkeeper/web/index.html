@@ -152,6 +152,51 @@ input[type=password], input[type=number] { font: inherit; color: var(--ink); bac
 .evlist label { display: flex; gap: 8px; align-items: flex-start; }
 @media (max-width: 760px) { .field { grid-template-columns: 1fr; } .agents { grid-template-columns: 1fr; }
   .agentlist { flex-direction: row; flex-wrap: wrap; } }
+/* release calendar (Wanted page): colours as in Sonarr/Radarr */
+:root { --cal-up: #2563eb; --cal-miss: #dc2626; --cal-have: #16a34a; --cal-skip: #a8a29e; }
+:root[data-theme="dark"] { --cal-up: #60a5fa; --cal-miss: #f87171; --cal-have: #4ade80; --cal-skip: #78716c; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --cal-up: #60a5fa; --cal-miss: #f87171; --cal-have: #4ade80; --cal-skip: #78716c; } }
+.calhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.calhead h2 { margin: 0; } .calhead .month { font-weight: 600; min-width: 170px; text-align: center; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; background: transparent; color: var(--muted); padding: 5px 12px; font: inherit; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--accent); color: var(--accent-ink); }
+.callegend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 0 0 8px; }
+.callegend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px;
+  vertical-align: -1px; background: var(--c); }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.cal .dow { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 6px 8px;
+  border-bottom: 1px solid var(--line); background: var(--bg); }
+.cal .day { min-height: 86px; padding: 4px 6px 6px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  font-size: 12px; min-width: 0; }
+.cal.week .day { min-height: 220px; }
+.cal > :nth-child(7n) { border-right: none; }
+.cal .day.other { background: var(--bg); color: var(--muted); }
+.cal .num { display: inline-block; font-weight: 600; font-size: 12px; padding: 0 5px; border-radius: 9px; }
+.cal .day.today .num { background: var(--accent); color: var(--accent-ink); }
+.bk { display: block; margin-top: 3px; padding: 2px 6px; border-radius: 4px; border-left: 3px solid var(--c, var(--cal-up));
+  background: color-mix(in srgb, var(--c, var(--cal-up)) 13%, var(--panel)); overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; color: var(--ink); }
+.bk.up { --c: var(--cal-up); } .bk.miss { --c: var(--cal-miss); } .bk.have { --c: var(--cal-have); }
+.bk.skip { --c: var(--cal-skip); color: var(--muted); text-decoration: line-through; }
+.cal.week .bk { white-space: normal; padding: 5px 7px; margin-top: 5px; }
+.bk .sub { display: block; color: var(--muted); font-size: 11px; }
+.calyear { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
+.ymon { display: flex; flex-direction: column; justify-content: flex-start; border: 1px solid var(--line); border-radius: 8px; padding: 8px; cursor: pointer; background: var(--panel); text-align: left;
+  font: inherit; color: var(--ink); }
+.ymon:hover { border-color: var(--accent); }
+.ymon h3 { margin: 0 0 6px; font-size: 13px; display: flex; justify-content: space-between; }
+.ymon h3 span { color: var(--muted); font-weight: 400; }
+.ymon h3, .ymon .g { width: 100%; }
+.ymon .g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; font-size: 10px; text-align: center; }
+.ymon .g i { font-style: normal; color: var(--muted); }
+.ymon .g b { font-weight: 400; border-radius: 3px; padding: 1px 0; }
+.ymon .g b.has { color: #fff; font-weight: 600; background: var(--c); }
+.ymon .g b.today { outline: 1.5px solid var(--accent); }
+.callist { display: none; } .callist .date { margin: 10px 0 2px; font-weight: 600; font-size: 13px; }
+.callist .bk { white-space: normal; padding: 4px 8px; }
+@media (max-width: 760px) { .cal { display: none; } .callist.mobile { display: block; } }
 #log { background: var(--log-bg); color: var(--log-ink); font: 12.5px/1.55 var(--mono);
   border-radius: 8px; padding: 12px; height: 420px; overflow: auto; white-space: pre-wrap;
   overflow-wrap: anywhere; margin: 0; }
@@ -209,6 +254,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
   <button data-tab="overview" class="on"><span class="dot"></span>Overview</button>
   <div class="sidehead">Functions</div>
   <button data-tab="intake"><span class="dot" data-fn="intake"></span>Downloads (intake)</button>
+  <button data-tab="calendar"><span class="dot" style="visibility:hidden"></span>Calendar</button>
   <button data-tab="metadata"><span class="dot" data-fn="metadata"></span>Metadata</button>
   <button data-tab="folders"><span class="dot" data-fn="folders"></span>Folders</button>
   <button data-tab="files"><span class="dot" data-fn="files"></span>Files</button>
@@ -268,6 +314,26 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
           <tbody id="intakeBody"></tbody></table></div>
       </div>
     </div>
+  </section>
+
+  <section id="tab-calendar" class="hidden">
+  <div class="stack">
+    <div class="card">
+      <div class="calhead">
+        <h2 style="font-size:16px;text-transform:none;letter-spacing:0;color:var(--ink)">Release calendar</h2><span class="grow"></span>
+        <div class="seg" role="group" aria-label="Calendar view"><button data-view="week">Week</button><button data-view="month">Month</button><button data-view="year">Year</button></div>
+        <button class="btn" id="calPrev" aria-label="Previous">&lsaquo;</button>
+        <span class="month" id="calMonth" aria-live="polite"></span>
+        <button class="btn" id="calNext" aria-label="Next">&rsaquo;</button>
+        <button class="btn" id="calToday">Today</button>
+      </div>
+      <div class="callegend"><span style="--c:var(--cal-up)">Not out yet</span><span style="--c:var(--cal-miss)">Out, not in the library</span><span style="--c:var(--cal-have)">In the library</span><span style="--c:var(--cal-skip)">Skipped</span></div>
+      <p class="hint" id="calHint" style="margin-top:0"></p>
+      <div id="calGrid"></div>
+      <div class="callist" id="calList"></div>
+      <p class="hint" style="margin-bottom:0">Every book on the wanted list on its release day (Audible's date), coloured by where it stands. Pick a month in the year view to open it. To see them in your phone's calendar, add a <b>Calendar app</b> connection under <a href="#connections">Settings → Connections</a>.</p>
+    </div>
+  </div>
   </section>
 
   <!-- METADATA -->
@@ -523,7 +589,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
       <h2>Connections</h2>
       <p class="hint" style="margin-top:0">Apps that connect to shelfkeeper: a dashboard, a home-automation hub, a monitor, your own scripts. Each connection gets its own key, so you see when it last connected and can remove it on its own. A <b>read-only</b> connection can look but not change anything (dashboards and monitors only need that).</p>
       <div class="actions">
-        <select id="conApp" aria-label="App"><option value="homepage">Homepage (dashboard)</option><option value="homeassistant">Home Assistant</option><option value="uptimekuma">Uptime Kuma (monitor)</option><option value="other">Script or other app</option></select>
+        <select id="conApp" aria-label="App"><option value="homepage">Homepage (dashboard)</option><option value="homeassistant">Home Assistant</option><option value="uptimekuma">Uptime Kuma (monitor)</option><option value="calendar">Calendar app (release calendar)</option><option value="other">Script or other app</option></select>
         <input type="text" id="tokName" placeholder="Name" style="min-width:200px">
         <label class="switch"><input type="checkbox" id="tokRO" checked> Read-only</label>
         <button class="btn primary" id="tokCreateBtn">Add connection</button>
@@ -548,6 +614,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
       <div class="row"><span><code>GET /api/overview</code></span><b>the Overview page: every function's status and errors</b></div>
       <div class="row"><span><code>GET /api/intake/pending</code></span><b>pending downloads</b></div>
       <div class="row"><span><code>GET /api/wanted</code></span><b>the wanted list</b></div>
+      <div class="row"><span><code>GET /api/wanted/calendar.ics</code></span><b>the release calendar, for calendar apps</b></div>
       <p class="hint">The full list is in the <a href="https://github.com/fa11en82/shelfkeeper/blob/main/docs/GUIDE.md#16-api-for-scripts" target="_blank" rel="noopener">guide</a>. Keys only work on <code>/api/</code>, and can't add or remove connections.</p>
     </div>
     </div>
@@ -608,7 +675,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
     <div class="stack">
     <div class="card">
       <h2>Find a book</h2>
-      <p class="hint" style="margin-top:0">Search Audible's catalog, then choose what goes on the wanted list: nothing is added until you press <b>Want</b>. <b>Library</b> is the shelfkeeper library the book is for (the libraries in your config); it decides which books count as already in the library, and the Audible region and language searched (its <code>watch:</code> or <code>missing:</code> settings).</p>
+      <p class="hint" style="margin-top:0">Search Audible's catalog, then choose what goes on the wanted list: nothing is added until you press <b>Want</b>. A book in a series has <b>Want series</b> (one button per series it's in): it lists the whole series and offers the books you don't have and haven't listed. <b>Library</b> is the shelfkeeper library the book is for (the libraries in your config); it decides which books count as already in the library, and the Audible region and language searched (its <code>watch:</code> or <code>missing:</code> settings).</p>
       <div class="actions">
         <label class="hint" for="wLib" style="margin:0">Library</label>
         <select id="wLib" aria-label="Library the book is for"></select>
@@ -619,6 +686,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
       </div>
       <div id="wsWrap" class="hidden" style="margin-top:12px">
         <div class="actions" style="margin-bottom:8px">
+          <button class="btn hidden" id="wsBackBtn">&lsaquo; Back to results</button>
           <label class="switch"><input type="checkbox" id="wsHideOwned" checked> Hide books I have</label>
           <span class="grow"></span>
           <button class="btn" id="wsAllBtn">Want all shown</button>
@@ -638,7 +706,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
     </div>
     <div class="card">
       <h2>Wanted</h2>
-      <p class="hint" style="margin-top:0">Books you want, to get however you like: shelfkeeper doesn't search for or download them (Prowlarr support was removed in 1.7.0). Each one is marked <b>in the library</b> once it arrives. Books come from the search above, <b>Want</b> on the Missing books page, and watched series and authors.</p>
+      <p class="hint" style="margin-top:0">Books you want, to get however you like: shelfkeeper doesn't search for or download them (Prowlarr support was removed in 1.7.0). Each one is marked <b>in the library</b> once it arrives. Books come from the search above, <b>Want</b> on the Missing books page, and watched series and authors. The <a href="#calendar">Calendar</a> page shows them on their release days.</p>
       <div class="scroll" style="max-height:640px; margin-top:12px"><table><thead><tr>
         <th>Book</th><th>Status</th><th>Added</th><th></th></tr></thead>
         <tbody id="wBody"></tbody></table></div>
@@ -692,7 +760,7 @@ async function api(path, opts = {}) {
 
 // ---------------------------------------------------------------- pages
 // a left-hand menu; each page has its own address (#metadata) so a page can be bookmarked or reloaded
-const PAGES = ["overview", "intake", "metadata", "folders", "files", "collections", "covers", "missing", "wanted",
+const PAGES = ["overview", "intake", "calendar", "metadata", "folders", "files", "collections", "covers", "missing", "wanted",
   "import", "runs", "log", "config", "settings"];
 function showPage(t) {
   let sub = null;
@@ -705,7 +773,7 @@ function showPage(t) {
   if (t === "settings") { loadTokens(); $("tokNew").classList.add("hidden");
     const b = document.querySelector(`.subnav button[data-sub="${sub || "general"}"]`); if (b) b.click(); }
   if (["overview", "intake", "metadata", "folders", "collections", "covers", "missing"].includes(t)) loadHistory();
-  if (t === "wanted") loadWanted();
+  if (t === "wanted" || t === "calendar") loadWanted();
   if (t === "runs") loadJobs();
   if (t === "intake" || t === "folders") loadReview();
   if (t === "intake") loadPending();
@@ -1217,7 +1285,112 @@ async function loadWanted() {
         : w.status !== "imported" ? `<button class="btn" data-w="${i}" data-a="skip">Skip</button> ` : "") +
       `<button class="btn danger" data-w="${i}" data-a="remove">Remove</button></td></tr>`;
   }).join("") : `<tr><td colspan="4" class="empty">Nothing on the wanted list</td></tr>`;
+  renderCal();
 }
+// release calendar: every wanted-list book with a release date, on that day; Week / Month / Year like Sonarr's
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const CAL_FIRST = (() => { try { const l = new Intl.Locale(navigator.language); const w = l.getWeekInfo ? l.getWeekInfo() : l.weekInfo;
+  return w ? w.firstDay % 7 : 0; } catch (e) { return 0; } })();        // 0 = Sunday, 1 = Monday
+let calView = ["week", "month", "year"].includes(localStorage.getItem("shelfkeeper-cal")) ? localStorage.getItem("shelfkeeper-cal") : "month";
+let calDate = null;                                                     // a day in the period shown
+const CAL_KIND = (w, today) => w.status === "imported" ? "have" : w.status === "skipped" ? "skip"
+  : w.release_date.slice(0, 10) > today ? "up" : "miss";
+const CAL_WORD = { up: "not out yet", miss: "out, not in the library", have: "in the library", skip: "skipped" };
+const CAL_RANK = { miss: 0, up: 1, have: 2, skip: 3 };                 // the colour a year-view day takes
+function calBooks() { return wantedRows.filter((w) => /^\d{4}-\d{2}-\d{2}/.test(w.release_date || "")); }
+function calChip(w, today, full) {
+  const k = CAL_KIND(w, today), who = (w.authors || []).join(", ");
+  const ser = w.series ? w.series + (w.sequence ? " #" + w.sequence : "") : "";
+  const tip = `${w.title}${who ? " – " + who : ""}${ser ? " · " + ser : ""} · ${w.library} · ${CAL_WORD[k]}`;
+  return `<span class="bk ${k}" title="${esc(tip)}">${esc(w.title)}` + (full
+    ? `<span class="sub">${esc(who)}${ser ? " · " + esc(ser) : ""}</span><span class="sub">${CAL_WORD[k]}</span>`
+    : who ? `<span class="hint" style="margin:0"> · ${esc(who)}</span>` : "") + `</span>`;
+}
+const weekStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() - CAL_FIRST + 7) % 7));
+function dayCells(from, to, inMonth, byDay, today, full) {
+  let h = "";
+  for (let i = 0; i < 7; i++) h += `<div class="dow">${new Date(2026, 1, 1 + ((CAL_FIRST + i) % 7)).toLocaleDateString(undefined, { weekday: "short" })}</div>`;
+  for (const d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) {
+    const k = ymd(d);
+    h += `<div class="day${inMonth !== null && d.getMonth() !== inMonth ? " other" : ""}${k === today ? " today" : ""}">` +
+      `<span class="num">${full ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) : d.getDate()}</span>` +
+      (byDay[k] || []).map((w) => calChip(w, today, full)).join("") + `</div>`;
+  }
+  return h;
+}
+function renderCal() {
+  const today = ymd(new Date());
+  if (!calDate) calDate = new Date();
+  document.querySelectorAll(".seg button[data-view]").forEach((b) => b.classList.toggle("on", b.dataset.view === calView));
+  const books = calBooks(), byDay = {};
+  books.forEach((w) => (byDay[w.release_date.slice(0, 10)] ||= []).push(w));
+  const y = calDate.getFullYear(), m = calDate.getMonth();
+  let from, to, label, grid, listDays;
+  if (calView === "year") {
+    from = `${y}-01-01`; to = `${y}-12-31`; label = String(y);
+    grid = `<div class="calyear">` + Array.from({ length: 12 }, (_, mi) => {
+      const first = new Date(y, mi, 1), pad = (first.getDay() - CAL_FIRST + 7) % 7, last = new Date(y, mi + 1, 0).getDate();
+      const n = books.filter((w) => w.release_date.startsWith(ymd(first).slice(0, 8))).length;
+      let g = "";
+      for (let i = 0; i < 7; i++) g += `<i>${new Date(2026, 1, 1 + ((CAL_FIRST + i) % 7)).toLocaleDateString(undefined, { weekday: "narrow" })}</i>`;
+      g += "<b></b>".repeat(pad);
+      for (let dd = 1; dd <= last; dd++) {
+        const k = ymd(new Date(y, mi, dd)), bs = byDay[k] || [];
+        const kind = bs.map((w) => CAL_KIND(w, today)).sort((a, b) => CAL_RANK[a] - CAL_RANK[b])[0];
+        g += `<b class="${bs.length ? "has" : ""}${k === today ? " today" : ""}"${kind ? ` style="--c:var(--cal-${kind})"` : ""}` +
+          `${bs.length ? ` title="${esc(bs.map((w) => w.title).join("\n"))}"` : ""}>${dd}</b>`;
+      }
+      return `<button class="ymon" data-month="${mi}"><h3>${first.toLocaleDateString(undefined, { month: "long" })}<span>${n || ""}</span></h3><div class="g">${g}</div></button>`;
+    }).join("") + `</div>`;
+    listDays = null;
+  } else if (calView === "week") {
+    const s0 = weekStart(calDate), e0 = new Date(s0.getFullYear(), s0.getMonth(), s0.getDate() + 6);
+    from = ymd(s0); to = ymd(e0);
+    label = `${s0.toLocaleDateString(undefined, { month: "short", day: "numeric" })} – ${e0.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`;
+    grid = `<div class="cal week">${dayCells(s0, e0, null, byDay, today, true)}</div>`;
+    listDays = Object.keys(byDay).filter((k) => k >= from && k <= to);
+  } else {
+    const s0 = weekStart(new Date(y, m, 1)), e0 = new Date(y, m + 1, 0);
+    e0.setDate(e0.getDate() + ((CAL_FIRST + 6 - e0.getDay() + 7) % 7));
+    from = ymd(new Date(y, m, 1)); to = ymd(new Date(y, m + 1, 0));
+    label = calDate.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    grid = `<div class="cal">${dayCells(s0, e0, m, byDay, today, false)}</div>`;
+    listDays = Object.keys(byDay).filter((k) => k >= from && k <= to);
+  }
+  $("calMonth").textContent = label;
+  $("calGrid").innerHTML = grid;
+  // narrow screens: week and month as a list
+  $("calList").classList.toggle("mobile", listDays !== null);
+  $("calList").innerHTML = listDays === null ? "" : listDays.length ? listDays.sort().map((k) => `<div class="date">${new Date(k + "T12:00")
+    .toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}${k === today ? " (today)" : ""}</div>` +
+    byDay[k].map((w) => calChip(w, today, true)).join("")).join("") : `<p class="empty" style="margin:8px 0">No releases in this ${calView}</p>`;
+  // summary of the period shown, and what's next
+  const shown = books.filter((w) => w.release_date.slice(0, 10) >= from && w.release_date.slice(0, 10) <= to);
+  const cnt = {}; shown.forEach((w) => { const k = CAL_KIND(w, today); cnt[k] = (cnt[k] || 0) + 1; });
+  const next = books.filter((w) => CAL_KIND(w, today) === "up").sort((a, b) => a.release_date.localeCompare(b.release_date))[0];
+  $("calHint").innerHTML = (shown.length ? `This ${calView}: ` + ["up", "miss", "have", "skip"].filter((k) => cnt[k]).map((k) => `${cnt[k]} ${CAL_WORD[k]}`).join(", ") + ". "
+    : `Nothing this ${calView}. `) + (next ? `Next out: <b>${esc(next.title)}</b> on ` +
+    new Date(next.release_date.slice(0, 10) + "T12:00").toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" }) + "."
+    : books.length ? "" : "Nothing on the wanted list has a release date yet: find a book above, or watch series and authors.");
+}
+function calStep(n) {
+  const d = calDate || new Date();
+  calDate = calView === "year" ? new Date(d.getFullYear() + n, d.getMonth(), 1)
+    : calView === "week" ? new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7 * n) : new Date(d.getFullYear(), d.getMonth() + n, 1);
+  renderCal();
+}
+$("calPrev").addEventListener("click", () => calStep(-1));
+$("calNext").addEventListener("click", () => calStep(1));
+$("calToday").addEventListener("click", () => { calDate = null; renderCal(); });
+document.querySelectorAll(".seg button[data-view]").forEach((b) => b.addEventListener("click", () => {
+  calView = b.dataset.view; localStorage.setItem("shelfkeeper-cal", calView); renderCal();
+}));
+$("calGrid").addEventListener("click", (e) => {
+  const b = e.target.closest(".ymon");
+  if (!b) return;
+  calDate = new Date(calDate.getFullYear(), Number(b.dataset.month), 1); calView = "month";
+  localStorage.setItem("shelfkeeper-cal", calView); renderCal();
+});
 $("wBody").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-w]");
   if (!b) return;
@@ -1236,7 +1409,7 @@ $("wAddBtn").addEventListener("click", async () => {
   if (d.ok) { $("wTitle").value = ""; $("wAuthor").value = ""; $("wAsin").value = ""; loadWanted(); }
 });
 // search Audible's catalog -> pick what goes on the wanted list
-let wsRows = [], wsLib = "";
+let wsRows = [], wsLib = "", wsPrev = null;           // wsPrev: the results before "Want series" (for Back)
 const hm = (min) => min ? `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, "0")}m` : "–";
 function wsShown() { return wsRows.map((r, i) => [r, i]).filter(([r]) => !($("wsHideOwned").checked && r.in_library)); }
 function wsRender() {
@@ -1246,6 +1419,8 @@ function wsRender() {
     `<tr><td><a href="${esc(r.url)}" target="_blank" rel="noopener"><b style="font-weight:600">${esc(r.title)}</b></a>` +
     `<div class="hint" style="margin:0">${esc((r.authors || []).join(", "))}` +
     `${r.series ? " · " + esc(r.series) + (r.sequence ? " #" + esc(r.sequence) : "") : ""}` +
+    (!wsPrev ? (r.series_list || []).map((x, j) => ` <button class="btn" style="padding:1px 8px;font-size:12px" data-wseries="${i}:${j}" ` +
+      `title="List every book of ${esc(x.title)} and put the ones you don't have on the wanted list">Want ${(r.series_list.length > 1 ? esc(x.title) : "series")}</button>`).join("") : "") +
     `${r.narrators && r.narrators.length ? " · read by " + esc(r.narrators.slice(0, 2).join(", ")) : ""}</div></td>` +
     `<td style="white-space:nowrap">${esc(r.release_date || "–")}${r.upcoming ? ` <span class="pill dry" style="font-size:12px">not out yet</span>` : ""}</td>` +
     `<td style="white-space:nowrap">${hm(r.runtime)}</td><td style="white-space:nowrap;text-align:right">` +
@@ -1265,7 +1440,7 @@ async function wsSearch() {
     wsLib = $("wLib").value;
     const d = await api(`/api/wanted/search?library=${encodeURIComponent(wsLib)}&by=${$("wsBy").value}&q=${encodeURIComponent(q)}`);
     if (!d.ok) { m.className = "msg bad"; m.textContent = d.error; return; }
-    wsRows = d.results;
+    wsRows = d.results; wsPrev = null; $("wsBackBtn").classList.add("hidden");
     m.className = "msg" + (d.note ? " bad" : " ok");
     m.textContent = `${d.results.length} found (Audible ${d.region}, ${d.language})` + (d.note ? ` - ${d.note}` : "");
     $("wsWrap").classList.remove("hidden");
@@ -1289,6 +1464,32 @@ $("wsHideOwned").addEventListener("change", wsRender);
 $("wsBody").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-ws]");
   if (b) wsWant([wsRows[Number(b.dataset.ws)]], b);
+  const sb = e.target.closest("button[data-wseries]");
+  if (sb) { const [i, j] = sb.dataset.wseries.split(":").map(Number); wsWantSeries(wsRows[i].series_list[j], sb); }
+});
+// Want series: list the whole series of a result, then offer every book you don't have and haven't listed
+async function wsWantSeries(ser, btn) {
+  const m = $("wsMsg"), before = m.textContent, r = { series: ser.title, series_asin: ser.asin };
+  btn.disabled = true; m.className = "msg"; m.textContent = `Listing ${r.series}…`;
+  try {
+    const d = await api(`/api/wanted/search?library=${encodeURIComponent(wsLib)}&by=series&series=${encodeURIComponent(r.series_asin)}&q=${encodeURIComponent(r.series)}`);
+    if (!d.ok) { m.className = "msg bad"; m.textContent = d.error; btn.disabled = false; return; }
+    wsPrev = { rows: wsRows, msg: before };
+    wsRows = d.results; $("wsBackBtn").classList.remove("hidden");
+    const have = wsRows.filter((x) => x.in_library).length, listed = wsRows.filter((x) => !x.in_library && x.on_list).length;
+    const want = wsRows.filter((x) => !x.in_library && !x.on_list);
+    m.className = "msg ok";
+    m.textContent = `${r.series}: ${wsRows.length} book(s) on Audible, ${have} in the library, ${listed} already on the list` + (d.note ? ` - ${d.note}` : "");
+    wsRender();
+    if (want.length && confirm(`Put ${want.length} book(s) of ${r.series} on the wanted list?` +
+        (have || listed ? `\n(${[have && have + " you have", listed && listed + " already listed"].filter(Boolean).join(", ")} left out.)` : "") +
+        `\nBooks not out yet go on as "not out yet".`)) wsWant(want, null);
+  } catch (e) { m.className = "msg bad"; m.textContent = String(e); btn.disabled = false; }
+}
+$("wsBackBtn").addEventListener("click", () => {
+  if (!wsPrev) return;
+  wsRows = wsPrev.rows; $("wsMsg").className = "msg ok"; $("wsMsg").textContent = wsPrev.msg; wsPrev = null;
+  $("wsBackBtn").classList.add("hidden"); wsRender();
 });
 $("wsAllBtn").addEventListener("click", () => {
   const list = wsShown().map(([r]) => r).filter((r) => !r.in_library && !r.on_list);
@@ -1363,7 +1564,7 @@ async function loadTokens() {
     : `<tr><td colspan="5" class="empty">No connections yet</td></tr>`;
   $("apiExample").textContent = `curl -H "Authorization: Bearer <key>" ${location.origin}/api/summary`;
 }
-const CON_APPS = { homepage: "Homepage", homeassistant: "Home Assistant", uptimekuma: "Uptime Kuma", other: "Script or other app" };
+const CON_APPS = { homepage: "Homepage", homeassistant: "Home Assistant", uptimekuma: "Uptime Kuma", calendar: "Calendar app", other: "Script or other app" };
 function conExample(app, key) {
   const o = location.origin;
   if (app === "homepage") return ["Add this to Homepage's services.yaml (a customapi widget):",
@@ -1402,9 +1603,14 @@ URL:            ${o}/api/summary
 Json Query:     problems
 Expected value: 0
 Headers:        {"Authorization": "Bearer ${key}"}`];
+  if (app === "calendar") return ["Subscribe to this address in your calendar app: Google Calendar (Other calendars → From URL), Apple Calendar (File → New Calendar Subscription), Outlook (Add calendar → Subscribe from web), Thunderbird (New Calendar → On the Network). The key is part of the address and only opens the release calendar. Google and Outlook fetch it from their own servers, so for them use the address shelfkeeper has on the internet (through your reverse proxy); Apple Calendar and Thunderbird can use your home address while you're at home.",
+`${o}/api/wanted/calendar.ics?key=${key}`];
   return ["Send the key with every request to /api/:", `curl -H "Authorization: Bearer ${key}" ${o}/api/summary`];
 }
-$("conApp").addEventListener("change", () => { $("tokRO").checked = $("conApp").value !== "other"; });
+$("conApp").addEventListener("change", () => {
+  const app = $("conApp").value;
+  $("tokRO").checked = app !== "other"; $("tokRO").disabled = app === "calendar";    // a calendar key is always read-only
+});
 $("tokCreateBtn").addEventListener("click", async () => {
   const app = $("conApp").value;
   const d = await api("/api/tokens", { method: "POST", body: JSON.stringify({ name: $("tokName").value || CON_APPS[app], app, read_only: $("tokRO").checked }) });

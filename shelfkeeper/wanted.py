@@ -12,7 +12,10 @@ Statuses:
 shelfkeeper doesn't search for or download wanted books: Prowlarr support was removed in 1.7.0
 (see the CHANGELOG). The "search" step only keeps this list up to date.
 """
+import datetime
+import hashlib
 import logging
+import re
 import time
 
 from .intake import norm_person, norm_text, split_authors
@@ -154,6 +157,66 @@ def run_search(cfg, library, books, state, dry, notifier=None):
     if not dry:
         state.save()
     return 0
+
+
+CAL_STATUSES = ("waiting", "wanted", "imported")        # skipped books stay off the calendar feed
+
+
+def calendar_rows(state_data, statuses=CAL_STATUSES):
+    """Wanted-list books with a release date: not out yet, out but not in the library, or in the library."""
+    return sorted((r for r in rows(state_data) if r["status"] in statuses
+                   and re.fullmatch(r"\d{4}-\d{2}-\d{2}", (r.get("release_date") or "")[:10])),
+                  key=lambda r: (r["release_date"][:10], r["title"].lower()))
+
+
+def _ics_text(s):
+    return str(s).replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\r", "").replace("\n", "\\n")
+
+
+def _fold(line):
+    """iCalendar lines are at most 75 octets; longer ones go on with CRLF + space (never inside a UTF-8 character)."""
+    b = line.encode("utf-8")
+    if len(b) <= 75:
+        return line
+    out, cur = [], b""
+    for ch in line:
+        c = ch.encode("utf-8")
+        if len(cur) + len(c) > (75 if not out else 74):
+            out.append(cur.decode("utf-8")); cur = b""
+        cur += c
+    out.append(cur.decode("utf-8"))
+    return "\r\n ".join(out)
+
+
+def ics(state_data, now=None):
+    """The release calendar as an iCalendar feed: one all-day event per book on its release day."""
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(now or time.time()))
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//shelfkeeper//release calendar//EN", "CALSCALE:GREGORIAN",
+             "METHOD:PUBLISH", "X-WR-CALNAME:Audiobook releases (shelfkeeper)",
+             "X-WR-CALDESC:Books on the shelfkeeper wanted list on their release day (✓ in the library\\, ● out\\, not in the library yet)",
+             "REFRESH-INTERVAL;VALUE=DURATION:PT6H", "X-PUBLISHED-TTL:PT6H"]
+    for r in calendar_rows(state_data):
+        try:
+            day = datetime.date.fromisoformat(r["release_date"][:10])
+        except ValueError:
+            continue
+        who = ", ".join(r.get("authors") or [])
+        desc = [x for x in (
+            who and f"By {who}",
+            r.get("series") and f"{r['series']}" + (f" #{r['sequence']}" if r.get("sequence") else ""),
+            f"Library: {r['library']}",
+            {"wanted": "Out, not in the library yet", "imported": "In the library"}.get(r["status"], "Not out yet"),
+            r.get("asin") and f"ASIN {r['asin']}",
+            f"On the list from: {r.get('source') or 'added by hand'}") if x]
+        uid = hashlib.sha1(f"{r['library']}/{r['key']}".encode()).hexdigest()[:20]
+        mark = {"imported": "✓ ", "wanted": "● "}.get(r["status"], "")   # in the library / out, still to get
+        lines += ["BEGIN:VEVENT", f"UID:{uid}@shelfkeeper", f"DTSTAMP:{stamp}",
+                  f"DTSTART;VALUE=DATE:{day:%Y%m%d}", f"DTEND;VALUE=DATE:{day + datetime.timedelta(days=1):%Y%m%d}",
+                  "SUMMARY:" + _ics_text(mark + r["title"] + (f" – {who}" if who else "")),
+                  "DESCRIPTION:" + _ics_text("\n".join(desc)),
+                  "CATEGORIES:Audiobook", "TRANSP:TRANSPARENT", "END:VEVENT"]
+    lines.append("END:VCALENDAR")
+    return "\r\n".join(_fold(x) for x in lines) + "\r\n"
 
 
 def rows(state_data):
