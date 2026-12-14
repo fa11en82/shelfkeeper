@@ -68,6 +68,8 @@ def main():
     config_dir = os.path.dirname(os.path.abspath(args.config))
     os.makedirs(config_dir, exist_ok=True)
     setup_logging(config_dir, args.debug)
+    from . import verbose
+    verbose.start(config_dir, forced=args.debug)
     log.info("shelfkeeper %s", __version__)
 
     if not os.path.exists(args.config) and os.path.exists(EXAMPLE_CONFIG):

@@ -109,7 +109,7 @@ main { flex: 1; min-width: 0; max-width: 1180px; margin: 0 auto; padding: 24px 2
 .steps { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .steps label, .switch { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
   border: 1px solid var(--line); border-radius: 8px; cursor: pointer; user-select: none; }
-select, textarea, input[type=text] { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+select, textarea, input[type=text], input[type=search] { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
   border-radius: 8px; padding: 6px 10px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
 .btn { font: inherit; font-weight: 600; border-radius: 8px; padding: 8px 16px; cursor: pointer;
@@ -133,6 +133,14 @@ select, textarea, input[type=text] { font: inherit; color: var(--ink); backgroun
 .field > label { font-weight: 600; padding-top: 6px; }
 .field .req { color: var(--bad); margin-left: 2px; }
 .field input[type=text], .field input[type=password], .field input[type=number], .field select, .field textarea { width: 100%; max-width: 460px; }
+/* search bars: a clear (x) button at the right inside the bar */
+.sbox { position: relative; display: inline-flex; align-items: center; }
+.sbox > input { padding-right: 30px !important; width: 100%; }
+.sbox > input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.sbox > .sx { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 17px; line-height: 20px; cursor: pointer; }
+.sbox > .sx:hover { color: var(--ink); background: var(--chip); }
+.sbox > .sx[hidden] { display: none; }
 input[type=password], input[type=number] { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
 .toggle { position: relative; display: inline-block; width: 40px; height: 22px; margin-top: 4px; }
 .toggle input { opacity: 0; width: 0; height: 0; }
@@ -217,6 +225,7 @@ input[type=password], input[type=number] { font: inherit; color: var(--ink); bac
   overflow-wrap: anywhere; margin: 0; }
 #log .WARNING { color: #fbbf24; } #log .ERROR, #log .CRITICAL { color: #f87171; }
 #log .dry { color: #93c5fd; }
+#log .DEBUG, #logResults .DEBUG { color: #94a3b8; }
 #logResults { background: var(--log-bg); color: var(--log-ink); font: 12.5px/1.55 var(--mono);
   border-radius: 8px; padding: 12px; height: 420px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 #logResults .WARNING { color: #fbbf24; } #logResults .ERROR, #logResults .CRITICAL { color: #f87171; }
@@ -440,8 +449,22 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
   <section id="tab-collections" class="hidden">
     <div class="card fnhead" data-fn="collections"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn" data-runstep="collections">Run collections now</button><button class="btn hidden" data-clear="collections">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
     <div class="stack"><div class="card">
-        <h2>Managed collections</h2>
-        <div class="scroll"><table><thead><tr><th>Name</th><th>Owner</th></tr></thead>
+        <h2>Suggested collections</h2>
+        <p class="hint" style="margin-top:0">Series of yours that belong to one bigger universe, like Mistborn and The Stormlight Archive in The Cosmere (from Audible's catalog and your books' own series). <b>Create collection</b> keeps a collection of every book of those series, oldest first: books that arrive later join it, and so do other series of the universe found later. It's made in Audiobookshelf by the next collections step (not in dry run). Found when suggestions are built (Suggestions page), up to 150 of your series a day.</p>
+        <div class="scroll" style="max-height:560px"><table><thead><tr><th>Collection</th><th>Your series in it</th><th>Books</th><th></th></tr></thead>
+          <tbody id="uniBody"></tbody></table></div>
+        <span class="msg" id="uniMsg"></span>
+      </div>
+      <div class="card">
+        <h2>Universe collections you made</h2>
+        <div class="scroll"><table><thead><tr><th>Collection</th><th>Series</th><th></th></tr></thead>
+          <tbody id="uniMade"></tbody></table></div>
+      </div>
+      <div class="card">
+        <h2>Collections in Audiobookshelf</h2>
+        <p class="hint" style="margin-top:0">Every collection in your libraries, whoever made it. <b>Made by</b> says whether shelfkeeper keeps it (it made it, or adopted one with the same name as a rule) or it's yours alone, which shelfkeeper never changes.</p>
+        <div class="actions" style="margin:0 0 8px"><input type="search" id="absColQ" placeholder="Filter collections" style="min-width:240px"><span class="msg" id="absColMsg"></span></div>
+        <div class="scroll" style="max-height:640px"><table><thead><tr><th>Name</th><th>Books</th><th>Made by</th><th>Updated</th></tr></thead>
           <tbody id="colsBody"></tbody></table></div>
       </div></div>
   </section>
@@ -474,6 +497,12 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
       <p class="hint" style="margin-top:0">The books of your series you don't have and haven't put on the wanted list, from Audible's catalog (libraries with a <code>missing:</code> section; each series is checked again every few days).</p>
       <div class="scroll" style="max-height:560px"><table><thead><tr><th>Series</th><th>You have</th><th>Next books</th><th>Checked</th></tr></thead>
         <tbody id="sgSeries"></tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>Follow your series</h2>
+      <p class="hint" style="margin-top:0">Your series that are still going (a book out in the last 4 years, or one announced), checked for up to 25 of them, the ones you added lately first. <b>Follow</b> puts their future releases on the wanted list by themselves; the books out already stay as they are (see Continue your series above).</p>
+      <div class="scroll" style="max-height:560px"><table><thead><tr><th>Series</th><th>You have</th><th>Latest</th><th>Next</th><th></th></tr></thead>
+        <tbody id="sgFollow"></tbody></table></div>
     </div>
     <div class="card">
       <h2>Listeners also enjoyed</h2>
@@ -528,15 +557,17 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
       <div class="loghead" style="flex-wrap:wrap">
         <h2>Log</h2>
         <div class="actions" style="margin:0">
-          <input type="text" id="logQ" placeholder="Filter, e.g. a book or author" style="min-width:220px">
+          <input type="search" id="logQ" placeholder="Filter, e.g. a book or author" style="min-width:220px">
           <select id="logLevel" aria-label="Level">
-            <option value="">All lines</option><option value="WARNING">Warnings and errors</option><option value="ERROR">Errors only</option>
+            <option value="">All lines</option><option value="INFO">Without debug lines</option><option value="WARNING">Warnings and errors</option><option value="ERROR">Errors only</option>
           </select>
           <button class="btn" id="logSearchBtn" title="Search the log files too, not only this session">Search all logs</button>
           <button class="btn hidden" id="logLiveBtn">Back to live log</button>
           <label class="switch"><input type="checkbox" id="follow" checked> Follow</label>
+          <label class="switch" title="Also log debug lines (every request and decision), for troubleshooting. Turns itself off after 24 hours."><input type="checkbox" id="verboseLog"> Verbose</label>
         </div>
       </div>
+      <p class="hint hidden" id="verboseNote" style="margin:0 0 8px"></p>
       <p class="hint hidden" id="logNote" style="margin:0 0 8px"></p>
       <pre id="log"></pre>
       <pre id="logResults" class="hidden" style="margin:0"></pre>
@@ -712,12 +743,12 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
     <div class="stack">
     <div class="card">
       <h2>Find a book</h2>
-      <p class="hint" style="margin-top:0">Search Audible's catalog, then choose what goes on the wanted list: nothing is added until you press <b>Want</b>. A book in a series has <b>Want series</b> (one button per series it's in): it lists the whole series and offers the books you don't have and haven't listed. <b>Library</b> is the shelfkeeper library the book is for (the libraries in your config); it decides which books count as already in the library, and the Audible region and language searched (its <code>watch:</code> or <code>missing:</code> settings).</p>
+      <p class="hint" style="margin-top:0">Search Audible's catalog, then choose what goes on the wanted list: nothing is added until you press <b>Want</b>. A book in a series has <b>Want series</b> (one button per series it's in): it lists the whole series and offers the books you don't have and haven't listed, and can follow the series so its future releases go on the list by themselves. <b>Library</b> is the shelfkeeper library the book is for (the libraries in your config); it decides which books count as already in the library, and the Audible region and language searched (its <code>watch:</code> or <code>missing:</code> settings).</p>
       <div class="actions">
         <label class="hint" for="wLib" style="margin:0">Library</label>
         <select id="wLib" aria-label="Library the book is for"></select>
         <select id="wsBy" aria-label="Search by"><option value="title">Title</option><option value="author">Author</option><option value="series">Series</option></select>
-        <input type="text" id="wsQ" placeholder="Search Audible" style="min-width:260px">
+        <input type="search" id="wsQ" placeholder="Search Audible" style="min-width:260px">
         <button class="btn primary" id="wsBtn">Search</button>
         <span class="msg" id="wsMsg"></span>
       </div>
@@ -727,6 +758,12 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
           <label class="switch"><input type="checkbox" id="wsHideOwned" checked> Hide books I have</label>
           <span class="grow"></span>
           <button class="btn" id="wsAllBtn">Want all shown</button>
+        </div>
+        <div class="actions hidden" id="wsSerBar" style="margin-bottom:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px">
+          <span id="wsSerText"></span>
+          <label class="switch" id="wsSerFollowL"><input type="checkbox" id="wsSerFollow" checked> Also add future releases automatically</label>
+          <span class="grow"></span>
+          <button class="btn primary" id="wsSerGo"></button>
         </div>
         <div class="scroll" style="max-height:520px"><table><thead><tr>
           <th>Book</th><th>Released</th><th>Length</th><th></th></tr></thead>
@@ -743,10 +780,16 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
     </div>
     <div class="card">
       <h2>Wanted</h2>
-      <p class="hint" style="margin-top:0">Books you want, to get however you like: shelfkeeper doesn't search for or download them (Prowlarr support was removed in 1.7.0). Each one is marked <b>in the library</b> once it arrives. Books come from the search above, <b>Want</b> on the Suggestions page, and watched series and authors. The <a href="#calendar">Calendar</a> page shows them on their release days.</p>
+      <p class="hint" style="margin-top:0">Books you want, to get however you like: shelfkeeper doesn't search for or download them (Prowlarr support was removed in 1.7.0). Each one is marked <b>in the library</b> once it arrives. Books come from the search above, <b>Want</b> on the Suggestions page, series you follow, and watched series and authors. The <a href="#calendar">Calendar</a> page shows them on their release days.</p>
       <div class="scroll" style="max-height:640px; margin-top:12px"><table><thead><tr>
         <th>Book</th><th>Status</th><th>Added</th><th></th></tr></thead>
         <tbody id="wBody"></tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>Series you follow</h2>
+      <p class="hint" style="margin-top:0">Their future releases go on the wanted list by themselves: each series is checked every 3 days, and a book released on or after the day you followed it (or announced) is added, then notified like missing books. Follow a series with <b>Want series</b> above or on the <a href="#suggestions">Suggestions</a> page. Series under <code>watch:</code> in the config are listed too; they add every book you don't have.</p>
+      <div class="scroll" style="max-height:420px"><table><thead><tr><th>Series</th><th>Since</th><th>Checked</th><th></th></tr></thead>
+        <tbody id="fBody"></tbody></table></div>
     </div>
   </div>
   </section>
@@ -755,6 +798,32 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
 </div>
 
 <script>
+// ----------------------------------------------------- search bar clear (x)
+function addClearX(inp) {
+  if (inp.dataset.sx) return;
+  inp.dataset.sx = "1";
+  const box = document.createElement("span");
+  box.className = "sbox";
+  if (inp.style.minWidth) { box.style.minWidth = inp.style.minWidth; inp.style.minWidth = ""; }
+  if (inp.style.flex) { box.style.flex = inp.style.flex; inp.style.flex = ""; }
+  inp.parentNode.insertBefore(box, inp); box.appendChild(inp);
+  const x = document.createElement("button");
+  x.type = "button"; x.className = "sx"; x.textContent = "×"; x.title = "Clear"; x.setAttribute("aria-label", "Clear");
+  x.hidden = !inp.value; box.appendChild(x);
+  const sync = () => { x.hidden = !inp.value; };
+  inp.addEventListener("input", sync);
+  x.addEventListener("click", () => {
+    inp.value = ""; sync(); inp.dispatchEvent(new Event("input", { bubbles: true })); inp.focus();
+  });
+  inp.addEventListener("keydown", (e) => { if (e.key === "Escape" && inp.value) { e.preventDefault(); x.click(); } });
+}
+function initClearX(root) { (root || document).querySelectorAll("input[type=search]").forEach(addClearX); }
+document.addEventListener("DOMContentLoaded", () => {
+  initClearX();
+  new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => n.nodeType === 1 &&
+    (n.matches("input[type=search]") ? addClearX(n) : initClearX(n))))).observe(document.body, { childList: true, subtree: true });
+});
+
 // ---------------------------------------------------------------- theme --
 (function () {
   const root = document.documentElement, btn = document.getElementById("themeBtn"), KEY = "shelfkeeper-theme";
@@ -812,11 +881,13 @@ function showPage(t) {
     const b = document.querySelector(`.subnav button[data-sub="${sub || "general"}"]`); if (b) b.click(); }
   if (["overview", "intake", "metadata", "folders", "collections", "covers"].includes(t)) loadHistory();
   if (t === "suggestions") loadSuggestions();
+  if (t === "collections") { loadUniverses(); loadAbsCollections(); }
   if (t === "wanted" || t === "calendar") loadWanted();
   if (t === "runs") loadJobs();
   if (t === "intake" || t === "folders") loadReview();
   if (t === "intake") loadPending();
   if (t === "metadata") loadSugg();
+  if (t === "log") loadVerbose();
   if (t === "log" && $("follow").checked) $("log").scrollTop = $("log").scrollHeight;
   loadOverview();
   window.scrollTo(0, 0);
@@ -996,7 +1067,22 @@ $("resetBtn").addEventListener("click", () => start({ action: "reset_covers" },
 // ----------------------------------------------------------------- log
 let lastSeq = 0;
 // log filter: hides live lines that don't match; "Search all logs" also searches the log files
-const LEVELS = { WARNING: ["WARNING", "ERROR", "CRITICAL"], ERROR: ["ERROR", "CRITICAL"] };
+const LEVELS = { INFO: ["INFO", "WARNING", "ERROR", "CRITICAL"], WARNING: ["WARNING", "ERROR", "CRITICAL"], ERROR: ["ERROR", "CRITICAL"] };
+// verbose (debug) logging: on for 24 hours at most
+function showVerbose(d) {
+  $("verboseLog").checked = !!d.verbose; $("verboseLog").disabled = !!d.forced;
+  const n = $("verboseNote");
+  n.classList.toggle("hidden", !d.verbose);
+  n.textContent = d.forced ? "Verbose logging is on: shelfkeeper was started with --debug."
+    : d.verbose ? `Verbose logging is on until ${when(d.until)}: debug lines (grey) go to the log and its files. Turn it off when you're done.` : "";
+}
+async function loadVerbose() { try { const d = await api("/api/logging"); if (d.ok) showVerbose(d); } catch (e) { /* older server */ } }
+$("verboseLog").addEventListener("change", async () => {
+  const on = $("verboseLog").checked;
+  const d = await api("/api/logging", { method: "POST", body: JSON.stringify({ verbose: on }) });
+  if (!d.ok) { alert(d.error); $("verboseLog").checked = !on; return; }
+  showVerbose(d);
+});
 function logMatch(level, text) {
   const q = $("logQ").value.trim().toLowerCase(), lv = LEVELS[$("logLevel").value];
   return (!lv || lv.includes(level)) && (!q || text.toLowerCase().includes(q));
@@ -1276,10 +1362,76 @@ async function loadHistory() {
   $("unmatchedBody").innerHTML = d.unmatched.length ? d.unmatched.map((u) =>
     `<tr><td>${esc(u.title)}<div class="hint" style="margin:0">${esc(u.author)}</div></td><td>${when(u.at)}</td></tr>`).join("")
     : empty(2, "Nothing unmatched");
-  $("colsBody").innerHTML = d.collections.length ? d.collections.map((c) =>
-    `<tr><td>${esc(c.name)}</td><td>${c.owner}</td></tr>`).join("")
-    : empty(2, "No collections yet");
 }
+
+// ------------------------------------------- collections in Audiobookshelf
+let absCols = [];
+const RULE_WORD = { universe: "universe collection", config: "a collections: rule", dynamic: "a dynamic_collections: rule" };
+async function loadAbsCollections() {
+  $("absColMsg").className = "msg"; $("absColMsg").textContent = "Loading from Audiobookshelf…";
+  let d;
+  try { d = await api("/api/collections/abs"); } catch (e) { $("absColMsg").textContent = String(e); return; }
+  if (!d.ok) { $("absColMsg").className = "msg bad"; $("absColMsg").textContent = d.error; return; }
+  absCols = d.collections; $("absColMsg").textContent = `${absCols.length} collection(s)`;
+  renderAbsCollections();
+}
+function renderAbsCollections() {
+  const q = $("absColQ").value.trim().toLowerCase(), many = new Set(absCols.map((c) => c.library)).size > 1;
+  const rows = absCols.filter((c) => !q || c.name.toLowerCase().includes(q) || c.description.toLowerCase().includes(q));
+  $("colsBody").innerHTML = rows.length ? rows.map((c) =>
+    `<tr><td><b style="font-weight:600">${esc(c.name)}</b>${c.description ? `<div class="hint" style="margin:0">${esc(c.description.slice(0, 140))}</div>` : ""}` +
+    `${many ? `<div class="hint" style="margin:0">${esc(c.library)}</div>` : ""}</td><td>${c.books}</td>` +
+    `<td>${esc(c.made_by)}${c.rule ? `<div class="hint" style="margin:0">${esc(RULE_WORD[c.rule] || c.rule)}</div>` : ""}</td>` +
+    `<td>${c.updated ? when(c.updated) : "–"}</td></tr>`).join("")
+    : `<tr><td colspan="4" class="empty">${absCols.length ? "Nothing matches" : "No collections in Audiobookshelf yet"}</td></tr>`;
+}
+$("absColQ").addEventListener("input", renderAbsCollections);
+
+// ------------------------------------------------ universe collections
+let uni = { sug: [], made: [] };
+async function loadUniverses() {
+  let d;
+  try { d = await api("/api/suggestions"); } catch (e) { return; }
+  const libs = Object.entries(d.libraries || {}), many = libs.length > 1;
+  uni.sug = libs.flatMap(([lib, L]) => (L.universes || []).map((u) => ({ ...u, library: lib })));
+  uni.made = libs.flatMap(([lib, L]) => (L.universes_made || []).map((u) => ({ ...u, library: lib })));
+  const libTag = (l) => many ? `<div class="hint" style="margin:0">${esc(l)}</div>` : "";
+  $("uniBody").innerHTML = uni.sug.length ? uni.sug.map((u, i) =>
+    `<tr><td><b style="font-weight:600">${esc(u.title)}</b>${libTag(u.library)}</td>` +
+    `<td>${u.series.map((x) => `${esc(x)} <span class="hint">(${u.counts[x] || 0})</span>`).join("<br>")}</td><td>${u.books}</td>` +
+    `<td style="white-space:nowrap;text-align:right"><button class="btn primary" style="padding:2px 10px;font-size:13px" data-unimk="${i}">Create collection</button> ` +
+    `<button class="btn" style="padding:2px 10px;font-size:13px" data-unidis="${i}">Dismiss</button></td></tr>`).join("")
+    : `<tr><td colspan="4" class="empty">${libs.some(([, L]) => L.built) ? "No universes found among your series (yet)" : "Not built yet: build suggestions on the Suggestions page"}</td></tr>`;
+  $("uniMade").innerHTML = uni.made.length ? uni.made.map((u, i) =>
+    `<tr><td><b style="font-weight:600">${esc(u.name)}</b>${libTag(u.library)}</td><td>${u.series.map(esc).join(", ")}</td>` +
+    `<td style="text-align:right"><button class="btn" style="padding:2px 10px;font-size:13px" data-unirm="${i}">Remove</button></td></tr>`).join("")
+    : `<tr><td colspan="3" class="empty">None yet</td></tr>`;
+}
+$("tab-collections").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-unimk],button[data-unidis],button[data-unirm]");
+  if (!b) return;
+  const ds = b.dataset;
+  let d;
+  if (ds.unimk) {
+    const u = uni.sug[Number(ds.unimk)];
+    const name = prompt(`Name of the collection (${u.series.length} series, ${u.books} books):`, u.title);
+    if (!name || !name.trim()) return;
+    b.disabled = true;
+    d = await api("/api/collections/universe", { method: "POST", body: JSON.stringify({ library: u.library, name: name.trim(), series: u.series, asin: u.asin }) });
+    if (d.ok) { $("uniMsg").className = "msg ok"; $("uniMsg").textContent = `"${name.trim()}" is made in Audiobookshelf by the next collections step` + ($("dry").checked ? " (dry run is on: only previewed)" : ""); }
+  } else if (ds.unidis) {
+    const u = uni.sug[Number(ds.unidis)];
+    b.disabled = true;
+    d = await api("/api/suggestions/dismiss", { method: "POST", body: JSON.stringify({ library: u.library, asin: u.key }) });
+  } else {
+    const u = uni.made[Number(ds.unirm)];
+    if (!confirm(`Stop keeping "${u.name}"? With delete_removed_collections on, the next collections step deletes it from Audiobookshelf (the books stay).`)) return;
+    b.disabled = true;
+    d = await api("/api/collections/universe/remove", { method: "POST", body: JSON.stringify({ library: u.library, name: u.name }) });
+  }
+  if (!d.ok) { alert(d.error); b.disabled = false; return; }
+  loadUniverses();
+});
 
 // ---------------------------------------------------------- suggestions
 let sg = null, sgAll = false;                     // sgAll: show every "listeners also enjoyed" book, not the top 12
@@ -1328,6 +1480,15 @@ function sgRender() {
     (r.missing.length > 1 ? `<button class="btn" style="padding:2px 10px;font-size:13px" data-sgserall="${i}">Want all ${r.missing.length}</button>` : "") +
     `</td><td>${when(r.checked)}</td></tr>`).join("")
     : `<tr><td colspan="4" class="empty">Nothing to continue: every series is complete or on the wanted list (or no library has a missing: section)</td></tr>`;
+  // follow
+  const fol = L.follow || [];
+  const bk = (x) => x ? `#${esc(x.sequence)} ${esc(x.title)}<div class="hint" style="margin:0">${esc(x.release_date)}</div>` : "–";
+  $("sgFollow").innerHTML = fol.length ? fol.map((r, i) =>
+    `<tr><td><b style="font-weight:600">${esc(r.series)}</b><div class="hint" style="margin:0">${esc((r.authors || []).join(", "))} · ${r.books} books</div></td>` +
+    `<td>${r.owned}</td><td>${bk(r.latest)}</td><td>${r.next ? `<span class="pill dry" style="font-size:12px">out ${esc(r.next.release_date)}</span><div style="margin-top:2px">#${esc(r.next.sequence)} ${esc(r.next.title)}</div>` : "–"}</td>` +
+    `<td style="white-space:nowrap;text-align:right"><button class="btn primary" style="padding:2px 10px;font-size:13px" data-sgfol="${i}">Follow</button> ` +
+    `<button class="btn" style="padding:2px 10px;font-size:13px" data-sgfoldis="${i}">Dismiss</button></td></tr>`).join("")
+    : `<tr><td colspan="5" class="empty">${L.built ? "Nothing to suggest: you follow your active series, or none of the ones checked is still going" : "Not built yet"}</td></tr>`;
   // because
   const because = L.because || [];
   const SG_TOP = 12;
@@ -1360,7 +1521,16 @@ $("tab-suggestions").addEventListener("click", async (e) => {
   const b = e.target.closest("button");
   if (!b || !sg) return;
   const ds = b.dataset;
-  if (ds.sgwant) { const [src, i] = ds.sgwant.split(":"); sgWant([sgItem(src, Number(i))], b); }
+  if (ds.sgfol || ds.sgfoldis) {
+    const r = sg.libraries[sgLib()].follow[Number(ds.sgfol || ds.sgfoldis)];
+    b.disabled = true;
+    const d = ds.sgfol
+      ? await api("/api/follow", { method: "POST", body: JSON.stringify({ library: sgLib(), asin: r.asin, title: r.series, source: "suggestion" }) })
+      : await api("/api/suggestions/dismiss", { method: "POST", body: JSON.stringify({ library: sgLib(), asin: r.asin }) });
+    if (!d.ok) { alert(d.error); b.disabled = false; return; }
+    if (ds.sgfol) { $("sgMsg").className = "msg ok"; $("sgMsg").textContent = `Following ${r.series}: future releases go on the wanted list`; }
+    loadSuggestions();
+  } else if (ds.sgwant) { const [src, i] = ds.sgwant.split(":"); sgWant([sgItem(src, Number(i))], b); }
   else if (ds.sgdis) {
     const [src, i] = ds.sgdis.split(":"); b.disabled = true;
     const d = await api("/api/suggestions/dismiss", { method: "POST", body: JSON.stringify({ library: sgLib(), asin: sgItem(src, Number(i)).asin }) });
@@ -1401,13 +1571,31 @@ $("sgUndismiss").addEventListener("click", async () => {
 });
 
 // -------------------------------------------------------------- wanted
-let wantedRows = [];
+let wantedRows = [], followRows = [];
+$("fBody").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-unfollow]");
+  if (!b) return;
+  const f = followRows[Number(b.dataset.unfollow)];
+  if (!confirm(`Stop following ${f.title}? Books already on the wanted list stay.`)) return;
+  b.disabled = true;
+  const d = await api("/api/follow/remove", { method: "POST", body: JSON.stringify({ library: f.library, asin: f.asin }) });
+  if (!d.ok) { alert(d.error); b.disabled = false; return; }
+  loadWanted();
+});
 const W_STATUS = { wanted: ["run", "wanted"], waiting: ["dry", "not out yet"],
   imported: ["ok", "in the library"], skipped: ["", "skipped"] };
 async function loadWanted() {
   let d;
   try { d = await api("/api/wanted"); } catch (e) { return; }
   wantedRows = d.wanted;
+  followRows = d.follow || [];
+  $("fBody").innerHTML = followRows.length || (d.watched || []).length ? followRows.map((f, i) =>
+    `<tr><td><b style="font-weight:600">${esc(f.title)}</b><div class="hint" style="margin:0">${esc(f.library)} · from ${esc(f.source)}</div></td>` +
+    `<td>${esc(f.since)}</td><td>${f.checked ? when(f.checked) : "not yet"}</td>` +
+    `<td style="text-align:right"><button class="btn" data-unfollow="${i}">Stop following</button></td></tr>`).join("") +
+    (d.watched || []).map((w) => `<tr><td>${esc(w.series)}<div class="hint" style="margin:0">${esc(w.library)} · config <code>watch:</code></div></td>` +
+      `<td>–</td><td>–</td><td class="hint" style="text-align:right">edit the config</td></tr>`).join("")
+    : `<tr><td colspan="4" class="empty">No series followed yet</td></tr>`;
   $("wBody").innerHTML = wantedRows.length ? wantedRows.map((w, i) => {
     const [cls, label] = W_STATUS[w.status] || ["", w.status];
     return `<tr><td><b style="font-weight:600">${esc(w.title)}</b><div class="hint" style="margin:0">` +
@@ -1616,13 +1804,39 @@ async function wsWantSeries(ser, btn) {
     m.className = "msg ok";
     m.textContent = `${r.series}: ${wsRows.length} book(s) on Audible, ${have} in the library, ${listed} already on the list` + (d.note ? ` - ${d.note}` : "");
     wsRender();
-    if (want.length && confirm(`Put ${want.length} book(s) of ${r.series} on the wanted list?` +
-        (have || listed ? `\n(${[have && have + " you have", listed && listed + " already listed"].filter(Boolean).join(", ")} left out.)` : "") +
-        `\nBooks not out yet go on as "not out yet".`)) wsWant(want, null);
+    wsSer = { title: r.series, asin: r.series_asin, want };
+    const followed = followRows.some((f) => f.asin === r.series_asin && f.library === wsLib);
+    $("wsSerText").textContent = want.length
+      ? `${want.length} book(s) of ${r.series} you don't have` + (have || listed ? ` (${[have && have + " you have", listed && listed + " already listed"].filter(Boolean).join(", ")} left out)` : "") + "."
+      : `You have or have listed every book of ${r.series}.`;
+    $("wsSerFollow").checked = !followed; $("wsSerFollow").disabled = followed;
+    $("wsSerFollowL").lastChild.textContent = followed ? " Following: future releases are added automatically" : " Also add future releases automatically";
+    $("wsSerFollowL").classList.toggle("hidden", !want.length && followed);
+    $("wsSerGo").textContent = want.length ? `Want ${want.length} book(s)` : "Follow for future releases";
+    $("wsSerGo").classList.toggle("hidden", !want.length && followed);
+    $("wsSerGo").disabled = false;
+    $("wsSerBar").classList.remove("hidden");
   } catch (e) { m.className = "msg bad"; m.textContent = String(e); btn.disabled = false; }
 }
+let wsSer = null;
+$("wsSerGo").addEventListener("click", async () => {
+  if (!wsSer) return;
+  const b = $("wsSerGo"), follow = $("wsSerFollow").checked && !$("wsSerFollow").disabled;
+  if (!wsSer.want.length && !follow) return;
+  b.disabled = true;
+  if (wsSer.want.length) await wsWant(wsSer.want, null);
+  if (follow) {
+    const d = await api("/api/follow", { method: "POST", body: JSON.stringify({ library: wsLib, asin: wsSer.asin, title: wsSer.title, source: "want series" }) });
+    if (!d.ok) { alert(d.error); b.disabled = false; return; }
+    $("wsMsg").className = "msg ok";
+    $("wsMsg").textContent = (wsSer.want.length ? $("wsMsg").textContent + "; " : "") + `following ${wsSer.title}: future releases are added automatically`;
+    loadWanted();
+  }
+  $("wsSerBar").classList.add("hidden");
+});
 $("wsBackBtn").addEventListener("click", () => {
   if (!wsPrev) return;
+  $("wsSerBar").classList.add("hidden");
   wsRows = wsPrev.rows; $("wsMsg").className = "msg ok"; $("wsMsg").textContent = wsPrev.msg; wsPrev = null;
   $("wsBackBtn").classList.add("hidden"); wsRender();
 });

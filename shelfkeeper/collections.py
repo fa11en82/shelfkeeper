@@ -50,8 +50,25 @@ def _finish(books, spec, prefer_series, desc_vars):
     )
 
 
-def build_desired(books, lib_cfg):
+def universe_rules(state_data, lib):
+    """Collections made from the web UI (Collections page -> Suggested collections): one per series universe,
+    every book of its series. state.json: universes -> library -> name -> {series: [...], asin, added}."""
+    return (state_data.get("universes") or {}).get(lib) or {}
+
+
+def _universe_books(books, series_names):
+    want = {" ".join(str(s).lower().split()) for s in series_names}
+    return [b for b in books if any(" ".join((s.name or "").lower().split()) in want for s in b.series)]
+
+
+def build_desired(books, lib_cfg, universes=None):
     desired = {}
+
+    for name, u in (universes or {}).items():                 # config collections of the same name win
+        desired[name] = _finish(_universe_books(books, u.get("series") or []) if u.get("series") else [],
+                                {"sort": "published.asc", "minimum_items": 1,
+                                 "description": f"Every book of {name}: " + ", ".join(u.get("series") or []) + "."},
+                                None, {"value": name})
 
     for name, spec in lib_cfg.collections.items():
         sel = [b for b in books if matches(b, spec.get("filter"))]
@@ -93,7 +110,7 @@ def build_desired(books, lib_cfg):
 
 def sync_collections(api, library, books, lib_cfg, state, settings):
     lib_id, lib_name = library["id"], library["name"]
-    desired = build_desired(books, lib_cfg)
+    desired = build_desired(books, lib_cfg, universe_rules(state.data, lib_name))
     existing = {}
     for c in api.collections(lib_id):
         existing.setdefault(c["name"], c)

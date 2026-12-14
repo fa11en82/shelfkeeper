@@ -694,6 +694,12 @@ Filters, sort keys and template variables are listed at the end of `config/confi
 
 Back up the whole `config/` folder. It holds your rules, the state and the cover originals.
 
+### 10.1 Universe collections and the collections in Audiobookshelf (1.20.0)
+
+The Collections page lists **every collection in Audiobookshelf** for the libraries in your config, with its books, who made it (shelfkeeper, adopted by shelfkeeper, or you: shelfkeeper never changes yours) and the rule behind it, with a filter.
+
+**Suggested collections** are series universes: an Audible series (or a series in your books' own metadata) that takes in two or more of your series, like *The Cosmere* for *Mistborn* and *The Stormlight Archive*. **Create collection** (you can rename it) keeps a collection of every book of those series, oldest first. Books that arrive later join it, and so do other series of the universe found later. It's made by the next collections step (not in dry run); **Remove** under **Universe collections you made** stops keeping it (with `delete_removed_collections`, the step then deletes it from ABS; the books stay). A `collections:` rule of the same name wins. Universes are found when suggestions are built (15): each of your series is looked up on Audible once (up to 150 a day, kept in `state.json`), so a big library's list fills in over a few days. Kept in `state.json` under `universes`.
+
 ## 13. Troubleshooting
 
 | Log message | Cause and fix |
@@ -788,7 +794,7 @@ settings:
 - Keep tokens and passwords in `.env` and write `${VAR}`, like the ABS token; the Settings page shows `${VAR}` as it is, never the value. Failed sends are logged without the URL, because it usually holds a token.
 - Discord, ntfy, Gotify and Apprise get Markdown; Pushover, Telegram and email get HTML; Slack gets its own bold; LunaSea, Pushbullet and webhooks get plain text.
 
-Logs are in `config/logs/shelfkeeper.log`, and in `docker compose logs -f shelfkeeper`. Add `--debug` to a command-line run for more detail.
+Logs are in `config/logs/shelfkeeper.log`, and in `docker compose logs -f shelfkeeper`. For more detail, tick **Verbose** on the Log page (1.20.0): debug lines (every catalog request and decision, shown grey) go to the log and its files until you untick it, or for 24 hours at most; it lasts over a restart (`config/state/logging.json`). **Without debug lines** in the level menu hides them again. A command-line run takes `--debug` instead.
 
 ## 15. Suggestions and missing books in your series
 
@@ -871,6 +877,10 @@ A key works only on `/api/` and can't add or remove connections. A **Calendar ap
 | `GET /api/wanted` | The wanted list. |
 | `GET /api/wanted/search?library=&by=&q=` | Search Audible's catalog for the wanted list: `by` is `title`, `author` or `series`. Each result has `asin`, `title`, `authors`, `narrators`, `series`, `sequence`, `series_asin`, `series_list` (every series the book is in: `title`, `asin`, `sequence`), `release_date`, `runtime` (minutes), `url`, `in_library`, `on_list`, `upcoming`. `by=series&series=<series ASIN>&q=<name>` lists that one series (**Want series**). |
 | `GET /api/suggestions` | The Suggestions page: `libraries` (per library `built`, `genres`, `authors_top`, `seeds`, `because`, `authors`, `dismissed`) and `series` (missing books not on the wanted list). |
+| `GET /api/collections/abs` | Every collection in ABS for your libraries: `library`, `name`, `books`, `description`, `made_by`, `rule`, `updated`. |
+| `POST /api/collections/universe`, `/remove` | `{"library", "name", "series": [...], "asin"}`: keep a universe collection; `remove` `{"library", "name"}`. |
+| `POST /api/follow`, `/api/follow/remove` | `{"library", "asin", "title"}`: follow an Audible series (its future releases go on the wanted list); `remove` `{"library", "asin"}`. `GET /api/wanted` also returns `follow` and the config's `watched` series. |
+| `GET /api/logging`, `POST /api/logging` | Verbose logging: `{"verbose": true}` turns it on for 24 hours, `false` off. |
 | `POST /api/suggestions/refresh` | Rebuild one library's suggestions now: `{"library"}` (about half a minute). |
 | `POST /api/suggestions/dismiss`, `/undismiss` | `{"library", "asin"}` (or `"asins": [...]`): never suggest it again; `undismiss` `{"library"}` brings every dismissed one back. |
 | `GET /api/wanted/calendar.ics` | The release calendar as an iCalendar feed: one all-day event per wanted book with a release date (not out yet, out, in the library; skipped ones left out). With a Calendar app key: `?key=sk_...`. |
@@ -892,7 +902,7 @@ The **Wanted** page lists the books you want, so you can get them however you li
 - Each result shows its author, series and number, narrator, release date and length, and links to the book on Audible. Podcasts, other languages and abridged editions (when the unabridged one is there) are left out.
 - A book you have shows **in the library**, one already listed shows **on the wanted list**; **Hide books I have** (on by default) hides the first kind.
 - **Want** puts one book on the list; **Want all shown** puts every shown book you don't have and haven't listed (after a confirmation). Books not out yet go on as **not out yet**.
-- **Want series** (1.18.0), next to a book's series: lists every book of that series in order and asks whether to put the ones you don't have and haven't listed on the list. A book in several series (Audible files *The Final Empire* under both *The Mistborn Saga* and *The Cosmere*) has one button per series, named after it. **Back to results** returns to your search. To get the series' later books automatically, watch it as well (17.2).
+- **Want series** (1.18.0), next to a book's series: lists every book of that series in order, and a bar above them offers **Want N book(s)** (the ones you don't have and haven't listed) with **Also add future releases automatically** ticked: that follows the series (17.5). A book in several series (Audible files *The Final Empire* under both *The Mistborn Saga* and *The Cosmere*) has one button per series, named after it. **Back to results** returns to your search.
 - **Not on Audible? Add a book by hand** opens the old form: title and author, an ASIN if you have one.
 
 The **search** step runs last in each run (or on its own times with `settings.step_schedules: { search: "04:00" }`). Despite its name it searches nothing: it adds watched books and (with `want_missing`) missing books to the list, and keeps each entry's status up to date:
@@ -926,6 +936,12 @@ New books of the series and authors you watch go on the wanted list, from Audibl
 - **A series**: every numbered book of it that isn't in the library goes on the wanted list, old or new. A series named by its title needs a book of it in the library with an ASIN; the name is matched to Audible's the same loose way as for missing books (section 15), so `Mistborn` finds `The Mistborn Saga`. For any other series, or when the name doesn't match, give its Audible link or ASIN.
 - **An author**: the first check only notes the books Audible already has, so a long back catalog doesn't flood the list. Books not out yet, and any book that turns up later, are wanted. Set `min_release_year` to also want the books from that year on. Podcasts and abridged editions are left out, and so are books where the author is only a narrator or co-credit under another name.
 - Books already in the library (same ASIN, or same title and author) are never added. New books are sent as a `missing` notification.
+
+### 17.5 Following series (1.20.0)
+
+Following a series puts its **future** releases on the wanted list by themselves: books released on or after the day you followed it, and announced ones (as *not out yet*). Books already out stay as they are; use **Want series** or Continue your series for those. Follow a series with **Want series** (17, the **Also add future releases automatically** box) or **Follow** under **Follow your series** on the Suggestions page, which lists your series that are still going (a book out in the last 4 years, or one announced; up to 25 checked per build, the ones you added lately first, re-releases not counted).
+
+The followed series are under **Series you follow** on the Wanted page, with **Stop following** (books already listed stay). The search step checks each one every 3 days, also in dry run (where it only logs what it would add), and new books are notified like missing books (`missing` event). They're kept in `state.json` under `follow`. Series under `watch:` in the config (17.2) are listed there too; they add every book you don't have, old ones included.
 
 ### 17.3 Why Prowlarr search was removed (1.7.0)
 

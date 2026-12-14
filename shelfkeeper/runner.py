@@ -222,7 +222,7 @@ def run_once(args, info=None):
             # 7. search: keep the wanted list up to date (watched series and authors, missing books,
             #    what's arrived). Nothing is searched for or downloaded (Prowlarr removed in 1.7.0).
             if want("search") and (state.data.get("wanted", {}).get(name) or lib_cfg.search.get("want_missing")
-                                   or lib_cfg.watch):
+                                   or lib_cfg.watch or (state.data.get("follow") or {}).get(name)):
                 run_search(cfg, library, books, state, dry, notifier)
         except ABSError as e:
             log.error("[%s] %s", name, e)
@@ -245,6 +245,8 @@ def _suggestions(state, name, books, lib_cfg):
         suggest.build(fresh, name, books, region, lang)
         fresh.save()
         state.data["suggestions"] = fresh.data["suggestions"]
+        if fresh.data.get("universes"):
+            state.data["universes"] = fresh.data["universes"]
     except requests.RequestException as e:
         log.warning("[%s] suggestions: Audible's catalog didn't answer (%s); trying again next run", name, e)
 

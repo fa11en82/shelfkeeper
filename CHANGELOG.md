@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.20.0 (2026-12-14)
+
+- **Follow a series**: its future releases go on the wanted list by themselves (released on or after the day you followed it, or announced), checked every 3 days and notified. **Want series** now shows a bar with **Also add future releases automatically**; the Wanted page lists **Series you follow** with **Stop following**.
+- **Suggestions → Follow your series**: your series that are still going (a book in the last 4 years, or one announced), with **Follow** and **Dismiss**.
+- **Collections page**:
+  - **Suggested collections**: series universes, like The Cosmere for Mistborn and The Stormlight Archive. **Create collection** keeps a collection of every book of those series, and it takes in new books and series of the universe by itself.
+  - **Collections in Audiobookshelf**: every collection in your libraries, including your own, with who made it and a filter.
+- **Search bars** have a clear (×) button inside, on the right (Escape clears too).
+- **Log page → Verbose**: debug logging from the web UI, for troubleshooting; turns itself off after 24 hours.
+
 ## 1.19.0 (2026-12-14)
 
 - **Suggestions page** replaces Missing books (`/#missing` still opens it), with **Want** and **Dismiss** on every book:
