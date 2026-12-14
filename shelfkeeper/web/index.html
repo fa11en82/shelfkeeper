@@ -152,6 +152,21 @@ input[type=password], input[type=number] { font: inherit; color: var(--ink); bac
 .evlist label { display: flex; gap: 8px; align-items: flex-start; }
 @media (max-width: 760px) { .field { grid-template-columns: 1fr; } .agents { grid-template-columns: 1fr; }
   .agentlist { flex-direction: row; flex-wrap: wrap; } }
+/* suggestions */
+.sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.sg { display: flex; gap: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--panel); min-width: 0; }
+.sg img, .sg .noimg { width: 84px; height: 84px; border-radius: 6px; object-fit: cover; flex: none; background: var(--chip); }
+.sg .body { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.sg .body a.t { font-weight: 600; font-size: 14px; color: var(--ink); text-decoration: none; }
+.sg .body a.t:hover { text-decoration: underline; }
+.sg .tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.sg .tags span { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--chip); color: var(--muted); }
+.sg .tags span.hit { background: color-mix(in srgb, var(--accent) 18%, var(--panel)); color: var(--ink); }
+.sg .act { display: flex; gap: 6px; margin-top: auto; padding-top: 4px; }
+.sg .act .btn { padding: 2px 10px; font-size: 13px; }
+.sgauth { margin-top: 14px; } .sgauth:first-child { margin-top: 0; }
+.sgauth h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 14px; }
+.sgauth h3 .hint { margin: 0; font-weight: 400; }
 /* release calendar (Wanted page): colours as in Sonarr/Radarr */
 :root { --cal-up: #2563eb; --cal-miss: #dc2626; --cal-have: #16a34a; --cal-skip: #a8a29e; }
 :root[data-theme="dark"] { --cal-up: #60a5fa; --cal-miss: #f87171; --cal-have: #4ade80; --cal-skip: #78716c; }
@@ -260,7 +275,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
   <button data-tab="files"><span class="dot" data-fn="files"></span>Files</button>
   <button data-tab="collections"><span class="dot" data-fn="collections"></span>Collections</button>
   <button data-tab="covers"><span class="dot" data-fn="covers"></span>Covers</button>
-  <button data-tab="missing"><span class="dot" data-fn="missing"></span>Missing books</button>
+  <button data-tab="suggestions"><span class="dot" data-fn="missing"></span>Suggestions</button>
   <button data-tab="wanted"><span class="dot" data-fn="wanted"></span>Wanted</button>
   <button data-tab="import"><span class="dot" data-fn="import"></span>Bulk import</button>
   <div class="sidehead">System</div>
@@ -442,14 +457,36 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
   </section>
 
   <!-- MISSING -->
-  <section id="tab-missing" class="hidden">
-    <div class="card fnhead" data-fn="missing"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn" data-runstep="missing">Run missing now</button><button class="btn hidden" data-clear="missing">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
-    <div class="stack"><div class="card">
-        <h2>Missing from your series</h2>
-        <div class="scroll"><table><thead><tr><th>Series</th><th>You have</th><th>Missing</th><th>Checked</th></tr></thead>
-          <tbody id="missingBody"></tbody></table></div>
-        <p class="hint">From Audible's catalog, for libraries with a <code>missing:</code> section (see the guide). Each series is checked again every few days. <b>Want</b> puts a book on the Wanted tab.</p>
-      </div></div>
+  <section id="tab-suggestions" class="hidden">
+    <div class="card fnhead" data-fn="missing"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn hidden" data-clear="missing">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
+    <div class="stack">
+    <div class="card">
+      <div class="actions" style="margin:0">
+        <label class="hint" for="sgLib" style="margin:0">Library</label><select id="sgLib" aria-label="Library"></select>
+        <span class="grow"></span>
+        <button class="btn hidden" id="sgUndismiss"></button>
+        <button class="btn" id="sgRefresh">Rebuild suggestions</button><span class="msg" id="sgMsg"></span>
+      </div>
+      <p class="hint" id="sgAbout" style="margin:10px 0 0"></p>
+    </div>
+    <div class="card">
+      <h2>Continue your series</h2>
+      <p class="hint" style="margin-top:0">The books of your series you don't have and haven't put on the wanted list, from Audible's catalog (libraries with a <code>missing:</code> section; each series is checked again every few days).</p>
+      <div class="scroll" style="max-height:560px"><table><thead><tr><th>Series</th><th>You have</th><th>Next books</th><th>Checked</th></tr></thead>
+        <tbody id="sgSeries"></tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>Listeners also enjoyed</h2>
+      <p class="hint" style="margin-top:0">Books Audible's listeners pair with your recent downloads and newest books, ranked by how many of your books point to them (recent downloads count more) and by your favourite genres and authors.</p>
+      <div class="sgrid" id="sgBecause"></div>
+      <div class="actions" style="margin-top:10px"><button class="btn hidden" id="sgMore"></button></div>
+    </div>
+    <div class="card">
+      <h2>More from your authors</h2>
+      <p class="hint" style="margin-top:0">The authors you have the most books by, and their books you don't have yet, newest first.</p>
+      <div id="sgAuthors"></div>
+    </div>
+    </div>
   </section>
 
   <!-- RUNS -->
@@ -706,7 +743,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
     </div>
     <div class="card">
       <h2>Wanted</h2>
-      <p class="hint" style="margin-top:0">Books you want, to get however you like: shelfkeeper doesn't search for or download them (Prowlarr support was removed in 1.7.0). Each one is marked <b>in the library</b> once it arrives. Books come from the search above, <b>Want</b> on the Missing books page, and watched series and authors. The <a href="#calendar">Calendar</a> page shows them on their release days.</p>
+      <p class="hint" style="margin-top:0">Books you want, to get however you like: shelfkeeper doesn't search for or download them (Prowlarr support was removed in 1.7.0). Each one is marked <b>in the library</b> once it arrives. Books come from the search above, <b>Want</b> on the Suggestions page, and watched series and authors. The <a href="#calendar">Calendar</a> page shows them on their release days.</p>
       <div class="scroll" style="max-height:640px; margin-top:12px"><table><thead><tr>
         <th>Book</th><th>Status</th><th>Added</th><th></th></tr></thead>
         <tbody id="wBody"></tbody></table></div>
@@ -760,10 +797,11 @@ async function api(path, opts = {}) {
 
 // ---------------------------------------------------------------- pages
 // a left-hand menu; each page has its own address (#metadata) so a page can be bookmarked or reloaded
-const PAGES = ["overview", "intake", "calendar", "metadata", "folders", "files", "collections", "covers", "missing", "wanted",
+const PAGES = ["overview", "intake", "calendar", "metadata", "folders", "files", "collections", "covers", "suggestions", "wanted",
   "import", "runs", "log", "config", "settings"];
 function showPage(t) {
   let sub = null;
+  if (t === "missing") t = "suggestions";                                        // the old Missing books page
   if (t === "notifications" || t === "connections") { sub = t; t = "settings"; }   // these live on the Settings page
   if (!PAGES.includes(t)) t = "overview";
   document.querySelectorAll("#side button").forEach((x) => x.classList.toggle("on", x.dataset.tab === t));
@@ -772,7 +810,8 @@ function showPage(t) {
   if (t === "import") loadImport();
   if (t === "settings") { loadTokens(); $("tokNew").classList.add("hidden");
     const b = document.querySelector(`.subnav button[data-sub="${sub || "general"}"]`); if (b) b.click(); }
-  if (["overview", "intake", "metadata", "folders", "collections", "covers", "missing"].includes(t)) loadHistory();
+  if (["overview", "intake", "metadata", "folders", "collections", "covers"].includes(t)) loadHistory();
+  if (t === "suggestions") loadSuggestions();
   if (t === "wanted" || t === "calendar") loadWanted();
   if (t === "runs") loadJobs();
   if (t === "intake" || t === "folders") loadReview();
@@ -1237,32 +1276,128 @@ async function loadHistory() {
   $("unmatchedBody").innerHTML = d.unmatched.length ? d.unmatched.map((u) =>
     `<tr><td>${esc(u.title)}<div class="hint" style="margin:0">${esc(u.author)}</div></td><td>${when(u.at)}</td></tr>`).join("")
     : empty(2, "Nothing unmatched");
-  missingRows = d.missing || [];
-  $("missingBody").innerHTML = missingRows.length ? missingRows.map((r, i) =>
-    `<tr><td>${esc(r.series)}<div class="hint" style="margin:0">${esc(r.library)}</div></td><td>${r.owned}</td><td>` +
-    r.missing.map((m, j) => `<div style="margin-bottom:4px">#${esc(m.sequence)} <a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title)}</a>` +
-      (m.upcoming ? ` <span class="pill dry" style="font-size:12px">out ${esc(m.release_date)}</span>` : "") +
-      (m.wanted ? ` <span class="hint">on the wanted list</span>` : ` <button class="btn" style="padding:2px 10px;font-size:13px" data-want="${i}:${j}">Want</button>`) + `</div>`).join("") +
-    `</td><td>${when(r.checked)}</td></tr>`).join("")
-    : empty(4, "Nothing missing, or no library has a missing: section");
   $("colsBody").innerHTML = d.collections.length ? d.collections.map((c) =>
     `<tr><td>${esc(c.name)}</td><td>${c.owner}</td></tr>`).join("")
     : empty(2, "No collections yet");
 }
 
-// ------------------------------------------------------- missing books
-let missingRows = [];
-$("missingBody").addEventListener("click", async (e) => {
-  const b = e.target.closest("button[data-want]");
-  if (!b) return;
-  const [i, j] = b.dataset.want.split(":").map(Number);
-  const r = missingRows[i], m = r.missing[j];
-  const book = { asin: m.asin, title: m.title, authors: m.authors || [], series: r.series, sequence: m.sequence,
-    release_date: m.release_date };
-  b.disabled = true;
-  const d = await api("/api/wanted", { method: "POST", body: JSON.stringify({ library: r.library, book, source: "missing" }) });
-  if (!d.ok) { alert(d.error); b.disabled = false; return; }
-  loadHistory();
+// ---------------------------------------------------------- suggestions
+let sg = null, sgAll = false;                     // sgAll: show every "listeners also enjoyed" book, not the top 12
+const sgCover = (p) => p.cover ? `<img src="${esc(p.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="noimg"></span>`;
+function sgBook(p, i, src, extra) {
+  const ser = p.series ? `${esc(p.series)}${p.sequence ? " #" + esc(p.sequence) : ""}` : "";
+  const out = p.release_date && p.release_date > ymd(new Date());
+  return `<div class="sg">${sgCover(p)}<div class="body">` +
+    `<a class="t" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a>` +
+    `<span class="hint" style="margin:0">${esc((p.authors || []).join(", "))}${ser ? " · " + ser : ""}</span>` +
+    `<span class="hint" style="margin:0">${out ? `<span class="pill dry" style="font-size:11px">out ${esc(p.release_date)}</span>` : esc((p.release_date || "").slice(0, 4))}` +
+    `${p.runtime ? " · " + hm(p.runtime) : ""}</span>` + (extra || "") +
+    `<div class="act"><button class="btn primary" data-sgwant="${src}:${i}">Want</button><button class="btn" data-sgdis="${src}:${i}">Dismiss</button></div>` +
+    `</div></div>`;
+}
+function sgLib() { return $("sgLib").value; }
+async function loadSuggestions() {
+  let d;
+  try { d = await api("/api/suggestions"); } catch (e) { return; }
+  sg = d;
+  const libs = [...new Set([...Object.keys(d.libraries || {}), ...(d.series || []).map((r) => r.library),
+    ...[...$("wLib").options].map((o) => o.value)])].filter(Boolean);
+  const cur = sgLib();
+  $("sgLib").innerHTML = libs.map((l) => `<option${l === cur ? " selected" : ""}>${esc(l)}</option>`).join("");
+  $("sgLib").parentElement.querySelector('label[for="sgLib"]').classList.toggle("hidden", libs.length < 2);
+  $("sgLib").classList.toggle("hidden", libs.length < 2);
+  sgRender();
+}
+function sgRender() {
+  if (!sg) return;
+  const lib = sgLib(), L = (sg.libraries || {})[lib] || {};
+  $("sgAbout").innerHTML = L.built
+    ? `Built ${when(L.built)} from ${L.seeds} of your books (recent downloads first). ` +
+      (L.genres && L.genres.length ? `Your top genres: ${L.genres.slice(0, 6).map(esc).join(", ")}. ` : "") +
+      (L.authors_top && L.authors_top.length ? `Most collected: ${L.authors_top.slice(0, 5).map(esc).join(", ")}.` : "")
+    : "No suggestions yet: they're built by the missing step of each run (once a day), or press <b>Rebuild suggestions</b>.";
+  $("sgUndismiss").classList.toggle("hidden", !L.dismissed);
+  $("sgUndismiss").textContent = `Show ${L.dismissed || 0} dismissed again`;
+  // series
+  const series = (sg.series || []).map((r, i) => [r, i]).filter(([r]) => r.library === lib);
+  $("sgSeries").innerHTML = series.length ? series.map(([r, i]) =>
+    `<tr><td><b style="font-weight:600">${esc(r.series)}</b></td><td>${r.owned}</td><td>` +
+    r.missing.map((m, j) => `<div style="margin-bottom:4px">#${esc(m.sequence)} <a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title)}</a>` +
+      (m.upcoming ? ` <span class="pill dry" style="font-size:12px">out ${esc(m.release_date)}</span>` : "") +
+      ` <button class="btn" style="padding:2px 10px;font-size:13px" data-sgser="${i}:${j}">Want</button></div>`).join("") +
+    (r.missing.length > 1 ? `<button class="btn" style="padding:2px 10px;font-size:13px" data-sgserall="${i}">Want all ${r.missing.length}</button>` : "") +
+    `</td><td>${when(r.checked)}</td></tr>`).join("")
+    : `<tr><td colspan="4" class="empty">Nothing to continue: every series is complete or on the wanted list (or no library has a missing: section)</td></tr>`;
+  // because
+  const because = L.because || [];
+  const SG_TOP = 12;
+  $("sgMore").classList.toggle("hidden", because.length <= SG_TOP);
+  $("sgMore").textContent = sgAll ? `Show the top ${SG_TOP}` : `Show all ${because.length}`;
+  $("sgBecause").innerHTML = because.length ? because.slice(0, sgAll ? because.length : SG_TOP).map((p, i) => sgBook(p, i, "b",
+    `<div class="tags">${(p.genres || []).slice(0, 4).map((g) => `<span class="${(p.match_genres || []).includes(g) ? "hit" : ""}">${esc(g)}</span>`).join("")}</div>` +
+    (p.because && p.because.length ? `<span class="hint" style="margin:0">Because you have ${p.because.map((t) => `<i>${esc(t)}</i>`).join(", ")}</span>` : ""))).join("")
+    : `<p class="empty">Nothing here yet</p>`;
+  // authors
+  const au = L.authors || [];
+  $("sgAuthors").innerHTML = au.length ? au.map((a, ai) => `<div class="sgauth"><h3>${esc(a.author)}<span class="hint">you have ${a.owned}</span>` +
+    (a.books.length > 1 ? `<button class="btn" style="padding:2px 10px;font-size:13px" data-sgauthall="${ai}">Want all ${a.books.length}</button>` : "") +
+    `</h3><div class="sgrid">${a.books.map((p, i) => sgBook(p, i, "a" + ai)).join("")}</div></div>`).join("")
+    : `<p class="empty">Nothing here yet</p>`;
+}
+function sgItem(src, i) {
+  const L = sg.libraries[sgLib()];
+  return src === "b" ? L.because[i] : L.authors[Number(src.slice(1))].books[i];
+}
+async function sgWant(list, btn) {
+  if (btn) btn.disabled = true;
+  const books = list.map((p) => ({ asin: p.asin, title: p.title, authors: p.authors || [], series: p.series, sequence: p.sequence, release_date: p.release_date }));
+  const d = await api("/api/wanted", { method: "POST", body: JSON.stringify({ library: sgLib(), books, source: "suggestion" }) });
+  if (!d.ok) { alert(d.error); if (btn) btn.disabled = false; return; }
+  $("sgMsg").className = "msg ok"; $("sgMsg").textContent = `${d.added} added to the wanted list`;
+  loadSuggestions();
+}
+$("tab-suggestions").addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b || !sg) return;
+  const ds = b.dataset;
+  if (ds.sgwant) { const [src, i] = ds.sgwant.split(":"); sgWant([sgItem(src, Number(i))], b); }
+  else if (ds.sgdis) {
+    const [src, i] = ds.sgdis.split(":"); b.disabled = true;
+    const d = await api("/api/suggestions/dismiss", { method: "POST", body: JSON.stringify({ library: sgLib(), asin: sgItem(src, Number(i)).asin }) });
+    if (!d.ok) { alert(d.error); b.disabled = false; return; }
+    loadSuggestions();
+  } else if (ds.sgauthall) {
+    const a = sg.libraries[sgLib()].authors[Number(ds.sgauthall)];
+    if (confirm(`Put ${a.books.length} book(s) by ${a.author} on the wanted list?`)) sgWant(a.books, b);
+  } else if (ds.sgser || ds.sgserall) {
+    const i = Number((ds.sgser || ds.sgserall).split(":")[0]), r = sg.series[i];
+    const ms = ds.sgser ? [r.missing[Number(ds.sgser.split(":")[1])]] : r.missing;
+    if (ds.sgserall && !confirm(`Put ${ms.length} book(s) of ${r.series} on the wanted list?`)) return;
+    b.disabled = true;
+    const books = ms.map((m) => ({ asin: m.asin, title: m.title, authors: m.authors || [], series: r.series, sequence: m.sequence, release_date: m.release_date }));
+    const d = await api("/api/wanted", { method: "POST", body: JSON.stringify({ library: r.library, books, source: "missing" }) });
+    if (!d.ok) { alert(d.error); b.disabled = false; return; }
+    $("sgMsg").className = "msg ok"; $("sgMsg").textContent = `${d.added} added to the wanted list`;
+    loadSuggestions();
+  }
+});
+$("sgLib").addEventListener("change", sgRender);
+$("sgMore").addEventListener("click", () => { sgAll = !sgAll; sgRender(); });
+$("sgRefresh").addEventListener("click", async () => {
+  const m = $("sgMsg"), b = $("sgRefresh");
+  b.disabled = true; m.className = "msg"; m.textContent = "Rebuilding from your library and Audible's catalog (about half a minute)…";
+  try {
+    const d = await api("/api/suggestions/refresh", { method: "POST", body: JSON.stringify({ library: sgLib() || $("wLib").value }) });
+    m.className = "msg " + (d.ok ? "ok" : "bad");
+    m.textContent = d.ok ? `${d.because} similar books, ${d.authors} authors with more` : d.error;
+    if (d.ok) loadSuggestions();
+  } catch (e) { m.className = "msg bad"; m.textContent = String(e); }
+  finally { b.disabled = false; }
+});
+$("sgUndismiss").addEventListener("click", async () => {
+  const d = await api("/api/suggestions/undismiss", { method: "POST", body: JSON.stringify({ library: sgLib() }) });
+  if (!d.ok) return alert(d.error);
+  loadSuggestions();
 });
 
 // -------------------------------------------------------------- wanted

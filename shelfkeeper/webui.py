@@ -623,6 +623,59 @@ def create_app(runner, config_path):
         finally:
             runner._lock.release()
 
+    # ------------------------------------------------------- suggestions --
+    @app.get("/api/suggestions")
+    def suggestions_list():
+        from . import suggest
+        st = State(state_dir).data
+        return jsonify(ok=True, **suggest.view(st, _with_wanted(missing_rows(st), st.get("wanted") or {})))
+
+    @app.post("/api/suggestions/refresh")
+    def suggestions_refresh():
+        """Rebuild one library's suggestions now (reads ABS and Audible's catalog; about half a minute)."""
+        from . import booksearch, suggest
+        from .api import ABS
+        from .items import Book
+        lib = str((request.get_json(silent=True) or {}).get("library") or "")
+        if not runner._lock.acquire(blocking=False):
+            return jsonify(ok=False, error="a run is in progress; try again in a moment"), 409
+        try:
+            cfg = load(config_path)
+            lc = cfg.libraries.get(lib)
+            if lc is None:
+                return jsonify(ok=False, error=f"no library '{lib}' in the config"), 400
+            api = ABS(cfg.url, cfg.token, timeout=cfg.settings["request_timeout"], dry_run=True)
+            lid = next((x["id"] for x in api.libraries() if x["name"] == lib), None)
+            if lid is None:
+                return jsonify(ok=False, error=f"Audiobookshelf has no library '{lib}'"), 400
+            books = [Book.from_api(it) for it in api.items(lid)]
+            region, lang = booksearch.library_settings(lc)
+            state = State(state_dir)
+            data = suggest.build(state, lib, books, region, lang)
+            state.save()
+            return jsonify(ok=True, because=len(data["because"]), authors=len(data["authors"]))
+        except (ConfigError, ABSError) as e:
+            return jsonify(ok=False, error=str(e)), 400
+        except requests.RequestException as e:
+            return jsonify(ok=False, error=f"Audible's catalog didn't answer: {e}"), 502
+        finally:
+            runner._lock.release()
+
+    @app.post("/api/suggestions/dismiss")
+    def suggestions_dismiss():
+        from . import suggest
+        body = request.get_json(silent=True) or {}
+        lib, asins = str(body.get("library") or ""), body.get("asins") or [body.get("asin")]
+        return _edit_wanted(lambda state: [suggest.dismiss(state, lib, str(a)) for a in asins if a] and None)
+
+    @app.post("/api/suggestions/undismiss")
+    def suggestions_undismiss():
+        lib = str((request.get_json(silent=True) or {}).get("library") or "")
+
+        def go(state):
+            (state.data.setdefault("suggestions", {}).setdefault(lib, {}))["dismissed"] = []
+        return _edit_wanted(go)
+
     @app.get("/api/wanted/calendar.ics")
     def wanted_calendar():
         return Response(wanted.ics(State(state_dir).data), mimetype="text/calendar",
@@ -800,8 +853,9 @@ def create_app(runner, config_path):
             "collections": (has("collections") or has("dynamic_collections"), step_line("collections"),
                             {"collections managed": cols}, False),
             "covers": (bool(libs), step_line("covers"), {"covers changed": len(st.get("covers") or {})}, False),
-            "missing": (has("missing"), step_line("missing"),
-                        {"series with missing books": len(missing)}, False),
+            "missing": (bool(libs), step_line("missing"),
+                        {"series with missing books": len(missing),
+                         "suggestions": sum(len(v.get("because") or []) for v in (st.get("suggestions") or {}).values())}, False),
             "wanted": (bool(libs), "your list - nothing is downloaded",
                        {"wanted": sum(1 for r in wanted_rows if r.get("status") == "wanted"),
                         "not out yet": sum(1 for r in wanted_rows if r.get("status") == "waiting")}, False),
