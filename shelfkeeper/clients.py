@@ -135,9 +135,17 @@ class Client:
         return [getattr(self, "key", None), *(getattr(getattr(self, "s", None), "auth", None) or ())]
 
 
-def _item(id_, name, done, path, size=0, category="", tags=(), tracker="", infohash=""):
+def _item(id_, name, done, path, size=0, category="", tags=(), tracker="", infohash="",
+          progress=None, state="", eta=None, speed=None):
+    """progress 0..1, state as the client names it, eta seconds (None: unknown), speed bytes/s: shown on the
+    Downloads page while a download is pending (1.16.0)."""
+    if progress is None:
+        progress = 1.0 if done else 0.0
+    eta = int(eta) if isinstance(eta, (int, float)) and 0 <= eta < 8640000 else None
     return {"id": id_, "name": name, "done": bool(done), "path": path, "size": int(size or 0), "category": category or "",
-            "tags": [t for t in tags if t], "tracker": tracker or "", "infohash": (infohash or "").lower()}
+            "tags": [t for t in tags if t], "tracker": tracker or "", "infohash": (infohash or "").lower(),
+            "progress": max(0.0, min(1.0, float(progress or 0))), "state": str(state or ""), "eta": eta,
+            "speed": int(speed or 0)}
 
 
 # ------------------------------------------------------------- qBittorrent --
@@ -169,7 +177,8 @@ class QBittorrent(Client):
             out.append(_item(t["hash"].lower(), t.get("name") or t["hash"],
                              t.get("progress", 0) >= 1 and t.get("amount_left", 0) == 0, path,
                              t.get("size") or t.get("total_size"), t.get("category"),
-                             [x.strip() for x in (t.get("tags") or "").split(",")], t.get("tracker"), t["hash"]))
+                             [x.strip() for x in (t.get("tags") or "").split(",")], t.get("tracker"), t["hash"],
+                             t.get("progress"), t.get("state"), t.get("eta"), t.get("dlspeed")))
         return out
 
     def comment(self, item):
@@ -194,7 +203,9 @@ class Transmission(Client):
     label = "Transmission"
     can_tag = can_categorize = True
     FIELDS = ["hashString", "name", "percentDone", "leftUntilDone", "downloadDir", "totalSize", "labels",
-              "comment", "trackers"]
+              "comment", "trackers", "status", "eta", "rateDownload", "error", "errorString"]
+    STATUS = {0: "stopped", 1: "queued to check", 2: "checking", 3: "queued", 4: "downloading", 5: "queued to seed",
+              6: "seeding"}
 
     def __init__(self, c):
         u = c["url"].rstrip("/")
@@ -235,7 +246,9 @@ class Transmission(Client):
             out.append(_item(t["hashString"].lower(), t.get("name") or t["hashString"],
                              t.get("percentDone", 0) >= 1 and t.get("leftUntilDone", 0) == 0,
                              os.path.join(ddir, t.get("name", "")), t.get("totalSize"),
-                             category, [x for x in labels if x != category], tr, t["hashString"]))
+                             category, [x for x in labels if x != category], tr, t["hashString"],
+                             t.get("percentDone"), t.get("errorString") if t.get("error") else
+                             self.STATUS.get(t.get("status"), ""), t.get("eta"), t.get("rateDownload")))
         return out
 
     def comment(self, item):
@@ -256,7 +269,7 @@ class Deluge(Client):
     label = "Deluge"
     can_categorize = True
     FIELDS = ["name", "progress", "save_path", "download_location", "total_size", "total_wanted", "label",
-              "comment", "tracker_host", "is_finished", "hash"]
+              "comment", "tracker_host", "is_finished", "hash", "state", "eta", "download_payload_rate"]
 
     def __init__(self, c):
         self.url = c["url"].rstrip("/") + ("" if c["url"].rstrip("/").endswith("/json") else "/json")
@@ -292,7 +305,8 @@ class Deluge(Client):
             where = t.get("download_location") or t.get("save_path") or ""
             size = t.get("total_wanted") or t.get("total_size")
             out.append(_item(h.lower(), t.get("name") or h, t.get("is_finished") or t.get("progress", 0) >= 100,
-                             os.path.join(where, t.get("name", "")), size, t.get("label"), (), t.get("tracker_host"), h))
+                             os.path.join(where, t.get("name", "")), size, t.get("label"), (), t.get("tracker_host"), h,
+                             (t.get("progress") or 0) / 100, t.get("state"), t.get("eta"), t.get("download_payload_rate")))
         return out
 
     def comment(self, item):
@@ -336,14 +350,18 @@ class RTorrent(Client):
 
     def items(self, category):
         rows = self._do(self.rpc.d.multicall2, "", "main", "d.hash=", "d.name=", "d.complete=", "d.base_path=",
-                        "d.directory=", "d.is_multi_file=", "d.size_bytes=", "d.custom1=", "d.custom2=")
+                        "d.directory=", "d.is_multi_file=", "d.size_bytes=", "d.custom1=", "d.custom2=",
+                        "d.completed_bytes=", "d.down.rate=", "d.state=")
         out = []
-        for h, name, complete, base, directory, multi, size, label, c2 in rows:
+        for h, name, complete, base, directory, multi, size, label, c2, got, rate, active in rows:
             if urllib.parse.unquote(label or "") != category:
                 continue
             self._cache[h.lower()] = c2
             path = base or (directory if multi else os.path.join(directory, name))
-            out.append(_item(h.lower(), name, complete == 1, path, size, category, (), "", h))
+            left = (size or 0) - (got or 0)
+            out.append(_item(h.lower(), name, complete == 1, path, size, category, (), "", h,
+                             (got or 0) / size if size else None, "downloading" if active else "stopped",
+                             left / rate if rate and left > 0 else None, rate))
         return out
 
     def comment(self, item):
@@ -379,7 +397,23 @@ class SABnzbd(Client):
             if (j.get("category") or "") != category:
                 continue
             out.append(_item(f"sabnzbd:{j['nzo_id']}", j.get("name") or j["nzo_id"], j.get("status") == "Completed",
-                             j.get("storage") or "", 0, j.get("category")))
+                             j.get("storage") or "", j.get("bytes") or 0, j.get("category"),
+                             state=(j.get("status") or "").lower()))
+        # the queue: still downloading (shown on the Downloads page; intake waits for the history)
+        try:
+            q = self._req("GET", self.url, "queue", params={"mode": "queue", "output": "json", "apikey": self.key,
+                                                           "category": category, "limit": 200}).json()
+        except (IntakeError, ValueError):
+            return out
+        for j in (q.get("queue") or {}).get("slots") or []:
+            if (j.get("cat") or "") != category:
+                continue
+            mb, left = float(j.get("mb") or 0), float(j.get("mbleft") or 0)
+            hms = [int(x) for x in re.findall(r"\d+", j.get("timeleft") or "")][-3:]
+            eta = sum(v * m for v, m in zip(reversed(hms), (1, 60, 3600))) if hms else None
+            out.append(_item(f"sabnzbd:{j['nzo_id']}", j.get("filename") or j["nzo_id"], False, "", mb * 2**20,
+                             category, progress=(mb - left) / mb if mb else 0, state=(j.get("status") or "").lower(),
+                             eta=eta))
         return out
 
 # ------------------------------------------------------------------ NZBGet --
@@ -409,7 +443,19 @@ class NZBGet(Client):
                 continue
             out.append(_item(f"nzbget:{j['NZBID']}", j.get("Name") or str(j["NZBID"]),
                              str(j.get("Status", "")).startswith("SUCCESS"), j.get("FinalDir") or j.get("DestDir") or "",
-                             0, j.get("Category")))
+                             0, j.get("Category"), state=str(j.get("Status", "")).lower()))
+        try:                                                # the queue: still downloading
+            groups = self._call("listgroups", [0]) or []
+        except IntakeError:
+            groups = []
+        for g in groups:
+            if (g.get("Category") or "") != category:
+                continue
+            size = (g.get("FileSizeHi", 0) << 32) + g.get("FileSizeLo", 0)
+            left = (g.get("RemainingSizeHi", 0) << 32) + g.get("RemainingSizeLo", 0)
+            out.append(_item(f"nzbget:{g['NZBID']}", g.get("NZBName") or str(g["NZBID"]), False, g.get("DestDir") or "",
+                             size, category, progress=(size - left) / size if size else 0,
+                             state=str(g.get("Status", "")).lower()))
         return out
 
     def _finish(self, item, tags, category):

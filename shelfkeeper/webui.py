@@ -452,6 +452,63 @@ def create_app(runner, config_path):
                        error=None if sent == len(targets) else "some targets failed; the log says which")
 
     # ------------------------------------------------------------ intake --
+    QBIT_STATES = {"stalledDL": "stalled: no peers sending", "pausedDL": "paused", "stoppedDL": "paused",
+                   "queuedDL": "queued", "metaDL": "getting metadata", "forcedMetaDL": "getting metadata",
+                   "checkingDL": "checking", "checkingResumeData": "checking", "allocating": "allocating space",
+                   "moving": "moving", "error": "error in the client", "missingFiles": "files missing in the client",
+                   "downloading": "downloading", "forcedDL": "downloading"}
+
+    @app.get("/api/intake/pending")
+    def intake_pending():
+        """Downloads in the client's intake category that aren't in the library yet: still downloading,
+        finished but not here yet (syncing, settling), or ready for the next download check."""
+        from . import clients
+        from .folders import PathMap
+        from .intake import DEFAULTS, FINAL, _ready, client_config
+        try:
+            cfg = load(config_path)
+        except ConfigError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        st = State(state_dir).data.get("intake") or {}
+        out, errors, configured = [], [], False
+        for name, lc in cfg.libraries.items():
+            if not lc.intake or lc.intake.get("enabled") is False:
+                continue
+            configured = True
+            ic = {**DEFAULTS, **lc.intake}
+            try:
+                dc = clients.make(client_config(ic))
+                items = dc.items(ic["category"])
+            except (IntakeError, KeyError, OSError) as e:
+                errors.append(f"{name}: {e}")
+                continue
+            pm = PathMap(ic.get("path_map"))
+            for t in items:
+                prev = st.get(t["id"]) or {}
+                if prev.get("status") in FINAL:
+                    continue
+                row = {"library": name, "id": t["id"], "name": t["name"], "size": t["size"], "client": dc.label,
+                       "progress": t["progress"], "eta": t["eta"], "speed": t["speed"], "client_state": t["state"]}
+                if not t["done"]:
+                    friendly = QBIT_STATES.get(t["state"], t["state"] or "downloading")
+                    bad = t["state"] in ("error", "missingFiles") or "error" in (t["state"] or "").lower()
+                    row.update(status="error" if bad else "stalled" if t["state"] == "stalledDL" else "downloading",
+                               detail=friendly)
+                else:
+                    try:
+                        ok, why = _ready(pm.local(t["path"]), t, ic["settle_minutes"])
+                    except OSError as e:
+                        ok, why = False, f"can't read it here: {e}"
+                    row.update(status="ready" if ok else "waiting",
+                               detail="ready: goes in on the next download check" if ok else why)
+                out.append(row)
+        order = {"error": 0, "stalled": 1, "downloading": 2, "waiting": 3, "ready": 4}
+        out.sort(key=lambda r: (order.get(r["status"], 9), -r["progress"], r["name"].lower()))
+        return jsonify(ok=not errors, configured=configured, downloads=out, errors=errors,
+                       every=min((int(l.intake.get("interval_minutes", 10)) for l in cfg.libraries.values()
+                                  if l.intake), default=None),
+                       last_check=(runner.last_intake or {}).get("finished"))
+
     @app.post("/api/intake/resolve")
     def intake_resolve_ep():
         body = request.get_json(silent=True) or {}
