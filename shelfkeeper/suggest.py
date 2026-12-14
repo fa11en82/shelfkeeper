@@ -5,6 +5,8 @@ what you've downloaded lately. Kept in state.json under suggestions -> library.
             titles), scored by how many of your books point at it, recent downloads counting more,
             plus a bonus for the genres and authors you collect most
   authors   more books by the authors you have the most of
+  follow    your series that are still going (a book out in the last few years, or one announced), to
+            follow: their future books then go on the wanted list by themselves (watch.run_follow)
   (series)  continuing your series is the missing-books report (series.py), shown with these
 
 Books you have, have on the wanted list, or dismissed are left out; so are other languages, podcasts and
@@ -19,8 +21,8 @@ import requests
 
 from . import wanted
 from .intake import ROLE_RE, norm_person, norm_text
-from .series import SITES
-from .watch import SKIP_TYPES, WatchCatalog
+from .series import SEQ_RE, SITES, pick_series
+from .watch import SKIP_TYPES, WatchCatalog, follows
 
 log = logging.getLogger("shelfkeeper.series")      # shown with missing books (same function on the Overview)
 
@@ -30,6 +32,9 @@ MAX_SEEDS = 24                 # books whose similar titles are asked for
 MAX_AUTHORS = 10               # authors in "more from your authors"
 PER_AUTHOR = 6
 MAX_BECAUSE = 40
+MAX_FOLLOW_CHECK = 25          # of your series, looked up on Audible per build (3 requests each)
+MAX_SERIES_LOOKUPS = 150      # series looked up on Audible per build for universes (cached for good)
+ACTIVE_YEARS = 4               # a series with a book out this recently counts as still going
 GROUPS = "product_desc,product_attrs,contributors,series,category_ladders,media"
 
 
@@ -161,13 +166,149 @@ def build(state, lib, books, region="us", lang="english", cat=None, now=None):
             found.sort(key=lambda p: p["release_date"] or "", reverse=True)
             authors_out.append({"author": name, "owned": n, "books": found[:PER_AUTHOR]})
 
+    follow_out, series_ids = _follow_candidates(state, lib, books, prof, cat, lang, now)
+    universes, series_aud = _universes(state, lib, books, cat)
+
     data = {"built": now, "region": region, "genres": top_genres[:8],
             "authors_top": [a for a, _ in prof["authors"].most_common(8)],
-            "seeds": len(prof["seeds"]), "because": because, "authors": authors_out}
+            "seeds": len(prof["seeds"]), "because": because, "authors": authors_out, "follow": follow_out,
+            "series_ids": series_ids, "universes": universes, "series_aud": series_aud}
     state.data.setdefault("suggestions", {})[lib] = {**data, "dismissed": (state.data.get("suggestions", {}).get(lib) or {}).get("dismissed", [])}
     log.info("[%s] suggestions: %d similar books from %d of your books, %d of your authors with more books",
              lib, len(because), len(prof["seeds"]), len(authors_out))
     return data
+
+
+def _follow_candidates(state, lib, books, prof, cat, lang, now):
+    """Your series that are still going and that you don't follow yet, newest news first."""
+    old = (state.data.get("suggestions", {}).get(lib) or {})
+    ids = dict(old.get("series_ids") or {})                 # series name -> Audible series ASIN ("" = not found)
+    followed = set(follows(state.data, lib))
+    dismissed = set(old.get("dismissed") or [])
+    recent = now - RECENT_DAYS * 86400
+    score, owned, sample = collections.Counter(), collections.Counter(), {}
+    for b in books:
+        w = 3 if (b.added_at or 0) / 1000 >= recent else 1
+        for s in b.series:
+            if s.name:
+                score[s.name] += w
+                owned[s.name] += 1
+                if b.asin:
+                    sample.setdefault(s.name, b)
+    today = time.strftime("%Y-%m-%d", time.localtime(now))
+    active_from = time.strftime("%Y-%m-%d", time.localtime(now - ACTIVE_YEARS * 365 * 86400))
+    out, looked = [], 0
+    for name, _ in score.most_common():
+        if looked >= MAX_FOLLOW_CHECK:
+            break
+        b = sample.get(name)
+        if not b or ids.get(name) == "":
+            continue
+        try:
+            sa = ids.get(name)
+            if not sa:
+                pick = pick_series(cat.book_series(b.asin), name)
+                sa = ids[name] = (pick or {}).get("asin", "")
+            if not sa or sa in followed or sa in dismissed or any(r["asin"] == sa for r in out):
+                continue
+            looked += 1
+            kids = [k for k in cat.series_books(sa) if SEQ_RE.match(k["sequence"])]
+            kids.sort(key=lambda k: float(k["sequence"]))
+            last = [k for k in kids if float(k["sequence"]) >= float(kids[-1]["sequence"]) - 3] if kids else []
+            info = cat.products([k["asin"] for k in last[-12:]]) if last else {}
+        except requests.RequestException as e:
+            log.debug("suggestions: series '%s' failed: %s", name, e)
+            continue
+        first = {}                                         # sequence -> its first edition (re-releases don't count)
+        for k in last:
+            p = info.get(k["asin"])
+            if p and p["release_date"] and not (lang and p["language"] not in ("", lang)):
+                if k["sequence"] not in first or p["release_date"] < first[k["sequence"]][0]:
+                    first[k["sequence"]] = (p["release_date"], k, p)
+        dated = list(first.values())
+        kids = list({k["sequence"]: k for k in kids}.values())
+        if not dated:
+            continue
+        latest = max((d for d in dated if d[0] <= today), default=None, key=lambda d: d[0])
+        coming = min((d for d in dated if d[0] > today), default=None, key=lambda d: d[0])
+        if not coming and not (latest and latest[0] >= active_from):
+            continue                                       # finished, or quiet for years
+        pack = lambda d: {"title": d[2]["title"], "sequence": d[1]["sequence"], "release_date": d[0]} if d else None
+        out.append({"series": name, "asin": sa, "owned": owned[name], "books": len(kids),
+                    "authors": (b.authors or [])[:2], "latest": pack(latest), "next": pack(coming)})
+    coming = sorted((r for r in out if r["next"]), key=lambda r: r["next"]["release_date"])
+    rest = sorted((r for r in out if not r["next"]), key=lambda r: r["latest"]["release_date"], reverse=True)
+    return coming + rest, ids
+
+
+def _universes(state, lib, books, cat):
+    """Series universes: an Audible series (or a series in your library) that takes in two or more of your
+    series, like The Cosmere for Mistborn and The Stormlight Archive. -> (suggestions, cache)"""
+    from .collections import universe_rules
+    old = state.data.get("suggestions", {}).get(lib) or {}
+    aud = dict(old.get("series_aud") or {})                 # library series -> Audible series of one of its books
+    count, sample = collections.Counter(), {}
+    for b in books:
+        for x in b.series:
+            if x.name:
+                count[x.name] += 1
+                if b.asin:
+                    sample.setdefault(x.name, b)
+    looked = 0
+    for name, _ in count.most_common():
+        if looked >= MAX_SERIES_LOOKUPS:
+            break
+        if name in aud or name not in sample:
+            continue
+        try:
+            aud[name] = [{"asin": x["asin"], "title": x.get("title") or ""} for x in cat.book_series(sample[name].asin)]
+            looked += 1
+        except requests.RequestException as e:
+            log.debug("suggestions: series of '%s' failed: %s", name, e)
+            break
+    groups = {}                                             # universe key -> {title, asin, members: set}
+    for name, found in aud.items():
+        if name not in count:
+            continue
+        mine = pick_series(found, name)
+        for x in found:
+            if mine and x["asin"] == mine["asin"] or not x["title"]:
+                continue
+            g = groups.setdefault(x["asin"], {"title": x["title"], "asin": x["asin"], "members": set()})
+            g["members"].add(name)
+    by_title = {norm_text(g["title"]): g for g in groups.values()}
+    for b in books:                                         # and from your own metadata: a book in two series
+        names = [x.name for x in b.series if x.name]
+        if len(names) < 2:
+            continue
+        for n in names:
+            g = by_title.get(norm_text(n))
+            if g is None:
+                g = by_title[norm_text(n)] = groups.setdefault("name:" + norm_text(n), {"title": n, "asin": "", "members": set()})
+            g["members"].update(o for o in names if o != n)
+    made = universe_rules(state.data, lib)
+    made_keys = {norm_text(k) for k in made} | {u.get("asin") for u in made.values() if u.get("asin")}
+    dismissed = set(old.get("dismissed") or [])
+    out = []
+    for key, g in groups.items():
+        members = sorted(m for m in g["members"] if norm_text(m) != norm_text(g["title"]))
+        title = g["title"]
+        if norm_text(title) in made_keys or g["asin"] in made_keys or key in dismissed:
+            continue
+        if len(members) < 2:
+            continue
+        n = sum(1 for b in books if any(x.name in members or norm_text(x.name or "") == norm_text(title) for x in b.series))
+        out.append({"key": key, "title": title, "asin": g["asin"], "series": members,
+                    "counts": {m: count[m] for m in members}, "books": n})
+    # universes you made take in series found later (a new Cosmere series, say); kept by the collections step
+    for name, u in made.items():
+        g = groups.get(u.get("asin") or "") or by_title.get(norm_text(name))
+        new = sorted(m for m in (g["members"] if g else ()) if m not in (u.get("series") or []) and norm_text(m) != norm_text(name))
+        if new:
+            u["series"] = sorted(set(u.get("series") or []) | set(new))
+            log.info("[%s] collection '%s' now also takes in %s", lib, name, ", ".join(new))
+    out.sort(key=lambda u: (-len(u["series"]), -u["books"], u["title"].lower()))
+    return out[:40], aud
 
 
 def stale(state, lib, now=None):
@@ -195,6 +336,14 @@ def view(state_data, missing_rows):
         out[lib]["because"] = [p for p in s.get("because") or [] if keep(p)]
         out[lib]["authors"] = [{**a, "books": [p for p in a["books"] if keep(p)]} for a in s.get("authors") or []]
         out[lib]["authors"] = [a for a in out[lib]["authors"] if a["books"]]
+        fol = set(follows(state_data, lib))
+        out[lib]["follow"] = [r for r in s.get("follow") or [] if r["asin"] not in fol and r["asin"] not in gone]
+        from .collections import universe_rules
+        made = universe_rules(state_data, lib)
+        made_keys = {norm_text(k) for k in made} | {u.get("asin") for u in made.values() if u.get("asin")}
+        out[lib]["universes"] = [u for u in s.get("universes") or [] if u["key"] not in gone
+                                 and norm_text(u["title"]) not in made_keys and (not u["asin"] or u["asin"] not in made_keys)]
+        out[lib]["universes_made"] = [{"name": k, **v} for k, v in sorted(made.items())]
         out[lib]["dismissed"] = len(gone)
     series = []
     for r in missing_rows:

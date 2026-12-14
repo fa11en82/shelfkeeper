@@ -179,3 +179,80 @@ def run_watch(library, books, wc, missing_cfg, state, dry, notifier=None):
     if lines and notifier is not None:
         notifier.send("missing", lines, title=f"shelfkeeper: {lib}: new books you watch")
     return added
+
+
+# --------------------------------------------------------------- followed series (web UI)
+# Series followed from the web UI (Want series, the Suggestions page): only their *future* books go on
+# the wanted list: released on or after the day you followed the series, or not out yet. Kept in
+# state.json under follow -> library -> series ASIN: {title, since, source, checked}.
+
+FOLLOW_REFRESH_S = 3 * 86400
+
+
+def follows(state_data, lib):
+    return (state_data.get("follow") or {}).get(lib) or {}
+
+
+def follow(state, lib, asin, title, source="web"):
+    if not ASIN_RE.fullmatch(str(asin or "")):
+        raise ValueError("not an Audible series id")
+    f = state.data.setdefault("follow", {}).setdefault(lib, {})
+    if asin not in f:
+        f[asin] = {"title": str(title or asin), "since": time.strftime("%Y-%m-%d"), "source": source, "added": time.time()}
+    return f[asin]
+
+
+def unfollow(state, lib, asin):
+    (state.data.get("follow") or {}).get(lib, {}).pop(asin, None)
+
+
+def follow_rows(state_data):
+    rows = [{"library": lib, "asin": a, **v} for lib, f in (state_data.get("follow") or {}).items() for a, v in f.items()]
+    return sorted(rows, key=lambda r: r["title"].lower())
+
+
+def run_follow(library, books, state, dry, region="us", lang="english", notifier=None, now=None):
+    """Put the new books of followed series on the wanted list. Returns how many were added."""
+    lib = library["name"]
+    now = now or time.time()
+    today = time.strftime("%Y-%m-%d", time.localtime(now))
+    cat = WatchCatalog(region)
+    asins, titles = wanted._owned(books)
+    added, lines = 0, []
+    for sa, f in list(follows(state.data, lib).items()):
+        if now - f.get("checked", 0) < FOLLOW_REFRESH_S:
+            continue
+        try:
+            kids = [k for k in cat.series_books(sa) if SEQ_RE.match(k["sequence"])]
+            info = cat.products([k["asin"] for k in kids]) if kids else {}
+        except (requests.RequestException, ValueError) as e:
+            log.warning("[%s] follow: Audible lookup for series '%s' failed (tried again next time): %s", lib, f["title"], e)
+            continue
+        seen_seq = set()
+        for k in sorted(kids, key=lambda k: float(k["sequence"])):
+            p = info.get(k["asin"])
+            if not p or (lang and p["language"] and p["language"] != lang) or k["sequence"] in seen_seq:
+                continue
+            seen_seq.add(k["sequence"])
+            rd = p["release_date"] or ""
+            if not rd or rd < f["since"]:
+                continue                                     # out before you followed it: not a new release
+            book = {"asin": k["asin"], "title": p["title"], "authors": p["authors"], "series": f["title"],
+                    "sequence": k["sequence"], "release_date": rd}
+            if wanted.have(book, asins, titles):
+                continue
+            if dry:
+                if wanted.key_for(book) not in wanted.entries(state, lib):
+                    log.info("[dry-run] [%s] follow: would want '%s' (%s #%s, out %s)", lib, p["title"], f["title"], k["sequence"], rd)
+                continue
+            _, _, new = wanted.add(state, lib, book, f"follow: {f['title']}")
+            if new:
+                added += 1
+                log.info("[%s] follow: wanted '%s' (%s #%s)%s", lib, p["title"], f["title"], k["sequence"],
+                         f", out {rd}" if rd > today else "")
+                lines.append(f"📚 **{p['title']}** ({f['title']} #{k['sequence']})" + (f", out {rd}" if rd > today else ""))
+        if not dry:
+            f["checked"] = now
+    if lines and notifier is not None:
+        notifier.send("missing", lines, title=f"shelfkeeper: {lib}: new in series you follow")
+    return added

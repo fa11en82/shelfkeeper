@@ -268,7 +268,8 @@ def create_app(runner, config_path):
     def log_search():
         q = (request.args.get("q") or "").strip().lower()
         level = request.args.get("level") or ""
-        levels = {"WARNING": ("WARNING", "ERROR", "CRITICAL"), "ERROR": ("ERROR", "CRITICAL")}.get(level)
+        levels = {"INFO": ("INFO", "WARNING", "ERROR", "CRITICAL"), "WARNING": ("WARNING", "ERROR", "CRITICAL"),
+                  "ERROR": ("ERROR", "CRITICAL")}.get(level)
         try:
             limit = max(1, min(int(request.args.get("limit", 500)), 2000))
         except ValueError:
@@ -608,7 +609,98 @@ def create_app(runner, config_path):
     # ------------------------------------------------------------ wanted --
     @app.get("/api/wanted")
     def wanted_list():
-        return jsonify(wanted=wanted.rows(State(state_dir).data))
+        from .watch import follow_rows
+        st = State(state_dir).data
+        watched = []
+        try:
+            cfg = load(config_path)
+            for lib, lc in cfg.libraries.items():
+                watched += [{"library": lib, "series": str(x)} for x in (lc.watch or {}).get("series") or []]
+        except Exception:                                   # a broken config doesn't hide the list
+            pass
+        return jsonify(wanted=wanted.rows(st), follow=follow_rows(st), watched=watched)
+
+    @app.post("/api/follow")
+    def follow_add():
+        """Follow a series: its future books go on the wanted list by themselves (search step)."""
+        from .watch import follow
+        body = request.get_json(silent=True) or {}
+        lib = str(body.get("library") or "")
+        if not lib:
+            return jsonify(ok=False, error="no library"), 400
+        return _edit_wanted(lambda state: {"follow": follow(state, lib, str(body.get("asin") or ""),
+                                                            str(body.get("title") or ""), str(body.get("source") or "web"))})
+
+    @app.get("/api/logging")
+    def logging_get():
+        from . import verbose
+        return jsonify(ok=True, **verbose.status(os.path.dirname(os.path.abspath(config_path))))
+
+    @app.post("/api/logging")
+    def logging_set():
+        from . import verbose
+        on = bool((request.get_json(silent=True) or {}).get("verbose"))
+        return jsonify(ok=True, **verbose.set_verbose(os.path.dirname(os.path.abspath(config_path)), on))
+
+    @app.get("/api/collections/abs")
+    def collections_abs():
+        """Every collection in Audiobookshelf for the libraries in the config, and who made it."""
+        from .api import ABS
+        from .collections import universe_rules
+        try:
+            cfg = load(config_path)
+            api = ABS(cfg.url, cfg.token, timeout=cfg.settings["request_timeout"], dry_run=True)
+            st = State(state_dir)
+            out = []
+            for lib in api.libraries():
+                if lib["name"] not in cfg.libraries:
+                    continue
+                managed = st.collections(lib["id"])
+                lc = cfg.libraries[lib["name"]]
+                uni = universe_rules(st.data, lib["name"])
+                for c in api.collections(lib["id"]):
+                    m = managed.get(c.get("name"))
+                    rule = ("universe" if c.get("name") in uni else "config" if c.get("name") in (lc.collections or {})
+                            else "dynamic" if m else "")
+                    out.append({"library": lib["name"], "name": c.get("name") or "", "books": len(c.get("books") or []),
+                                "description": c.get("description") or "",
+                                "made_by": ("shelfkeeper, adopted" if m.get("adopted") else "shelfkeeper") if m else "you (in ABS)",
+                                "rule": rule, "updated": (c.get("lastUpdate") or 0) / 1000 or None})
+            return jsonify(ok=True, collections=sorted(out, key=lambda c: (c["library"], c["name"].lower())))
+        except (ConfigError, ABSError) as e:
+            return jsonify(ok=False, error=str(e)), 502
+        except requests.RequestException as e:
+            return jsonify(ok=False, error=f"Audiobookshelf didn't answer: {e}"), 502
+
+    @app.post("/api/collections/universe")
+    def universe_add():
+        """Make a collection of every book of a series universe (Collections page -> Suggested collections).
+        It's created in ABS by the next collections step (not in dry run)."""
+        body = request.get_json(silent=True) or {}
+        lib, name = str(body.get("library") or ""), " ".join(str(body.get("name") or "").split())
+        series = [str(x) for x in body.get("series") or [] if str(x).strip()]
+        if not lib or not name or not series:
+            return jsonify(ok=False, error="library, name and series are needed"), 400
+
+        def go(state):
+            u = state.data.setdefault("universes", {}).setdefault(lib, {})
+            u[name] = {"series": sorted(set(series)), "asin": str(body.get("asin") or ""), "added": time.time()}
+        return _edit_wanted(go)
+
+    @app.post("/api/collections/universe/remove")
+    def universe_remove():
+        body = request.get_json(silent=True) or {}
+        lib, name = str(body.get("library") or ""), str(body.get("name") or "")
+
+        def go(state):
+            (state.data.get("universes") or {}).get(lib, {}).pop(name, None)
+        return _edit_wanted(go)
+
+    @app.post("/api/follow/remove")
+    def follow_remove():
+        from .watch import unfollow
+        body = request.get_json(silent=True) or {}
+        return _edit_wanted(lambda state: unfollow(state, str(body.get("library") or ""), str(body.get("asin") or "")))
 
     def _edit_wanted(fn):
         if not runner._lock.acquire(blocking=False):          # never edit state.json during a run

@@ -153,6 +153,11 @@ def run_search(cfg, library, books, state, dry, notifier=None):
     if lc.watch:
         from .watch import run_watch
         run_watch(library, books, lc.watch, lc.missing, state, dry, notifier)
+    from .watch import follows, run_follow
+    if follows(state.data, lib):
+        from .booksearch import library_settings
+        region, lang = library_settings(lc)
+        run_follow(library, books, state, dry, region, lang, notifier)
     sync(state, lib, books, lc.search, dry)
     if not dry:
         state.save()
