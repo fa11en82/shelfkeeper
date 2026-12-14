@@ -23,7 +23,7 @@ from .notify import EVENTS, Notifier
 from .runner import LOG_BUFFER, STEPS
 from .state import State
 from . import health
-from .tokens import Tokens
+from .tokens import CALENDAR_PATH, Tokens
 
 log = logging.getLogger("shelfkeeper.web")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,6 +43,13 @@ def create_app(runner, config_path):
     @app.before_request
     def guard():
         request.environ["shelfkeeper.token"] = None
+        if request.path == CALENDAR_PATH and request.args.get("key") and request.method == "GET":
+            # calendar apps can't send headers: a Calendar app connection's key in the address, for this one feed only
+            t = tokens.check(request.args["key"].strip())
+            if t is None or t.get("app") != "calendar":
+                return Response("invalid calendar key", 401, mimetype="text/plain")
+            request.environ["shelfkeeper.token"] = t["name"]
+            return None
         auth = request.headers.get("Authorization", "")
         if auth.lower().startswith("bearer "):
             # scripts: an API token instead of the password. Browsers never send this on their own,
@@ -52,6 +59,8 @@ def create_app(runner, config_path):
             t = tokens.check(auth[7:].strip())
             if t is None:
                 return jsonify(error="invalid API token"), 401
+            if t.get("app") == "calendar" and request.path != CALENDAR_PATH:
+                return jsonify(error="a Calendar app key only works for the release calendar"), 403
             if t.get("read_only") and request.method != "GET":
                 return jsonify(error="this API token is read-only"), 403
             request.environ["shelfkeeper.token"] = t["name"]
@@ -614,20 +623,25 @@ def create_app(runner, config_path):
         finally:
             runner._lock.release()
 
+    @app.get("/api/wanted/calendar.ics")
+    def wanted_calendar():
+        return Response(wanted.ics(State(state_dir).data), mimetype="text/calendar",
+                        headers={"Content-Disposition": 'inline; filename="shelfkeeper-releases.ics"'})
+
     @app.get("/api/wanted/search")
     def wanted_search():
         """Audible's catalog by title, author or series, marked with what the library has and what's listed."""
         from . import booksearch
         from .api import ABS, ABSError
         from .items import Book
-        lib, kind, q = (request.args.get(k, "") for k in ("library", "by", "q"))
+        lib, kind, q, sasin = (request.args.get(k, "") for k in ("library", "by", "q", "series"))
         try:
             cfg = load(config_path)
             lc = cfg.libraries.get(lib)
             if lc is None:
                 return jsonify(ok=False, error=f"no library '{lib}' in the config"), 400
             region, lang = booksearch.library_settings(lc)
-            results, note = booksearch.search(kind, q, region, lang)
+            results, note = booksearch.search(kind, q, region, lang, series_asin=sasin.strip())
             api = ABS(cfg.url, cfg.token, timeout=cfg.settings["request_timeout"], dry_run=True)
 
             def books():

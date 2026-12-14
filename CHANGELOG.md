@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.18.0 (2026-12-14)
+
+- **Calendar page** (in the menu under Downloads): the wanted list on a release calendar, like Sonarr's and Radarr's.
+  - **Week**, **Month** (the default) and **Year** views; **‹ ›** and **Today** to move; the view you pick is remembered. In the year view a click on a month opens it. On a phone, week and month become a list of days.
+  - Colour-coded: **blue** not out yet, **red** out but not in the library, **green** in the library, **grey** skipped. A line above counts the period's books and names the next one out.
+- **The calendar in your phone's calendar app**: a new **Calendar app** type under **Settings → Connections** gives a subscription address (`/api/wanted/calendar.ics?key=…`) for Google Calendar, Apple Calendar, Outlook or Thunderbird. Each wanted book is an all-day event on its release day (✓ in the library, ● out but not in the library yet). A calendar key is always read-only and works only for this feed.
+- **Want series** in **Find a book**: a book that's part of a series gets a button that lists the whole series and offers the books you don't have and haven't listed, after a confirmation. A book in several series (such as *The Mistborn Saga* and *The Cosmere*) has one button per series; **Back to results** returns to the search.
+- API: `GET /api/wanted/calendar.ics`; `GET /api/wanted/search` results have `series_asin` and `series_list`, and `by=series&series=<ASIN>` lists one series.
+
 ## 1.17.0 (2026-12-13)
 
 - **Settings → Connections** replaces the API tokens tab: the apps that connect to shelfkeeper, each with its own key, an app type, and when it last connected (green dot: in the last day); **Remove** cuts one off.
