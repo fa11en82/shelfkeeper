@@ -170,7 +170,8 @@ CAL_STATUSES = ("waiting", "wanted", "imported")        # skipped books stay off
 def calendar_rows(state_data, statuses=CAL_STATUSES):
     """Wanted-list books with a release date: not out yet, out but not in the library, or in the library."""
     return sorted((r for r in rows(state_data) if r["status"] in statuses
-                   and re.fullmatch(r"\d{4}-\d{2}-\d{2}", (r.get("release_date") or "")[:10])),
+                   and re.fullmatch(r"\d{4}-\d{2}-\d{2}", (r.get("release_date") or "")[:10])
+                   and r["release_date"][:4] < "2100"),          # Audible's 2200-01-01: no date yet
                   key=lambda r: (r["release_date"][:10], r["title"].lower()))
 
 

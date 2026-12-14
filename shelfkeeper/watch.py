@@ -250,7 +250,8 @@ def run_follow(library, books, state, dry, region="us", lang="english", notifier
                 added += 1
                 log.info("[%s] follow: wanted '%s' (%s #%s)%s", lib, p["title"], f["title"], k["sequence"],
                          f", out {rd}" if rd > today else "")
-                lines.append(f"📚 **{p['title']}** ({f['title']} #{k['sequence']})" + (f", out {rd}" if rd > today else ""))
+                lines.append(f"📚 **{p['title']}** ({f['title']} #{k['sequence']})"
+                             + (", announced, no date yet" if rd >= "2100" else f", out {rd}" if rd > today else ""))
         if not dry:
             f["checked"] = now
     if lines and notifier is not None:
