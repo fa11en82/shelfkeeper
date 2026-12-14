@@ -81,6 +81,8 @@ libraries:
     #   anthology: { min_authors: 5, folder: Anthologies }
     #   unclear: review                 # nobody stands out: review (the review folder) | first
     #   keep_current: true              # a book already in one of its authors' folders stays there
+    #   franchises:                     # a franchise's own folder, whoever wrote the book: its books stay put,
+    #     Star Wars Saga: [Star Wars]   #   new books whose series/title has the words (or an author is one) go there
 
     # ------------------------------------------------------------- metadata
     # Runs first. Matching uses ABS's own providers (same as the Match button);

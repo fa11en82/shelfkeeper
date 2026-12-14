@@ -48,6 +48,8 @@ def review_reason(book, rules=None):
     """Why this book can't be filed without you, or None."""
     if not book.authors:
         return "no author"
+    if rules is not None and rules.franchise_of(book):
+        return None
     if rules is not None and rules.active and rules.for_book(book).folder_author(book.authors) is None:
         return "co-authors: unclear which one leads"
     return None
@@ -56,6 +58,9 @@ def review_reason(book, rules=None):
 def target_parts(book, fcfg, rules=None, tops=None):
     """tops: the library's author folders by authors.folder_key (default: the rules' own), so an author
     keeps the folder spelling the library already has ('J. N. Chaney' stays 'J. N. Chaney')."""
+    if rules is not None and rules.franchise_of(book):
+        # a franchise folder (authors.franchises) keeps its books where they are, inside it too
+        return [p for p in (book.rel_path or "").strip("/").split("/") if p]
     vars_ = {k: _clean_value(v) for k, v in book.template_vars().items()}
     review = fcfg.get("review_folder", REVIEW_FOLDER)
     if review_reason(book, rules):

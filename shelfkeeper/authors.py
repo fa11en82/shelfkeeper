@@ -18,8 +18,12 @@ One set of rules, used in three places:
                                     # _unorganized folder, until you decide) or first (first-listed)
       keep_current: true            # a book already in one of its authors' folders (or in a folder named
                                     # for all of them) keeps that author as the lead and stays there
+      franchises:                   # folders that hold one franchise, whoever wrote the book (1.15.0):
+        Star Wars Saga: [Star Wars] #   a book in the folder is never moved out of it (nor inside it); a new
+        Marvel Graphic Audio: []    #   download (intake, bulk import) goes there when its series or title
+                                    #   has one of the words, or an author is one ('Marvel')
 
-Order of the rules: a team's folder, then the anthology folder, then primary pairs, then the folder
+Order of the rules: a franchise folder, then a team's folder, then the anthology folder, then primary pairs, then the folder
 the book is in now (keep_current), then main_author / never_main. never_main always applies.
 """
 import re
@@ -87,6 +91,9 @@ class AuthorRules:
             self.anthology = (int(a.get("min_authors", 4)), str(a.get("folder", DEFAULT_ANTHOLOGY_FOLDER)))
         self.unclear_mode = cfg.get("unclear", "review")
         self.keep_current = bool(cfg.get("keep_current", True))
+        self.franchises = {}            # folder_key -> (folder name, [matcher words])
+        for folder, words in (cfg.get("franchises") or {}).items():
+            self.franchises[folder_key(folder)] = (str(folder), [str(w) for w in words or []])
         self.count = Counter()
         self.own = Counter({_key(f): 1 for f in folders or []})   # person -> books in a folder of their own
         for b in books or []:
@@ -102,7 +109,29 @@ class AuthorRules:
     @property
     def active(self):
         return bool(self.drop_roles or self.main == "library" or self.never or self.primary
-                    or self.teams or self.anthology)
+                    or self.teams or self.anthology or self.franchises)
+
+    # --------------------------------------------------------- franchises --
+    def franchise_of(self, book):
+        """The franchise folder a library book sits in (as the library spells it), or None. Such a book
+        stays where it is: the folder step doesn't move it, and it never waits for review."""
+        top = _top(getattr(book, "rel_path", ""))
+        if not top or folder_key(top) not in self.franchises:
+            return None
+        return top
+
+    def franchise_for(self, authors=(), series=(), titles=()):
+        """The franchise folder a NEW book (intake, bulk import) goes to: one of its series names or
+        titles has one of the franchise's words, or one of its authors is one. Existing tops keep
+        their spelling. None when no franchise fits."""
+        people = {_key(role_of(a)[0]) for a in authors or [] if a}
+        texts = [str(t) for t in list(series or []) + list(titles or []) if t]
+        for fk, (folder, words) in self.franchises.items():
+            for w in words:
+                pat = re.compile(r"(?<![A-Za-z0-9])" + re.escape(w) + r"(?![A-Za-z0-9])", re.I)
+                if _key(w) in people or any(pat.search(t) for t in texts):
+                    return self.tops.get(fk, folder)
+        return None
 
     # -------------------------------------------------------------- list --
     def strip(self, names):
@@ -161,6 +190,8 @@ class AuthorRules:
         their own, and as many books). With unclear: review the book waits in the review folder."""
         if self.main != "library" or self.unclear_mode != "review":
             return False
+        if self.here is not None and folder_key(self.here_name or "") in self.franchises:
+            return False                                      # a franchise book is never unclear
         names = self.strip(names)
         if len(names) < 2 or self.special_folder(names):
             return False
@@ -208,6 +239,8 @@ class AuthorRules:
     def folder_author(self, names):
         """What {author} is in a folder template for a book with these authors; None when the lead
         is unclear (the book goes to the review folder)."""
+        if self.here_name and folder_key(self.here_name) in self.franchises and self.here is not None:
+            return self.here_name                             # for_book() of a book in a franchise folder
         special = self.special_folder(names)
         if special:
             return special
@@ -224,7 +257,7 @@ class AuthorRules:
 def check(cfg, where):
     """Config validation for libraries.<name>.authors; raises ValueError with a message."""
     allowed = {"drop_roles", "main_author", "never_main", "primary", "teams", "team_join", "anthology", "unclear",
-               "keep_current"}
+               "keep_current", "franchises"}
     bad = set(cfg) - allowed
     if bad:
         raise ValueError(f"{where}: unknown key(s) {', '.join(sorted(bad))} (use {' '.join(sorted(allowed))})")
@@ -237,6 +270,9 @@ def check(cfg, where):
     for t in cfg.get("teams") or []:
         if not isinstance(t, list) or len(t) < 2:
             raise ValueError(f"{where}.teams: each team is a list of 2 or more names")
+    fr = cfg.get("franchises")
+    if fr is not None and (not isinstance(fr, dict) or not all(isinstance(v, list) or v is None for v in fr.values())):
+        raise ValueError(f"{where}.franchises: folder names with a list of words, like 'Star Wars Saga: [Star Wars]'")
     if "keep_current" in cfg and not isinstance(cfg["keep_current"], bool):
         raise ValueError(f"{where}.keep_current: true or false")
     a = cfg.get("anthology")
