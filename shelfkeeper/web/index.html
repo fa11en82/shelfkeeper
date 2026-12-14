@@ -53,7 +53,7 @@ header h1 span { color: var(--muted); font-weight: 400; font-size: 13px; margin-
 .side button.on { background: var(--chip); color: var(--ink); font-weight: 600; }
 .sidehead { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted);
   padding: 14px 12px 4px; font-weight: 600; }
-.dot { width: 9px; height: 9px; border-radius: 50%; background: transparent; flex: none; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: transparent; flex: none; }
 .dot.ok { background: var(--good); } .dot.bad { background: var(--bad); } .dot.off { background: var(--line); }
 .dot.run { background: var(--accent); animation: pulse 1s infinite alternate; }
 .pbar { height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; min-width: 120px; margin-top: 4px; }
@@ -462,7 +462,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
     <div class="subnav" role="tablist">
       <button data-sub="general" class="on">General</button>
       <button data-sub="notifications">Notifications</button>
-      <button data-sub="tokens">API tokens</button>
+      <button data-sub="connections">Connections</button>
       <button data-sub="about">About</button>
     </div>
 
@@ -518,23 +518,37 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
       </div>
     </div>
 
-    <div id="sub-tokens" class="hidden">
-    <div class="card" style="max-width:760px">
-      <h2>API tokens</h2>
-      <p class="hint" style="margin-top:0">For scripts and other apps: send <code>Authorization: Bearer &lt;token&gt;</code> to the <code>/api/</code> endpoints instead of the password. A read-only token can only read. The guide lists the endpoints.</p>
+    <div id="sub-connections" class="hidden">
+    <div class="card" style="max-width:860px">
+      <h2>Connections</h2>
+      <p class="hint" style="margin-top:0">Apps that connect to shelfkeeper: a dashboard, a home-automation hub, a monitor, your own scripts. Each connection gets its own key, so you see when it last connected and can remove it on its own. A <b>read-only</b> connection can look but not change anything (dashboards and monitors only need that).</p>
       <div class="actions">
-        <input type="text" id="tokName" placeholder="Name, e.g. home-assistant" style="min-width:220px">
-        <label class="switch"><input type="checkbox" id="tokRO"> Read-only</label>
-        <button class="btn primary" id="tokCreateBtn">Create token</button>
+        <select id="conApp" aria-label="App"><option value="homepage">Homepage (dashboard)</option><option value="homeassistant">Home Assistant</option><option value="uptimekuma">Uptime Kuma (monitor)</option><option value="other">Script or other app</option></select>
+        <input type="text" id="tokName" placeholder="Name" style="min-width:200px">
+        <label class="switch"><input type="checkbox" id="tokRO" checked> Read-only</label>
+        <button class="btn primary" id="tokCreateBtn">Add connection</button>
       </div>
       <div id="tokNew" class="hidden" style="margin-top:12px">
-        <p class="hint" style="margin:0 0 6px">Copy it now: it won't be shown again.</p>
+        <p class="hint" style="margin:0 0 6px"><b>Copy the key now</b>: it won't be shown again (remove the connection and add it again if you lose it).</p>
         <div class="actions" style="margin:0"><input type="text" id="tokValue" readonly style="flex:1; font-family:var(--mono)">
           <button class="btn" id="tokCopyBtn">Copy</button></div>
+        <p class="hint" id="conHow" style="margin:10px 0 6px"></p>
+        <pre id="conSnippet" style="margin:0;padding:10px;border-radius:8px;background:var(--chip);font:12px/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+        <div class="actions" style="margin-top:6px"><button class="btn" id="conSnipCopy">Copy example</button></div>
       </div>
-      <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Name</th><th>Access</th><th>Created</th><th>Last used</th><th></th></tr></thead>
+      <div class="scroll" style="margin-top:12px"><table><thead><tr><th>Connection</th><th>Access</th><th>Added</th><th>Last connected</th><th></th></tr></thead>
         <tbody id="tokBody"></tbody></table></div>
-      <p class="hint hidden" id="tokWarn" style="color:var(--warn)">WEBUI_PASSWORD isn't set, so the API is open to your whole network with or without a token.</p>
+      <p class="hint hidden" id="tokWarn" style="color:var(--warn)">WEBUI_PASSWORD isn't set, so the API is open to your whole network with or without a key.</p>
+    </div>
+    <div class="card" style="max-width:860px">
+      <h2>API</h2>
+      <p class="hint" style="margin-top:0">Everything the web UI does goes through the API, so a connection can use any of it. Send the connection's key with every request:</p>
+      <pre style="margin:0;padding:10px;border-radius:8px;background:var(--chip);font:12px/1.45 var(--mono);white-space:pre-wrap" id="apiExample"></pre>
+      <div class="row" style="margin-top:10px"><span><code>GET /api/summary</code></span><b>status, problems and counts as flat numbers, for dashboards</b></div>
+      <div class="row"><span><code>GET /api/overview</code></span><b>the Overview page: every function's status and errors</b></div>
+      <div class="row"><span><code>GET /api/intake/pending</code></span><b>pending downloads</b></div>
+      <div class="row"><span><code>GET /api/wanted</code></span><b>the wanted list</b></div>
+      <p class="hint">The full list is in the <a href="https://github.com/fa11en82/shelfkeeper/blob/main/docs/GUIDE.md#16-api-for-scripts" target="_blank" rel="noopener">guide</a>. Keys only work on <code>/api/</code>, and can't add or remove connections.</p>
     </div>
     </div>
 
@@ -682,7 +696,7 @@ const PAGES = ["overview", "intake", "metadata", "folders", "files", "collection
   "import", "runs", "log", "config", "settings"];
 function showPage(t) {
   let sub = null;
-  if (t === "notifications") { t = "settings"; sub = "notifications"; }   // its settings live on the Settings page
+  if (t === "notifications" || t === "connections") { sub = t; t = "settings"; }   // these live on the Settings page
   if (!PAGES.includes(t)) t = "overview";
   document.querySelectorAll("#side button").forEach((x) => x.classList.toggle("on", x.dataset.tab === t));
   PAGES.forEach((p) => $("tab-" + p).classList.toggle("hidden", p !== t));
@@ -1342,16 +1356,67 @@ async function loadTokens() {
   try { d = await api("/api/tokens"); } catch (e) { return; }
   $("tokWarn").classList.toggle("hidden", d.password_set);
   $("tokBody").innerHTML = d.tokens.length ? d.tokens.map((t) =>
-    `<tr><td>${esc(t.name)}<div class="hint" style="margin:0;font-family:var(--mono)">sk_…${esc(t.hint)}</div></td>` +
+    `<tr><td><span class="dot ${t.last_used && Date.now() / 1000 - t.last_used < 86400 ? "ok" : "off"}" title="${t.last_used ? "connected in the last day" : "never connected"}"></span> ` +
+    `<b style="font-weight:600">${esc(t.name)}</b><div class="hint" style="margin:0">${esc(CON_APPS[t.app] || "Script or other app")} · <span style="font-family:var(--mono)">sk_…${esc(t.hint)}</span></div></td>` +
     `<td>${t.read_only ? "read-only" : "full"}</td><td>${when(t.created)}</td><td>${t.last_used ? when(t.last_used) : "never"}</td>` +
-    `<td style="text-align:right"><button class="btn danger" data-tok="${esc(t.id)}" data-name="${esc(t.name)}">Revoke</button></td></tr>`).join("")
-    : `<tr><td colspan="5" class="empty">No tokens yet</td></tr>`;
+    `<td style="text-align:right"><button class="btn danger" data-tok="${esc(t.id)}" data-name="${esc(t.name)}">Remove</button></td></tr>`).join("")
+    : `<tr><td colspan="5" class="empty">No connections yet</td></tr>`;
+  $("apiExample").textContent = `curl -H "Authorization: Bearer <key>" ${location.origin}/api/summary`;
 }
+const CON_APPS = { homepage: "Homepage", homeassistant: "Home Assistant", uptimekuma: "Uptime Kuma", other: "Script or other app" };
+function conExample(app, key) {
+  const o = location.origin;
+  if (app === "homepage") return ["Add this to Homepage's services.yaml (a customapi widget):",
+`- shelfkeeper:
+    icon: mdi-bookshelf
+    href: ${o}
+    description: Audiobook library
+    widget:
+      type: customapi
+      url: ${o}/api/summary
+      refreshInterval: 60000
+      headers:
+        Authorization: Bearer ${key}
+      mappings:
+        - field: status
+          label: Status
+        - field: problems
+          label: Problems
+        - field: downloads_to_review
+          label: To review
+        - field: wanted
+          label: Wanted`];
+  if (app === "homeassistant") return ["Add this to Home Assistant's configuration.yaml, then restart it: a sensor with the status, and the counts as attributes.",
+`rest:
+  - resource: ${o}/api/summary
+    headers:
+      Authorization: Bearer ${key}
+    scan_interval: 300
+    sensor:
+      - name: Shelfkeeper
+        value_template: "{{ value_json.status }}"
+        json_attributes: [problems, problem_list, mode, downloads_to_review, match_suggestions, review_folder, wanted]`];
+  if (app === "uptimekuma") return ["In Uptime Kuma add a monitor with these settings: it goes down when shelfkeeper is unreachable or reports a problem.",
+`Monitor type:   HTTP(s) - Json Query
+URL:            ${o}/api/summary
+Json Query:     problems
+Expected value: 0
+Headers:        {"Authorization": "Bearer ${key}"}`];
+  return ["Send the key with every request to /api/:", `curl -H "Authorization: Bearer ${key}" ${o}/api/summary`];
+}
+$("conApp").addEventListener("change", () => { $("tokRO").checked = $("conApp").value !== "other"; });
 $("tokCreateBtn").addEventListener("click", async () => {
-  const d = await api("/api/tokens", { method: "POST", body: JSON.stringify({ name: $("tokName").value, read_only: $("tokRO").checked }) });
+  const app = $("conApp").value;
+  const d = await api("/api/tokens", { method: "POST", body: JSON.stringify({ name: $("tokName").value || CON_APPS[app], app, read_only: $("tokRO").checked }) });
   if (!d.ok) return alert(d.error);
   $("tokValue").value = d.token; $("tokNew").classList.remove("hidden"); $("tokName").value = "";
+  const [how, ex] = conExample(app, d.token);
+  $("conHow").textContent = how; $("conSnippet").textContent = ex;
   loadTokens();
+});
+$("conSnipCopy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText($("conSnippet").textContent); $("conSnipCopy").textContent = "Copied"; } catch (e) { /* select it instead */ }
+  setTimeout(() => { $("conSnipCopy").textContent = "Copy example"; }, 1500);
 });
 $("tokCopyBtn").addEventListener("click", async () => {
   $("tokValue").select();
@@ -1361,7 +1426,7 @@ $("tokCopyBtn").addEventListener("click", async () => {
 });
 $("tokBody").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-tok]");
-  if (!b || !confirm(`Revoke the token '${b.dataset.name}'? Scripts using it stop working.`)) return;
+  if (!b || !confirm(`Remove the connection '${b.dataset.name}'? The app using its key can't connect any more.`)) return;
   const d = await api(`/api/tokens/${encodeURIComponent(b.dataset.tok)}`, { method: "DELETE" });
   if (!d.ok) alert(d.error);
   loadTokens();
@@ -1371,7 +1436,7 @@ $("tokBody").addEventListener("click", async (e) => {
 // ------------------------------------------------------------- settings
 document.querySelectorAll(".subnav button").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll(".subnav button").forEach((x) => x.classList.toggle("on", x === b));
-  ["general", "notifications", "tokens", "about"].forEach((t) => $("sub-" + t).classList.toggle("hidden", t !== b.dataset.sub));
+  ["general", "notifications", "connections", "about"].forEach((t) => $("sub-" + t).classList.toggle("hidden", t !== b.dataset.sub));
 }));
 let SET = null, AGENT = null;
 async function loadSettings() {

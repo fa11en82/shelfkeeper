@@ -1,4 +1,5 @@
-"""API tokens for scripts: `Authorization: Bearer sk_...` instead of the web UI password.
+"""Connections: API tokens for other apps and scripts (`Authorization: Bearer sk_...` instead of the
+web UI password). Each connection has its own token, an app type (for its setup example) and a name.
 
 Only a SHA-256 of each token is stored (config/state/tokens.json); the token
 itself is shown once, when it's created. A read-only token can only GET.
@@ -12,6 +13,7 @@ import threading
 import time
 
 PREFIX = "sk_"
+APPS = ("homepage", "homeassistant", "uptimekuma", "other")
 
 
 def _hash(token):
@@ -39,13 +41,14 @@ class Tokens:
         os.replace(tmp, self.path)
 
     def list(self):
-        return [{k: t.get(k) for k in ("id", "name", "read_only", "created", "last_used", "hint")}
-                for t in self._load()]
+        return [{**{k: t.get(k) for k in ("id", "name", "read_only", "created", "last_used", "hint")},
+                 "app": t.get("app") or "other"} for t in self._load()]
 
-    def create(self, name, read_only=False):
+    def create(self, name, read_only=False, app="other"):
         """Returns (token, record). The token isn't stored and can't be shown again."""
         token = PREFIX + secrets.token_urlsafe(32)
         rec = {"id": secrets.token_hex(6), "name": (name or "token").strip()[:60], "read_only": bool(read_only),
+               "app": app if app in APPS else "other",
                "created": time.time(), "last_used": None, "hint": token[-4:], "sha256": _hash(token)}
         with self._lock:
             tokens = self._load()

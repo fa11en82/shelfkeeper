@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.17.0 (2026-12-13)
+
+- **Settings → Connections** replaces the API tokens tab: the apps that connect to shelfkeeper, each with its own key, an app type, and when it last connected (green dot: in the last day); **Remove** cuts one off.
+  - Adding a **Homepage**, **Home Assistant** or **Uptime Kuma** connection shows a ready-to-paste example with your address and the key (a customapi widget, a rest sensor, a JSON-query monitor). Read-only is ticked for them.
+  - The **API** card below lists how to send the key and the main endpoints. `/#connections` opens the tab.
+  - New `GET /api/summary`: status, problems and counts as flat values, for dashboards and monitors.
+
 ## 1.16.0 (2026-12-13)
 
 - **Downloads page: Pending downloads.** What your download client has in the intake category that isn't in the library yet, updated every 15 seconds: progress, speed and time left while it downloads; **stalled** or **error** when it's stuck; **waiting** (not synced here yet, still syncing, settling) and **ready** (goes in on the next download check) once it's finished.

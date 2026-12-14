@@ -31,7 +31,7 @@ What it does:
 - **Folder correction**: renames book folders into one layout (default `Author/Series/01 - Title`), only for the folders you point it at (the Folders page's **Fix folders**, or `--folder`). Existing author folders are reused whatever their spelling. After moving, it waits for ABS's scan, checks every book is at its new folder, and clears entries ABS left behind as missing. Books it can't file without you (no author, unclear co-author, target folder taken) wait in `_unorganized` and are listed under **Needs review**; when the folder was taken by another copy of the same book, **Compare…** shows both copies (length, bitrate, format) and keeps the one you choose. Every move is logged and can be undone.
 - **Web UI** on port 8585: status, run buttons (all or chosen steps, dry run or live), scheduled jobs you can run now or pause, bulk import, a live log you can filter and search, a config editor that checks the config before saving, downloads waiting for your review, a history of imports, folder moves, unmatched books and managed collections, and a **Settings** page (general settings, notification agents, API tokens, about).
 - **Notifications** to Discord, email, Gotify, LunaSea, ntfy, Pushbullet, Pushover, Slack, Telegram, any webhook (with your own JSON payload) or Apprise, for imports, books that need review, errors, finished runs and new books in your series. Set each agent up, test it and pick its notification types in **Settings → Notifications**.
-- **API tokens** for scripts and home automation: everything the web UI does, over a small JSON API.
+- **Connections** for other apps: Homepage, Home Assistant, Uptime Kuma or your own scripts, each with its own key and a ready-to-paste example; everything the web UI does, over a small JSON API.
 - **Safe by default**: starts in dry-run mode. Every cover is backed up before it's changed, `--reset-covers` puts them all back, and `--undo-moves` reverses the last folder moves.
 
 Each run goes in this order: **intake → metadata → folders → files → collections → covers → missing → search**. Each step only runs if its section is in the config; metadata and folders only for the books and folders you point them at (see the guide).
@@ -106,7 +106,7 @@ Published for amd64 and arm64:
 - Docker Hub: [`fa11en82/shelfkeeper`](https://hub.docker.com/r/fa11en82/shelfkeeper)
 - GitHub Container Registry: `ghcr.io/fa11en82/shelfkeeper`
 
-Tags: `latest`, the version (`1.16.0`) and `major.minor` (`1.16`). What changed in each version: [CHANGELOG](CHANGELOG.md). Update with `docker compose pull && docker compose up -d`.
+Tags: `latest`, the version (`1.17.0`) and `major.minor` (`1.17`). What changed in each version: [CHANGELOG](CHANGELOG.md). Update with `docker compose pull && docker compose up -d`.
 
 To build it yourself instead, clone the repo, swap `image:` for `build: .` in `docker-compose.yml`, and run `docker compose up -d --build`.
 
