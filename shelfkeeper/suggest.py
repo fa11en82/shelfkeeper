@@ -32,6 +32,7 @@ MAX_SEEDS = 24                 # books whose similar titles are asked for
 MAX_AUTHORS = 10               # authors in "more from your authors"
 PER_AUTHOR = 6
 MAX_BECAUSE = 40
+NO_DATE = "2100"               # Audible's 2200-01-01: announced, no date yet
 MAX_FOLLOW_CHECK = 25          # of your series, looked up on Audible per build (3 requests each)
 MAX_SERIES_LOOKUPS = 150      # series looked up on Audible per build for universes (cached for good)
 ACTIVE_YEARS = 4               # a series with a book out this recently counts as still going
@@ -233,12 +234,17 @@ def _follow_candidates(state, lib, books, prof, cat, lang, now):
         coming = min((d for d in dated if d[0] > today), default=None, key=lambda d: d[0])
         if not coming and not (latest and latest[0] >= active_from):
             continue                                       # finished, or quiet for years
-        pack = lambda d: {"title": d[2]["title"], "sequence": d[1]["sequence"], "release_date": d[0]} if d else None
+        pack = lambda d: {"title": d[2]["title"], "sequence": d[1]["sequence"], "release_date": d[0],
+                          "no_date": d[0] >= NO_DATE} if d else None
         out.append({"series": name, "asin": sa, "owned": owned[name], "books": len(kids),
                     "authors": (b.authors or [])[:2], "latest": pack(latest), "next": pack(coming)})
     coming = sorted((r for r in out if r["next"]), key=lambda r: r["next"]["release_date"])
     rest = sorted((r for r in out if not r["next"]), key=lambda r: r["latest"]["release_date"], reverse=True)
     return coming + rest, ids
+
+
+def _bare(name):
+    return norm_text(re.sub(r"\s*[\[(][^\])]*[\])]", "", name or ""))
 
 
 def _universes(state, lib, books, cat):
@@ -289,9 +295,14 @@ def _universes(state, lib, books, cat):
     made = universe_rules(state.data, lib)
     made_keys = {norm_text(k) for k in made} | {u.get("asin") for u in made.values() if u.get("asin")}
     dismissed = set(old.get("dismissed") or [])
+    for g in groups.values():                               # "Pern [chronological order]" is Pern
+        g["members"] = {m for m in g["members"] if _bare(m) != _bare(g["title"])}
+    size = {_bare(g["title"]): len(g["members"]) for g in groups.values()}
     out = []
     for key, g in groups.items():
-        members = sorted(m for m in g["members"] if norm_text(m) != norm_text(g["title"]))
+        if any(size.get(_bare(m), 0) > len(g["members"]) for m in g["members"]):
+            continue                                        # a part of a bigger universe ("Discworld: For Kids")
+        members = sorted(g["members"])
         title = g["title"]
         if norm_text(title) in made_keys or g["asin"] in made_keys or key in dismissed:
             continue

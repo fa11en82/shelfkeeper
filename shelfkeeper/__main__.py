@@ -100,6 +100,8 @@ def main():
     from .webui import create_app
 
     threading.Thread(target=runner.schedule_forever, daemon=True, name="scheduler").start()
+    from . import backups
+    threading.Thread(target=backups.forever, args=(config_dir, os.path.abspath(args.config)), daemon=True, name="backups").start()
     port = int(os.environ.get("WEBUI_PORT", "8585"))
     if not os.environ.get("WEBUI_PASSWORD"):
         log.warning("WEBUI_PASSWORD is not set - anyone on your network can use the web UI")

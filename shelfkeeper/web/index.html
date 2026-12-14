@@ -133,6 +133,18 @@ select, textarea, input[type=text], input[type=search] { font: inherit; color: v
 .field > label { font-weight: 600; padding-top: 6px; }
 .field .req { color: var(--bad); margin-left: 2px; }
 .field input[type=text], .field input[type=password], .field input[type=number], .field select, .field textarea { width: 100%; max-width: 460px; }
+/* What's new window */
+.modalback { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 20px; }
+.modalback.hidden { display: none; }
+.modal { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; width: min(760px, 100%);
+  max-height: 85vh; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; box-shadow: 0 20px 60px rgba(0,0,0,.35); }
+.modal .mhead { display: flex; align-items: center; justify-content: space-between; }
+.modal .mhead h2 { margin: 0; }
+.modal .mbody { overflow: auto; font-size: 14px; line-height: 1.55; }
+.modal .mbody h3 { font-size: 15px; margin: 14px 0 6px; } .modal .mbody h3:first-child { margin-top: 0; }
+.modal .mbody h3 .hint { font-weight: 400; margin: 0 0 0 6px; }
+.modal .mbody ul { margin: 4px 0 8px; padding-left: 20px; } .modal .mbody li { margin: 3px 0; }
+.modal .mbody code { font-family: var(--mono); font-size: 12.5px; background: var(--chip); padding: 0 4px; border-radius: 4px; }
 /* search bars: a clear (x) button at the right inside the bar */
 .sbox { position: relative; display: inline-flex; align-items: center; }
 .sbox > input { padding-right: 30px !important; width: 100%; }
@@ -290,7 +302,6 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
   <div class="sidehead">System</div>
   <button data-tab="runs"><span class="dot" data-fn="runs"></span>Runs &amp; jobs</button>
   <button data-tab="log"><span class="dot"></span>Log</button>
-  <button data-tab="config"><span class="dot" id="cfgDot"></span>Config</button>
   <button data-tab="settings" title="Settings, including Notifications"><span class="dot" data-fn="notifications"></span>Settings</button>
 </div></aside>
 <main>
@@ -441,7 +452,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
     <div class="stack"><div class="card">
         <h2>What it does</h2>
         <p class="hint" style="margin-top:0"><b>Merge</b> (<code>files.merge_m4b</code>): books made of many audio files become one .m4b with chapters, through Audiobookshelf.
-          <b>Embed</b> (<code>files.embed_metadata</code>): writes the metadata into the files' tags. Set them up on the Config page; see the guide, section 7.</p>
+          <b>Embed</b> (<code>files.embed_metadata</code>): writes the metadata into the files' tags. Set them up under <a href="#config">Settings → Config file</a>; see the guide, section 7.</p>
       </div></div>
   </section>
 
@@ -547,7 +558,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
       <h2>Jobs</h2>
       <div class="scroll"><table><thead><tr><th>Job</th><th>When</th><th>Next</th><th>Last</th><th></th></tr></thead>
         <tbody id="jobsBody"></tbody></table></div>
-      <p class="hint">Times come from <code>settings.schedule</code>, <code>settings.step_schedules</code> (a step on its own times, or <code>manual</code>: on command only, the default for folders) and <code>intake.interval_minutes</code> on the Config page. A paused job doesn't run on its schedule, even after a restart; <b>Run now</b> still works.</p>
+      <p class="hint">Times come from <code>settings.schedule</code>, <code>settings.step_schedules</code> (a step on its own times, or <code>manual</code>: on command only, the default for folders) and <code>intake.interval_minutes</code> under <a href="#config">Settings → Config file</a>. A paused job doesn't run on its schedule, even after a restart; <b>Run now</b> still works.</p>
     </div></div>
   </section>
 
@@ -575,21 +586,6 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
   </section>
 
   <!-- CONFIG -->
-  <section id="tab-config" class="hidden">
-    <div class="card">
-      <div class="loghead">
-        <h2>config.yml</h2>
-        <span class="hint" style="margin:0">Saved with a backup to config.yml.bak</span>
-      </div>
-      <textarea id="cfg" spellcheck="false"></textarea>
-      <div class="actions">
-        <button class="btn" id="validateBtn">Validate</button>
-        <button class="btn primary" id="saveBtn">Save</button>
-        <button class="btn" id="reloadBtn">Reload</button>
-        <span id="cfgMsg" class="msg"></span>
-      </div>
-    </div>
-  </section>
 
   <!-- SETTINGS -->
   <section id="tab-settings" class="hidden">
@@ -597,6 +593,8 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
       <button data-sub="general" class="on">General</button>
       <button data-sub="notifications">Notifications</button>
       <button data-sub="connections">Connections</button>
+      <button data-sub="backups">Backups</button>
+      <button data-sub="config"><span class="dot" id="cfgDot" style="margin-right:6px"></span>Config file</button>
       <button data-sub="about">About</button>
     </div>
 
@@ -687,13 +685,63 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
     </div>
     </div>
 
+    <div id="sub-backups" class="hidden">
+      <div class="card" style="max-width:900px">
+        <h2>Backups of config.yml</h2>
+        <p class="hint" style="margin-top:0">Copies of your config, kept in <code>config/backups/</code>. Every save from this page also keeps the previous config in <code>config.yml.bak</code>. Restoring backs up the current config first, and checks the file before it's used.</p>
+        <div class="actions">
+          <button class="btn primary" id="bkMake">Back up now</button>
+          <button class="btn" id="bkDlCur">Download config.yml</button>
+          <button class="btn" id="bkDlBak">Download config.yml.bak</button>
+          <span class="msg" id="bkMsg"></span>
+        </div>
+      </div>
+      <div class="card" style="max-width:900px">
+        <h2>Automatic backups</h2>
+        <div class="actions">
+          <select id="bkSched" aria-label="How often"><option value="off">Off</option><option value="daily">Every day</option><option value="weekly">Every week</option><option value="monthly">Every month</option></select>
+          <select id="bkWeekday" aria-label="Weekday"><option value="0">on Monday</option><option value="1">on Tuesday</option><option value="2">on Wednesday</option><option value="3">on Thursday</option><option value="4">on Friday</option><option value="5">on Saturday</option><option value="6">on Sunday</option></select>
+          <select id="bkDay" aria-label="Day of the month"></select>
+          <label class="hint" for="bkTime" style="margin:0">at</label><input type="time" id="bkTime" value="03:00" style="font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:5px 8px">
+          <label class="hint" for="bkKeep" style="margin:0">keep the newest</label><input type="number" id="bkKeep" min="1" max="365" value="14" style="width:80px">
+          <button class="btn primary" id="bkSave">Save schedule</button>
+          <span class="msg" id="bkSchedMsg"></span>
+        </div>
+        <p class="hint" id="bkNext" style="margin-bottom:0"></p>
+      </div>
+      <div class="card" style="max-width:900px">
+        <h2>Restore</h2>
+        <div class="scroll" style="max-height:420px"><table><thead><tr><th>Backup</th><th>Made</th><th>Size</th><th></th></tr></thead>
+          <tbody id="bkBody"></tbody></table></div>
+        <div class="actions" style="margin-top:10px">
+          <label class="btn" for="bkUpload" style="cursor:pointer">Restore from a file…</label>
+          <input type="file" id="bkUpload" accept=".yml,.yaml,.bak,text/yaml,text/plain" class="hidden">
+          <span class="msg" id="bkRestMsg"></span>
+        </div>
+      </div>
+    </div>
+    <div id="sub-config" class="hidden">
+      <div class="card">
+        <div class="loghead">
+          <h2>config.yml</h2>
+          <span class="hint" style="margin:0">The whole config, for the rules the other pages don't cover (libraries, collections, watch, missing…). Saved with the previous version kept in config.yml.bak.</span>
+        </div>
+        <textarea id="cfg" spellcheck="false"></textarea>
+        <div class="actions">
+          <button class="btn" id="validateBtn">Validate</button>
+          <button class="btn primary" id="saveBtn">Save</button>
+          <button class="btn" id="reloadBtn">Reload</button>
+          <span id="cfgMsg" class="msg"></span>
+        </div>
+      </div>
+    </div>
     <div id="sub-about" class="hidden">
       <div class="card" style="max-width:760px">
         <h2>About shelfkeeper</h2>
         <div class="row"><span>Version</span><b id="abVer">–</b></div>
         <div class="row"><span>Config file</span><b id="abCfg">–</b></div>
         <div class="row"><span>Documentation</span><b><a href="https://github.com/fa11en82/shelfkeeper/wiki" target="_blank" rel="noopener">Wiki</a></b></div>
-        <div class="row"><span>What's new</span><b><a href="https://github.com/fa11en82/shelfkeeper/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a></b></div>
+        <div class="row"><span>What's new</span><b><a href="#" id="abNews">This version</a> · <a href="https://github.com/fa11en82/shelfkeeper/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a></b></div>
         <div class="row"><span>Source</span><b><a href="https://github.com/fa11en82/shelfkeeper" target="_blank" rel="noopener">GitHub</a></b></div>
         <div class="row"><span>Image</span><b><a href="https://hub.docker.com/r/fa11en82/shelfkeeper" target="_blank" rel="noopener">Docker Hub</a></b></div>
       </div>
@@ -797,6 +845,13 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
 </main>
 </div>
 
+<div id="newsBack" class="modalback hidden" role="presentation">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="newsTitle">
+    <div class="mhead"><h2 id="newsTitle">What's new</h2><button class="btn" id="newsClose" aria-label="Close">×</button></div>
+    <div class="mbody" id="newsBody"></div>
+    <div class="actions" style="justify-content:flex-end;margin:0"><button class="btn primary" id="newsOk">Got it</button></div>
+  </div>
+</div>
 <script>
 // ----------------------------------------------------- search bar clear (x)
 function addClearX(inp) {
@@ -867,21 +922,20 @@ async function api(path, opts = {}) {
 // ---------------------------------------------------------------- pages
 // a left-hand menu; each page has its own address (#metadata) so a page can be bookmarked or reloaded
 const PAGES = ["overview", "intake", "calendar", "metadata", "folders", "files", "collections", "covers", "suggestions", "wanted",
-  "import", "runs", "log", "config", "settings"];
+  "import", "runs", "log", "settings"];
 function showPage(t) {
   let sub = null;
   if (t === "missing") t = "suggestions";                                        // the old Missing books page
-  if (t === "notifications" || t === "connections") { sub = t; t = "settings"; }   // these live on the Settings page
+  if (["notifications", "connections", "backups", "config"].includes(t)) { sub = t; t = "settings"; }   // these live on the Settings page
   if (!PAGES.includes(t)) t = "overview";
   document.querySelectorAll("#side button").forEach((x) => x.classList.toggle("on", x.dataset.tab === t));
   PAGES.forEach((p) => $("tab-" + p).classList.toggle("hidden", p !== t));
-  if (t === "config" && !cfgLoaded) loadConfig();
   if (t === "import") loadImport();
   if (t === "settings") { loadTokens(); $("tokNew").classList.add("hidden");
     const b = document.querySelector(`.subnav button[data-sub="${sub || "general"}"]`); if (b) b.click(); }
   if (["overview", "intake", "metadata", "folders", "collections", "covers"].includes(t)) loadHistory();
   if (t === "suggestions") loadSuggestions();
-  if (t === "collections") { loadUniverses(); loadAbsCollections(); }
+  if (t === "collections") loadUniverses(loadAbsCollections());
   if (t === "wanted" || t === "calendar") loadWanted();
   if (t === "runs") loadJobs();
   if (t === "intake" || t === "folders") loadReview();
@@ -1364,6 +1418,125 @@ async function loadHistory() {
     : empty(2, "Nothing unmatched");
 }
 
+// ------------------------------------------------------------- backups
+const BK_KIND = { manual: "by hand", scheduled: "scheduled", beforerestore: "before a restore" };
+const kb = (n) => n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`;
+$("bkDay").innerHTML = Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}">on day ${i + 1}</option>`).join("");
+function bkShowFields() {
+  const v = $("bkSched").value;
+  $("bkWeekday").classList.toggle("hidden", v !== "weekly"); $("bkDay").classList.toggle("hidden", v !== "monthly");
+  ["bkTime", "bkKeep"].forEach((id) => { $(id).disabled = v === "off"; });
+}
+$("bkSched").addEventListener("change", bkShowFields);
+let bkList = [];
+async function loadBackups() {
+  let d;
+  try { d = await api("/api/backups"); } catch (e) { return; }
+  if (!d.ok) { $("bkMsg").className = "msg bad"; $("bkMsg").textContent = d.error; return; }
+  const s = d.settings;
+  $("bkSched").value = s.schedule; $("bkWeekday").value = String(s.weekday); $("bkDay").value = String(s.day);
+  $("bkTime").value = s.time; $("bkKeep").value = s.keep; bkShowFields();
+  $("bkNext").textContent = s.schedule === "off" ? "Automatic backups are off." :
+    `Next backup ${d.next ? when(d.next) : "–"} (skipped when config.yml hasn't changed since the newest backup).` + (d.last ? ` Last checked ${when(d.last)}.` : "");
+  $("bkDlBak").disabled = !d.bak; $("bkDlBak").title = d.bak ? `Saved ${when(d.bak.at)}` : "No config.yml.bak yet: it's made when you save the config here";
+  bkList = d.backups;
+  $("bkBody").innerHTML = (d.bak ? `<tr><td><b style="font-weight:600">config.yml.bak</b><div class="hint" style="margin:0">the config before the last save</div></td><td>${when(d.bak.at)}</td><td>${kb(d.bak.size)}</td>` +
+      `<td style="white-space:nowrap;text-align:right"><button class="btn" data-bkdl="config.yml.bak">Download</button> <button class="btn" data-bkrest="config.yml.bak">Restore</button></td></tr>` : "") +
+    (bkList.length ? bkList.map((b) => `<tr><td><b style="font-weight:600">${esc(b.name)}</b><div class="hint" style="margin:0">${esc(BK_KIND[b.kind] || b.kind)}</div></td><td>${when(b.at)}</td><td>${kb(b.size)}</td>` +
+      `<td style="white-space:nowrap;text-align:right"><button class="btn" data-bkdl="${esc(b.name)}">Download</button> <button class="btn" data-bkrest="${esc(b.name)}">Restore</button> <button class="btn danger" data-bkdel="${esc(b.name)}">Delete</button></td></tr>`).join("")
+      : (d.bak ? "" : `<tr><td colspan="4" class="empty">No backups yet</td></tr>`));
+}
+function bkDownload(name) {
+  const a = document.createElement("a");
+  a.href = "/api/backups/download?name=" + encodeURIComponent(name); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+$("bkDlCur").addEventListener("click", () => bkDownload("config.yml"));
+$("bkDlBak").addEventListener("click", () => bkDownload("config.yml.bak"));
+$("bkMake").addEventListener("click", async () => {
+  const d = await api("/api/backups", { method: "POST", body: "{}" });
+  $("bkMsg").className = "msg " + (d.ok ? "ok" : "bad"); $("bkMsg").textContent = d.ok ? `Saved as ${d.name}` : d.error;
+  loadBackups();
+});
+$("bkSave").addEventListener("click", async () => {
+  const body = { schedule: $("bkSched").value, time: $("bkTime").value || "03:00", weekday: Number($("bkWeekday").value),
+    day: Number($("bkDay").value), keep: Number($("bkKeep").value) };
+  const d = await api("/api/backups/settings", { method: "PUT", body: JSON.stringify(body) });
+  $("bkSchedMsg").className = "msg " + (d.ok ? "ok" : "bad"); $("bkSchedMsg").textContent = d.ok ? "Saved" : d.error;
+  loadBackups();
+});
+async function bkRestore(body, label) {
+  if (!confirm(`Replace config.yml with ${label}?\nThe current config is backed up first, and the file is checked before it's used.`)) return;
+  const d = await api("/api/backups/restore", { method: "POST", body: JSON.stringify(body) });
+  $("bkRestMsg").className = "msg " + (d.ok ? "ok" : "bad");
+  $("bkRestMsg").textContent = d.ok ? `Restored ${label}. It's used from the next run.` : d.error;
+  cfgLoaded = false; loadBackups(); loadOverview();
+}
+$("bkBody").addEventListener("click", async (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.bkdl) bkDownload(b.dataset.bkdl);
+  else if (b.dataset.bkrest) bkRestore({ name: b.dataset.bkrest }, b.dataset.bkrest);
+  else if (b.dataset.bkdel) {
+    if (!confirm(`Delete the backup ${b.dataset.bkdel}?`)) return;
+    const d = await api("/api/backups/delete", { method: "POST", body: JSON.stringify({ name: b.dataset.bkdel }) });
+    if (!d.ok) alert(d.error);
+    loadBackups();
+  }
+});
+$("bkUpload").addEventListener("change", async () => {
+  const f = $("bkUpload").files[0];
+  if (!f) return;
+  if (f.size > 2000000) { $("bkRestMsg").className = "msg bad"; $("bkRestMsg").textContent = "That file is too big for a config"; return; }
+  const text = await f.text();
+  $("bkUpload").value = "";
+  bkRestore({ text }, f.name);
+});
+
+// ---------------------------------------------------------- what's new
+// After an update, the first visit shows the changes since the version this browser saw last.
+function mdLite(md) {
+  const inline = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\*)/g, "$1<i>$2</i>");
+  const out = []; let depth = 0;
+  for (const raw of md.split("\n")) {
+    const m = raw.match(/^(\s*)- (.*)$/);
+    if (m) {
+      const d = Math.floor(m[1].length / 2) + 1;
+      while (depth < d) { out.push("<ul>"); depth++; }
+      while (depth > d) { out.push("</ul>"); depth--; }
+      out.push(`<li>${inline(m[2])}</li>`);
+    } else if (raw.trim()) {
+      while (depth) { out.push("</ul>"); depth--; }
+      out.push(`<p>${inline(raw.trim())}</p>`);
+    }
+  }
+  while (depth) { out.push("</ul>"); depth--; }
+  return out.join("");
+}
+const vnum = (v) => v.split(".").map((x) => parseInt(x, 10) || 0);
+const vless = (a, b) => { const x = vnum(a), y = vnum(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); } return false; };
+async function showNews(force) {
+  let d;
+  try { d = await api("/api/changelog"); } catch (e) { return; }
+  if (!d.ok || !d.sections.length) return;
+  const KEY = "shelfkeeper-seen-version", seen = localStorage.getItem(KEY);
+  if (!force && !seen) { localStorage.setItem(KEY, d.version); return; }        // a new browser: nothing to catch up on
+  if (!force && !vless(seen, d.version)) return;
+  const secs = force ? d.sections.filter((x) => x.version === d.version).slice(0, 1)
+    : d.sections.filter((x) => vless(seen, x.version) && !vless(d.version, x.version)).slice(0, 8);
+  if (!secs.length) { localStorage.setItem(KEY, d.version); return; }
+  $("newsTitle").textContent = force ? `What's new in ${d.version}` : `shelfkeeper was updated to ${d.version}`;
+  $("newsBody").innerHTML = (force || secs.length === 1 ? "" : `<p class="hint" style="margin-top:0">Changes since ${esc(seen)}:</p>`) +
+    secs.map((x) => `<h3>${esc(x.version)}<span class="hint">${esc(x.date)}</span></h3>${mdLite(x.body)}`).join("");
+  $("newsBack").classList.remove("hidden"); $("newsOk").focus();
+  const close = () => { localStorage.setItem(KEY, d.version); $("newsBack").classList.add("hidden"); };
+  $("newsOk").onclick = close; $("newsClose").onclick = close;
+  $("newsBack").onclick = (e) => { if (e.target === $("newsBack")) close(); };
+  document.addEventListener("keydown", function esc1(e) { if (e.key === "Escape") { close(); document.removeEventListener("keydown", esc1); } });
+}
+$("abNews").addEventListener("click", (e) => { e.preventDefault(); showNews(true); });
+setTimeout(() => showNews(false), 800);
+
 // ------------------------------------------- collections in Audiobookshelf
 let absCols = [];
 const RULE_WORD = { universe: "universe collection", config: "a collections: rule", dynamic: "a dynamic_collections: rule" };
@@ -1389,11 +1562,13 @@ $("absColQ").addEventListener("input", renderAbsCollections);
 
 // ------------------------------------------------ universe collections
 let uni = { sug: [], made: [] };
-async function loadUniverses() {
+async function loadUniverses(absReady) {
   let d;
-  try { d = await api("/api/suggestions"); } catch (e) { return; }
+  try { [d] = await Promise.all([api("/api/suggestions"), absReady]); } catch (e) { return; }
+  const inAbs = new Set(absCols.map((c) => c.library + "\u0000" + c.name.trim().toLowerCase()));
   const libs = Object.entries(d.libraries || {}), many = libs.length > 1;
-  uni.sug = libs.flatMap(([lib, L]) => (L.universes || []).map((u) => ({ ...u, library: lib })));
+  uni.sug = libs.flatMap(([lib, L]) => (L.universes || []).map((u) => ({ ...u, library: lib })))
+    .filter((u) => !inAbs.has(u.library + "\u0000" + u.title.trim().toLowerCase()));      // already a collection in ABS
   uni.made = libs.flatMap(([lib, L]) => (L.universes_made || []).map((u) => ({ ...u, library: lib })));
   const libTag = (l) => many ? `<div class="hint" style="margin:0">${esc(l)}</div>` : "";
   $("uniBody").innerHTML = uni.sug.length ? uni.sug.map((u, i) =>
@@ -1485,7 +1660,7 @@ function sgRender() {
   const bk = (x) => x ? `#${esc(x.sequence)} ${esc(x.title)}<div class="hint" style="margin:0">${esc(x.release_date)}</div>` : "–";
   $("sgFollow").innerHTML = fol.length ? fol.map((r, i) =>
     `<tr><td><b style="font-weight:600">${esc(r.series)}</b><div class="hint" style="margin:0">${esc((r.authors || []).join(", "))} · ${r.books} books</div></td>` +
-    `<td>${r.owned}</td><td>${bk(r.latest)}</td><td>${r.next ? `<span class="pill dry" style="font-size:12px">out ${esc(r.next.release_date)}</span><div style="margin-top:2px">#${esc(r.next.sequence)} ${esc(r.next.title)}</div>` : "–"}</td>` +
+    `<td>${r.owned}</td><td>${bk(r.latest)}</td><td>${r.next ? `<span class="pill dry" style="font-size:12px">${r.next.no_date ? "announced, no date" : "out " + esc(r.next.release_date)}</span><div style="margin-top:2px">#${esc(r.next.sequence)} ${esc(r.next.title)}</div>` : "–"}</td>` +
     `<td style="white-space:nowrap;text-align:right"><button class="btn primary" style="padding:2px 10px;font-size:13px" data-sgfol="${i}">Follow</button> ` +
     `<button class="btn" style="padding:2px 10px;font-size:13px" data-sgfoldis="${i}">Dismiss</button></td></tr>`).join("")
     : `<tr><td colspan="5" class="empty">${L.built ? "Nothing to suggest: you follow your active series, or none of the ones checked is still going" : "Not built yet"}</td></tr>`;
@@ -1555,7 +1730,7 @@ $("sgLib").addEventListener("change", sgRender);
 $("sgMore").addEventListener("click", () => { sgAll = !sgAll; sgRender(); });
 $("sgRefresh").addEventListener("click", async () => {
   const m = $("sgMsg"), b = $("sgRefresh");
-  b.disabled = true; m.className = "msg"; m.textContent = "Rebuilding from your library and Audible's catalog (about half a minute)…";
+  b.disabled = true; m.className = "msg"; m.textContent = "Rebuilding from your library and Audible's catalog (up to a minute or two)…";
   try {
     const d = await api("/api/suggestions/refresh", { method: "POST", body: JSON.stringify({ library: sgLib() || $("wLib").value }) });
     m.className = "msg " + (d.ok ? "ok" : "bad");
@@ -1600,7 +1775,7 @@ async function loadWanted() {
     const [cls, label] = W_STATUS[w.status] || ["", w.status];
     return `<tr><td><b style="font-weight:600">${esc(w.title)}</b><div class="hint" style="margin:0">` +
       `${esc((w.authors || []).join(", "))}${w.series ? " · " + esc(w.series) + (w.sequence ? " #" + esc(w.sequence) : "") : ""} · ${esc(w.library)} · from ${esc(w.source)}</div></td>` +
-      `<td><span class="pill ${cls}">${esc(label)}</span>${w.status === "waiting" && w.release_date ? `<div class="hint" style="margin:0">out ${esc(w.release_date)}</div>` : ""}` +
+      `<td><span class="pill ${cls}">${esc(label)}</span>${w.status === "waiting" && w.release_date ? `<div class="hint" style="margin:0">${w.release_date >= "2100" ? "announced, no date yet" : "out " + esc(w.release_date)}</div>` : ""}` +
       `${w.note ? `<div class="hint" style="margin:0;color:var(--warn)">${esc(w.note)}</div>` : ""}</td>` +
       `<td>${w.added ? when(w.added) : "–"}</td>` +
       `<td style="white-space:nowrap;text-align:right">` +
@@ -1620,7 +1795,7 @@ const CAL_KIND = (w, today) => w.status === "imported" ? "have" : w.status === "
   : w.release_date.slice(0, 10) > today ? "up" : "miss";
 const CAL_WORD = { up: "not out yet", miss: "out, not in the library", have: "in the library", skip: "skipped" };
 const CAL_RANK = { miss: 0, up: 1, have: 2, skip: 3 };                 // the colour a year-view day takes
-function calBooks() { return wantedRows.filter((w) => /^\d{4}-\d{2}-\d{2}/.test(w.release_date || "")); }
+function calBooks() { return wantedRows.filter((w) => /^\d{4}-\d{2}-\d{2}/.test(w.release_date || "") && w.release_date < "2100"); }   // 2200-01-01: no date yet
 function calChip(w, today, full) {
   const k = CAL_KIND(w, today), who = (w.authors || []).join(", ");
   const ser = w.series ? w.series + (w.sequence ? " #" + w.sequence : "") : "";
@@ -1991,7 +2166,9 @@ $("tokBody").addEventListener("click", async (e) => {
 // ------------------------------------------------------------- settings
 document.querySelectorAll(".subnav button").forEach((b) => b.addEventListener("click", () => {
   document.querySelectorAll(".subnav button").forEach((x) => x.classList.toggle("on", x === b));
-  ["general", "notifications", "connections", "about"].forEach((t) => $("sub-" + t).classList.toggle("hidden", t !== b.dataset.sub));
+  ["general", "notifications", "connections", "backups", "config", "about"].forEach((t) => $("sub-" + t).classList.toggle("hidden", t !== b.dataset.sub));
+  if (b.dataset.sub === "config" && !cfgLoaded) loadConfig();
+  if (b.dataset.sub === "backups") loadBackups();
 }));
 let SET = null, AGENT = null;
 async function loadSettings() {
@@ -2041,7 +2218,7 @@ function showAgent(k) {
     `<span><b>${esc(e.label)}</b><br><span class="hint" style="margin:0">${esc(desc[e.key] || "")}</span></span></label>`).join("");
   $("agRemove").classList.toggle("hidden", !saved.length);
   $("agMsg").textContent = "";
-  $("agNote").innerHTML = (saved.length > 1 ? `${saved.length - 1} more ${esc(a.label)} target(s) in config.yml are kept as they are (edit those on the Config page). ` : "") +
+  $("agNote").innerHTML = (saved.length > 1 ? `${saved.length - 1} more ${esc(a.label)} target(s) in config.yml are kept as they are (edit those under Settings → Config file). ` : "") +
     `Tip: write a secret as <code>\${VAR}</code> and put it in your .env, so config.yml never holds it.`;
 }
 function collectAgent() {

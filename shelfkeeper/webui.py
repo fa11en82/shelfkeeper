@@ -54,7 +54,7 @@ def create_app(runner, config_path):
         if auth.lower().startswith("bearer "):
             # scripts: an API token instead of the password. Browsers never send this on their own,
             # so the X-Shelfkeeper header isn't needed.
-            if not request.path.startswith("/api/") or request.path.startswith("/api/tokens"):
+            if not request.path.startswith("/api/") or request.path.startswith(("/api/tokens", "/api/backups")):
                 return jsonify(error="API tokens can't be used here"), 403
             t = tokens.check(auth[7:].strip())
             if t is None:
@@ -352,6 +352,96 @@ def create_app(runner, config_path):
         log.info("config saved from the web UI (previous version in config.yml.bak)")
         return jsonify(ok=True)
 
+    # ----------------------------------------------------------- backups --
+    @app.get("/api/backups")
+    def backups_get():
+        from . import backups
+        s = backups.settings(config_dir)
+        nxt = backups.next_due(s)
+        bak = config_path + ".bak"
+        return jsonify(ok=True, settings={k: s[k] for k in ("schedule", "time", "weekday", "day", "keep")},
+                       last=s.get("last") or None, next=nxt.timestamp() if nxt else None,
+                       backups=backups.listing(config_dir),
+                       bak=({"at": os.path.getmtime(bak), "size": os.path.getsize(bak)} if os.path.isfile(bak) else None))
+
+    @app.post("/api/backups")
+    def backups_make():
+        from . import backups
+        try:
+            return jsonify(ok=True, name=backups.make(config_dir, config_path, "manual"))
+        except (OSError, ValueError) as e:
+            return jsonify(ok=False, error=str(e)), 400
+
+    @app.put("/api/backups/settings")
+    def backups_settings():
+        from . import backups
+        try:
+            s = backups.save_settings(config_dir, request.get_json(silent=True) or {})
+        except (TypeError, ValueError) as e:
+            return jsonify(ok=False, error=str(e)), 400
+        nxt = backups.next_due(s)
+        log.info("backups: schedule set to %s", s["schedule"] if s["schedule"] == "off" else
+                 f"{s['schedule']} at {s['time']}, keeping {s['keep']}")
+        return jsonify(ok=True, next=nxt.timestamp() if nxt else None)
+
+    @app.get("/api/backups/download")
+    def backups_download():
+        from . import backups
+        name = request.args.get("name") or ""
+        p = backups.path_of(config_dir, config_path, name)
+        if p is None:
+            return jsonify(ok=False, error="no such backup"), 404
+        return send_file(p, mimetype="text/yaml", as_attachment=True, download_name=name)
+
+    @app.post("/api/backups/delete")
+    def backups_delete():
+        from . import backups
+        try:
+            backups.delete(config_dir, str((request.get_json(silent=True) or {}).get("name") or ""))
+        except ValueError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        return jsonify(ok=True)
+
+    @app.post("/api/backups/restore")
+    def backups_restore():
+        """Restore config.yml from a backup (name) or an uploaded file (text). The current config is backed up
+        first (kind before-restore) and kept in config.yml.bak; the new one is checked before it's written."""
+        from . import backups
+        body = request.get_json(silent=True) or {}
+        name, text = str(body.get("name") or ""), body.get("text")
+        if name:
+            p = backups.path_of(config_dir, config_path, name)
+            if p is None or name == "config.yml":
+                return jsonify(ok=False, error="no such backup"), 404
+            with open(p, encoding="utf-8") as f:
+                text = f.read()
+        if not isinstance(text, str) or not text.strip():
+            return jsonify(ok=False, error="nothing to restore"), 400
+        err, _ = _validate(text)
+        if err:
+            return jsonify(ok=False, error=f"that file isn't a valid config: {err}"), 400
+        if os.path.exists(config_path):
+            backups.make(config_dir, config_path, "beforerestore")
+        res = _write_text(text, f"config restored from {name or 'an uploaded file'}")
+        return res
+
+    @app.get("/api/changelog")
+    def changelog():
+        """CHANGELOG.md as sections, for the What's new window: [{version, date, body}], newest first."""
+        from . import __version__
+        here = os.path.dirname(HERE)
+        for p in (os.path.join(here, "CHANGELOG.md"), "/app/CHANGELOG.md"):
+            if os.path.isfile(p):
+                with open(p, encoding="utf-8") as f:
+                    text = f.read()
+                break
+        else:
+            return jsonify(ok=True, version=__version__, sections=[])
+        out = []
+        for m in re.finditer(r"^## (\S+)(?: \(([^)]*)\))?\n(.*?)(?=^## |\Z)", text, re.M | re.S):
+            out.append({"version": m.group(1), "date": m.group(2) or "", "body": m.group(3).strip()})
+        return jsonify(ok=True, version=__version__, sections=out)
+
     # ---------------------------------------------------------- settings --
     def _read_text():
         if not os.path.exists(config_path):
@@ -380,7 +470,7 @@ def create_app(runner, config_path):
         from .settings_edit import raw_settings, GENERAL_KEYS
         try:
             s = raw_settings(_read_text())
-        except Exception as e:  # noqa: BLE001  (YAML syntax error: the Config tab shows it)
+        except Exception as e:  # noqa: BLE001  (YAML syntax error: Settings → Config file shows it)
             return jsonify(ok=False, error=f"config.yml can't be read: {e}"), 400
         return jsonify(ok=True, version=__version__, config_path=config_path,
                        general={k: s.get(k) for k in GENERAL_KEYS},
@@ -964,7 +1054,7 @@ def create_app(runner, config_path):
             errs = errlog.recent(fid)
             status = "bad" if (errs or failed) else "off" if not on else "ok"
             if not on:
-                line = "not set up (see the Config page)"
+                line = "not set up (see Settings → Config file)"
             if running and status == "ok" and (fid == "runs" or fid in busy_steps):
                 status = "run"
             out.append({"id": fid, "label": label, "status": status, "line": line,

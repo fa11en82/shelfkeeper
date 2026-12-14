@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.21.0 (2026-12-14)
+
+- **Settings → Backups**: back up `config.yml` now, download it or `config.yml.bak`, automatic backups every day, week or month at your time (keeping the newest N, skipped when nothing changed), and restore from a backup or a file (checked first; the current config is backed up before).
+- **The Config tab moved** to **Settings → Config file**; the menu no longer has it (old `#config` links still open it).
+- **What's new**: after an update, the web UI shows what changed since you last opened it (also under Settings → About → This version).
+- Follow your series: books Audible lists as 2200-01-01 show as *announced, no date yet* and stay off the calendar.
+- Suggested collections: a part of a bigger universe (Discworld: For Kids) is no longer suggested on its own, the same series in another order (Pern [chronological order]) counts once, and universes you already have a collection for in Audiobookshelf aren't suggested.
+
 ## 1.20.0 (2026-12-14)
 
 - **Follow a series**: its future releases go on the wanted list by themselves (released on or after the day you followed it, or announced), checked every 3 days and notified. **Want series** now shows a bar with **Also add future releases automatically**; the Wanted page lists **Series you follow** with **Stop following**.

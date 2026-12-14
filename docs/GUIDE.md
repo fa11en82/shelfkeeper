@@ -89,7 +89,7 @@ On first start, shelfkeeper writes an example `config/config.yml` with `dry_run:
 
 ## 3. First run (dry run)
 
-1. Go to the **Config** tab.
+1. Go to **Settings → Config file** (the Config tab before 1.21.0).
 2. Under `libraries:`, change `Audiobooks` to the exact name of your library in ABS. Add more libraries the same way if you have them.
 3. Delete or comment out the examples you don't want: collections, overlays, cleanup rules.
 4. Click **Validate**. It checks the config without saving and names the setting that has a problem.
@@ -136,15 +136,19 @@ Below it: **Waiting for review**, the downloads intake left for you (see 7.6), a
 
 **Log**: streams live. Untick **Follow** to scroll back. Type in the filter box, or pick **Warnings and errors** or **Errors only**, to show only matching lines; **Search all logs** (or Enter) searches the log files too, back to before the last restart, and **Back to live log** returns.
 
-**Config**: edit `config.yml` in the browser. Ctrl+S saves. A saved config applies on the next run, and schedule changes apply straight away.
+**Settings → Config file** (1.21.0; was the Config tab): edit `config.yml` in the browser. Ctrl+S saves. A saved config applies on the next run, and schedule changes apply straight away.
 
-**Settings** (1.10.0) has four sections along the top:
+**Settings** (1.10.0) has six sections along the top:
 - **General**: **Dry run**, **Run times**, **Run on start** and the ABS request timeout, as switches and fields. **Save changes** writes them into `settings:` in config.yml; the rest of the file, comments included, is left as it is, and the previous version goes to `config.yml.bak`. Below them, **Appearance** sets the theme: **Light**, **Dark** or **Match system** (the default), saved in your browser; the sun/moon button at the top right switches too.
 - **Notifications**: one page per agent (Discord, Email, Gotify, LunaSea, ntfy, Pushbullet, Pushover, Slack, Telegram, Webhook, Apprise). Each has **Enable agent**, its settings, the **Notification types** it gets, **Save changes**, **Test** (sends a test with what's in the form, before saving) and **Remove**. A green dot in the list marks an enabled agent, orange a disabled one. **Test all saved agents** sends one message to every enabled agent in config.yml. See 14.
 - **Connections** (1.17.0; was API tokens): the apps that connect to shelfkeeper (Homepage, Home Assistant, Uptime Kuma, a calendar app, your scripts), each with its own key, when it last connected, and **Remove**. Adding one shows a ready-to-paste example for that app. Below it, the **API** card: how to send the key and the main endpoints (see 16). `/#connections` opens it.
-- **About**: the version, the config file in use, and links to the wiki, changelog, source and image.
+- **Backups** (1.21.0): **Back up now**, **Download config.yml** and **Download config.yml.bak** (the config before the last save from the web UI). **Automatic backups**: off, every day, every week (a weekday) or every month (a day, 1 to 28), at a time, keeping the newest N (default 14); a scheduled backup is skipped when `config.yml` hasn't changed since the newest one. **Restore** lists `config.yml.bak` and the backups (`config/backups/`), each with **Download**, **Restore** and **Delete**, and **Restore from a file…** takes a file from your computer. A restore checks the file first, backs up the current config, and is used from the next run. API keys can't reach backups, only the password can. The schedule is in `config/state/backups.json`.
+- **Config file** (1.21.0; was the Config tab): the whole `config.yml` (see above).
+- **About**: the version, the config file in use, **This version** (the What's new window again), and links to the wiki, changelog, source and image.
 
-Libraries, intake, authors and the other per-library settings stay on the **Config** tab.
+**What's new** (1.21.0): the first time you open the web UI after an update, a window shows what changed since the version that browser last saw (each browser keeps its own; a new browser starts at the current version).
+
+Libraries, intake, authors and the other per-library settings stay in **Settings → Config file**.
 
 The UI asks for the password whenever `WEBUI_PASSWORD` is set. Don't expose port 8585 to the internet. Put it behind your reverse proxy with authentication if you need remote access.
 
@@ -704,7 +708,7 @@ The Collections page lists **every collection in Audiobookshelf** for the librar
 
 | Log message | Cause and fix |
 |---|---|
-| `config error: ...` | The config has a mistake. **Validate** on the Config page shows where. |
+| `config error: ...` | The config has a mistake. **Validate** under **Settings → Config file** shows where. |
 | `library 'X' not found in Audiobookshelf (have: ...)` | The name under `libraries:` must match ABS exactly, including capitals. |
 | `Audiobookshelf error: ... HTTP 401` | Wrong or expired `ABS_TOKEN`. |
 | `can't see '...' inside the container` | Folder correction: the library isn't mounted at the path ABS uses. Fix the volume or `folders.path_map`. |
@@ -880,6 +884,11 @@ A key works only on `/api/` and can't add or remove connections. A **Calendar ap
 | `GET /api/collections/abs` | Every collection in ABS for your libraries: `library`, `name`, `books`, `description`, `made_by`, `rule`, `updated`. |
 | `POST /api/collections/universe`, `/remove` | `{"library", "name", "series": [...], "asin"}`: keep a universe collection; `remove` `{"library", "name"}`. |
 | `POST /api/follow`, `/api/follow/remove` | `{"library", "asin", "title"}`: follow an Audible series (its future releases go on the wanted list); `remove` `{"library", "asin"}`. `GET /api/wanted` also returns `follow` and the config's `watched` series. |
+| `GET /api/backups`, `POST /api/backups` | The backups, the schedule and `config.yml.bak`; `POST` makes one now. Password only (API keys get 403), like every `/api/backups` address. |
+| `PUT /api/backups/settings` | `{"schedule": "off\|daily\|weekly\|monthly", "time": "03:00", "weekday": 0, "day": 1, "keep": 14}` |
+| `GET /api/backups/download?name=` | A backup, `config.yml.bak` or `config.yml`, as a file. |
+| `POST /api/backups/restore`, `/delete` | `{"name"}` (a backup or `config.yml.bak`) or `{"text"}` (a file's contents): replaces `config.yml` after checking it; `delete` `{"name"}`. |
+| `GET /api/changelog` | `CHANGELOG.md` as `sections` (`version`, `date`, `body`), newest first, and the running `version`. |
 | `GET /api/logging`, `POST /api/logging` | Verbose logging: `{"verbose": true}` turns it on for 24 hours, `false` off. |
 | `POST /api/suggestions/refresh` | Rebuild one library's suggestions now: `{"library"}` (about half a minute). |
 | `POST /api/suggestions/dismiss`, `/undismiss` | `{"library", "asin"}` (or `"asins": [...]`): never suggest it again; `undismiss` `{"library"}` brings every dismissed one back. |
