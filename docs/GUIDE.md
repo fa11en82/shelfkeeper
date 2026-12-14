@@ -110,7 +110,14 @@ A menu on the left opens a page per function (1.13.0). Each page has its own add
 
 Every function page starts with the same status line, the function's errors from the last 24 hours with **Clear errors** (it turns green again until the next error; errors stay in the log and in `config/state/errors.json` for 7 days), and **Run … now** for steps that run on their own.
 
-**Downloads (intake)**: **Waiting for review**, the downloads intake left for you (see 7.6), and **Downloads**, every download it looked at, what it decided and where the book went.
+**Downloads (intake)**: **Pending downloads** (1.16.0), what your download client has in the intake category that isn't in the library yet, updated every 15 seconds while the page is open:
+- **downloading** with its progress, speed and time left; **stalled** (no peers sending) or **error** (the client reports one, such as missing files) when it's stuck;
+- **waiting** once it's finished but can't go in yet: not in the download folder here yet (your sync hasn't brought it), still syncing, or files changed in the last few minutes (`settle_minutes`);
+- **ready**: goes in on the next download check (every `interval_minutes`; **Run intake now** checks at once).
+
+It reads the client named in `intake.client` (qBittorrent, Transmission, Deluge, rTorrent, SABnzbd, NZBGet; SABnzbd and NZBGet show their queue too). With a watch folder there's no progress to show, only waiting and ready. Downloads already imported, sent to review or ignored aren't listed.
+
+Below it: **Waiting for review**, the downloads intake left for you (see 7.6), and **Downloads**, every download it looked at, what it decided and where the book went.
 
 **Metadata**: **Match suggestions** (see 6), **Fix metadata** (matching and cleanup for the books you list, one folder per line, relative to the library folder like `Frank Herbert/Dune` or as a full path; **Missing details** lists the books missing an ASIN, or whatever `when_missing` lists, and those matched to an edition of the wrong length; **Author fixes** the books your `authors` rules would change, see 6.3; **Preview** writes what would change to the log, **Update** does it) and **No match found**.
 
@@ -847,6 +854,7 @@ A token works only on `/api/` and can't create or revoke tokens. A read-only tok
 | `POST /api/folders/conflicts/resolve` | `{"id": ..., "keep": "new" / "old"}`: keep the review copy (replacing the library copy) or the library copy. |
 | `GET /api/wanted` | The wanted list. |
 | `GET /api/wanted/search?library=&by=&q=` | Search Audible's catalog for the wanted list: `by` is `title`, `author` or `series`. Each result has `asin`, `title`, `authors`, `narrators`, `series`, `sequence`, `release_date`, `runtime` (minutes), `url`, `in_library`, `on_list`, `upcoming`. |
+| `GET /api/intake/pending` | Downloads in the intake category not in the library yet: `downloads` (`name`, `library`, `client`, `size`, `progress` 0–1, `speed`, `eta`, `status`: downloading, stalled, error, waiting or ready, `detail`), `errors` (a client that didn't answer), `every` (minutes between download checks). |
 | `POST /api/wanted` | Add a book: `{"library", "book": {"title", "authors", "asin", "series", "sequence", "release_date"}}`, or several: `{"library", "books": [...]}` (answers `added`). Optional `source` (default "added by hand"). |
 | `POST /api/wanted/skip`, `/unskip`, `/remove` | Change one entry: `{"library", "key"}` (`key` from `GET /api/wanted`). |
 

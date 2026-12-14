@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.16.0 (2026-12-13)
+
+- **Downloads page: Pending downloads.** What your download client has in the intake category that isn't in the library yet, updated every 15 seconds: progress, speed and time left while it downloads; **stalled** or **error** when it's stuck; **waiting** (not synced here yet, still syncing, settling) and **ready** (goes in on the next download check) once it's finished.
+  - Works with every client: qBittorrent, Transmission, Deluge and rTorrent report progress, state and time left; SABnzbd and NZBGet now show their queue as well as their history.
+  - API: `GET /api/intake/pending`.
+
 ## 1.15.0 (2026-12-13)
 
 - **Franchise folders** (`authors.franchises`): a folder that holds one franchise, whoever wrote each book (`Star Wars Saga`, `Marvel Graphic Audio`), works like its own anthology folder.

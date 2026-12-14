@@ -56,6 +56,9 @@ header h1 span { color: var(--muted); font-weight: 400; font-size: 13px; margin-
 .dot { width: 9px; height: 9px; border-radius: 50%; background: transparent; flex: none; }
 .dot.ok { background: var(--good); } .dot.bad { background: var(--bad); } .dot.off { background: var(--line); }
 .dot.run { background: var(--accent); animation: pulse 1s infinite alternate; }
+.pbar { height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; min-width: 120px; margin-top: 4px; }
+.pbar > span { display: block; height: 100%; background: var(--accent); }
+.pbar.bad > span { background: var(--bad); } .pbar.warn > span { background: var(--warn); } .pbar.ok > span { background: var(--good); }
 .stack { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
 .fnhead .fnrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .fnhead .dot { width: 12px; height: 12px; }
@@ -244,6 +247,12 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
   <section id="tab-intake" class="hidden">
     <div class="card fnhead" data-fn="intake"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn" data-runstep="intake">Run intake now</button><button class="btn hidden" data-clear="intake">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
     <div class="stack">
+      <div class="card">
+        <h2>Pending downloads</h2>
+        <p class="hint" style="margin-top:0" id="pendNote">What your download client has in the intake category that isn't in the library yet. Updates every 15 seconds while this page is open.</p>
+        <div class="scroll"><table><thead><tr><th>Download</th><th>Progress</th><th>Status</th><th>Size</th></tr></thead>
+          <tbody id="pendBody"></tbody></table></div>
+      </div>
       <div class="card">
         <h2>Waiting for review</h2>
         <p class="hint" style="margin-top:0">Downloads that weren't put in the library (left untouched in your download client).</p>
@@ -685,6 +694,7 @@ function showPage(t) {
   if (t === "wanted") loadWanted();
   if (t === "runs") loadJobs();
   if (t === "intake" || t === "folders") loadReview();
+  if (t === "intake") loadPending();
   if (t === "metadata") loadSugg();
   if (t === "log" && $("follow").checked) $("log").scrollTop = $("log").scrollHeight;
   loadOverview();
@@ -1057,6 +1067,30 @@ $("reviewBody").addEventListener("click", onReviewClick);
 $("folderReviewBody").addEventListener("click", onReviewClick);
 loadReview();
 setInterval(loadReview, 30000);
+// --------------------------------------------------- pending downloads
+const PEND = { error: ["bad", "bad", "error"], stalled: ["dry", "warn", "stalled"], downloading: ["run", "", "downloading"],
+  waiting: ["dry", "warn", "waiting"], ready: ["ok", "ok", "ready"] };
+const fmtSize = (b) => !b ? "–" : b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : (b / 1e6).toFixed(0) + " MB";
+const fmtEta = (s) => s == null ? "" : s < 60 ? "<1 min left" : s < 3600 ? Math.round(s / 60) + " min left"
+  : s < 86400 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min left` : Math.round(s / 86400) + " days left";
+async function loadPending() {
+  let d;
+  try { d = await api("/api/intake/pending"); } catch (e) { $("pendBody").innerHTML = `<tr><td colspan="4" class="empty">${esc(e.message)}</td></tr>`; return; }
+  const err = (d.errors || []).map((e) => `<tr><td colspan="4" class="hint" style="color:var(--bad)">Download client: ${esc(e)}</td></tr>`).join("");
+  if (!d.configured) { $("pendBody").innerHTML = `<tr><td colspan="4" class="empty">No library has an <code>intake:</code> section (see the guide)</td></tr>`; return; }
+  $("pendNote").textContent = "What your download client has in the intake category that isn't in the library yet. Updates every 15 seconds while this page is open." +
+    (d.every ? ` Finished downloads are checked every ${d.every} min` + (d.last_check ? `, last at ${new Date(d.last_check * 1000).toLocaleTimeString([], { timeStyle: "short" })}.` : ".") : "");
+  $("pendBody").innerHTML = err + (d.downloads.length ? d.downloads.map((r) => {
+    const [pill, bar, label] = PEND[r.status] || ["", "", r.status];
+    const pct = Math.round(r.progress * 1000) / 10;
+    return `<tr><td><b style="font-weight:600">${esc(r.name)}</b><div class="hint" style="margin:0">${esc(r.library)} · ${esc(r.client)}</div></td>` +
+      `<td style="min-width:150px">${pct}%${r.speed ? ` · ${fmtSize(r.speed)}/s` : ""}<div class="pbar ${bar}"><span style="width:${pct}%"></span></div>` +
+      `<div class="hint" style="margin:0">${esc(fmtEta(r.eta))}</div></td>` +
+      `<td><span class="pill ${pill}">${label}</span>${r.detail && r.detail !== label ? `<div class="hint" style="margin:0">${esc(r.detail)}</div>` : ""}</td>` +
+      `<td style="white-space:nowrap">${fmtSize(r.size)}</td></tr>`;
+  }).join("") : (err ? "" : `<tr><td colspan="4" class="empty">Nothing pending: every download in the category is in the library or listed below</td></tr>`));
+}
+setInterval(() => { if (!$("tab-intake").classList.contains("hidden")) loadPending(); }, 15000);
 
 // ---------------------------------------------------------- suggestions
 const hmin = (m) => m ? `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m` : "?";
