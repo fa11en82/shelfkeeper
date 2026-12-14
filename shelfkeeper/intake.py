@@ -498,6 +498,11 @@ def identify(path, name, style, ic, aud=None):
     if rules is not None and rules.active:
         # libraries.<name>.authors: roles out, main author first; teams and anthologies get their folder
         found = {k: rules.order(v) for k, v in found.items() if v}
+        rules.here = rules.here_name = None                   # a new book: no folder of its own yet
+        fr = rules.franchise_for([x for v in found.values() for x in v], [series] if series else [],
+                                 [details.get("Audible title"), album] + titles)
+        if fr:                                              # authors.franchises: its franchise folder
+            return style.clean(fr), "franchise", next(iter(found.values()), []), series, details
         for src, authors in found.items():
             if rules.unclear(authors) and not style.find(authors):
                 # co-authors and no way to tell who leads: the unknown-author folder until you decide
@@ -574,8 +579,9 @@ def plan_book(local, label, style, ic, aud=None, strip_author=False):
     parts.append(book)
     new_author = not unknown and not os.path.isdir(os.path.join(style.root, folder))
     how = ("co-authors: unclear which one leads" if source == "co-authors unclear" else
+           "franchise folder (authors.franchises)" if source == "franchise" else
            "author not found" if unknown else f"author from {source}") + \
-        (", new author folder" if new_author else "") + (", series folder" if sub else "")
+        (", new author folder" if new_author and source != "franchise" else "") + (", series folder" if sub else "")
     return {"parts": parts, "dest": os.path.join(style.root, *parts), "rel": os.path.join(*parts),
             "title": details.get("Audible title") or as_named, "unknown": unknown, "source": source, "authors": authors, "series": series, "details": details,
             "new_author": new_author, "how": how,

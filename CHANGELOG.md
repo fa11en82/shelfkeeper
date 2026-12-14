@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.15.0 (2026-12-13)
+
+- **Franchise folders** (`authors.franchises`): a folder that holds one franchise, whoever wrote each book (`Star Wars Saga`, `Marvel Graphic Audio`), works like its own anthology folder.
+  - Its books are never moved out of it, nor reorganized inside it, and never wait for review. Before, the author rules filed them by author: on a real library, **Author fixes** wanted to take 25 books out of two franchise folders, and the folder step would have taken all 168 out if pointed at them.
+  - New downloads (intake, bulk import) go there when their series or title contains one of the franchise's words, or an author is one: `Star Wars Saga: [Star Wars]`. Books already in an author's folder stay there.
+  - Author lists in Audiobookshelf are still tidied for these books.
+
 ## 1.14.2 (2026-12-13)
 
 - **Notifications** is no longer in the menu twice: it's only under **Settings** (Settings → Notifications). Its green/red dot is now next to **Settings**, and the Overview card still opens it.
