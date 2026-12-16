@@ -72,6 +72,15 @@ said about the author.
 
 Setup, every option and how to try it safely: [guide, section 7](docs/GUIDE.md#7-intake-importing-downloads).
 
+## Covers and artwork
+
+Pick covers from your own folders of artwork: a local disk, or a NAS share mounted on the host. **Scan sources** matches
+every image to your audiobooks and ebooks (by ASIN or ISBN in the name, or by title and author, also
+`Author/Title/cover.jpg`), and the **Covers & artwork** page shows each book's cover now next to the proposed one, with
+**Set cover** and **Dismiss**, or match an image to a book by hand. Audiobook covers keep your overlays; ebook covers are
+changed through CWA, nothing else about the book. Kometa-style overlays (badges, banners) and custom covers by ASIN work as
+before. Guide: [section 11](docs/GUIDE.md#11-covers-artwork-and-overlays).
+
 ## Ebooks (Calibre-Web Automated)
 
 Keep an ebook library too: a Calibre library run by [Calibre-Web Automated](https://github.com/crocodilestick/Calibre-Web-Automated).

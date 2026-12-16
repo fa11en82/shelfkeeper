@@ -14,6 +14,8 @@ settings:
   delete_removed_collections: true  # delete collections shelfkeeper made that you remove from this file
   delete_below_minimum: true
   asset_directory: /config/assets   # custom covers: assets/<Library name>/<ASIN or "Author - Title">.jpg
+  # artwork_sources:                 # folders of cover images to choose from on the Covers & artwork page
+  #   - { name: NAS posters, path: /artwork }    # mount it in docker-compose.yml first
   # notifications:                  # optional; easiest in the web UI: Settings > Notifications. Types: discord
   #                                 #   email gotify lunasea ntfy pushbullet pushover slack telegram webhook apprise
   #   - type: discord
@@ -307,6 +309,8 @@ libraries:
 #   library: /ebooks                 # the Calibre library folder (with metadata.db), mounted read-only
 #   ingest_folder: /cwa-ingest       # CWA's ingest folder
 #   cwa_url: https://books.example.com
+#   cwa_username: shelfkeeper       # a CWA user with Edit permission: to change ebook covers
+#   cwa_password: "${CWA_PASSWORD}"
 #   intake:
 #     client: { type: qbittorrent, url: "${CLIENT_URL}", api_key: "${CLIENT_API_KEY}" }
 #     category: ebooks

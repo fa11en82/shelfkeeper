@@ -1,0 +1,494 @@
+"""Artwork sources: folders of cover images (a local disk, or a NAS share mounted on the host) matched to
+the books in your Audiobookshelf libraries and your ebook library (Calibre run by CWA).
+
+  * scan(): lists every image in every source and matches it to books: by ASIN or ISBN in the file name,
+    otherwise by title and author (`Author - Title`, `Title - Author`, `Title`, or a generic file such as
+    `cover.jpg` named by its folders: `Author/Title/cover.jpg`). One image can match the audiobook and
+    the ebook of the same book. Saved in state/artwork-scan.json.
+  * apply(): an audiobook's image is copied into the asset folder (named by ASIN, else the item id) and the
+    cover is updated at once, overlays included, the way the covers step does it; the covers step keeps it
+    from then on. An ebook's cover goes through CWA (cwa.py); its old cover is kept first so it can be put back.
+  * remove(): takes a cover set here away again (the saved original comes back).
+
+Nothing is applied on its own: you choose on the Covers page. Dry run is followed.
+"""
+import hashlib
+import io
+import json
+import logging
+import os
+import re
+import shutil
+import threading
+import time
+
+from . import ebooks
+from .artwork import IMAGE_EXTS, AssetIndex, _process_one, sanitize
+from .items import Book
+
+log = logging.getLogger("shelfkeeper.artwork")
+
+GENERIC = {"cover", "poster", "folder", "front", "book", "artwork", "default", "image", "thumb", "jacket",
+           "audiobook", "ebook", "art"}
+ASIN_RE = re.compile(r"(?<![A-Z0-9])(B0[0-9A-Z]{8})(?![A-Z0-9])")
+ISBN_RE = re.compile(r"(?<!\d)(97[89]\d{10}|\d{9}[\dX])(?![\dX])")
+SCAN_FILE = "artwork-scan.json"
+STATE_FILE = "artwork.json"
+_lock = threading.Lock()
+
+
+def check_sources(sources, config_error):
+    if sources is None:
+        return
+    if not isinstance(sources, list):
+        raise config_error("settings.artwork_sources: a list of {name, path}")
+    names = set()
+    for i, s in enumerate(sources):
+        if not isinstance(s, dict) or not s.get("path") or set(s) - {"name", "path"}:
+            raise config_error(f"settings.artwork_sources[{i}]: give path (a folder in the container) and a name")
+        n = str(s.get("name") or s["path"])
+        if n in names:
+            raise config_error(f"settings.artwork_sources: the name '{n}' is used twice")
+        names.add(n)
+
+
+def sources_of(settings):
+    return [{"name": str(s.get("name") or s["path"]), "path": s["path"]} for s in settings.get("artwork_sources") or []]
+
+
+# ----------------------------------------------------------------- state --
+def _load(state_dir, name, default):
+    try:
+        with open(os.path.join(state_dir, name), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def _save(state_dir, name, data):
+    tmp = os.path.join(state_dir, name + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(tmp, os.path.join(state_dir, name))
+
+
+def load_state(state_dir):
+    st = _load(state_dir, STATE_FILE, {})
+    st.setdefault("applied", {})            # target key -> {src, rel, sha, at, file (audio asset) | original (ebook)}
+    st.setdefault("dismissed", [])          # "image key|target key" pairs
+    return st
+
+
+def load_scan(state_dir):
+    return _load(state_dir, SCAN_FILE, None)
+
+
+def tkey(t):
+    return f"{t['kind']}:{t['library']}:{t['id']}"
+
+
+def ikey(src, rel):
+    return f"{src}/{rel}"
+
+
+# ----------------------------------------------------------------- names --
+def _clean(s):
+    s = re.sub(r"[\[{(][^\]})]*[\]})]", " ", s)                     # (2019) [retail] {tmdb-1}
+    s = re.sub(r"[ _.-]+(cover|poster|front|art|artwork|hq|hd|\d{3,4}x\d{3,4})$", "", s.strip(), flags=re.I)
+    return re.sub(r"\s+", " ", s).strip(" -_.")
+
+
+def image_info(rel, index=None):
+    """What an image's path says about its book: {asin, isbn, title, authors}."""
+    parts = rel.replace("\\", "/").split("/")
+    stem = os.path.splitext(parts[-1])[0]
+    folders = [p for p in parts[:-1] if p]
+    text = " ".join(parts)
+    asin = next(iter(ASIN_RE.findall(text.upper())), None)
+    isbn = next((x for x in ISBN_RE.findall(text.upper().replace("-", "")) if len(x) in (10, 13)), None)
+    base = _clean(stem)
+    if base.lower() in GENERIC or re.fullmatch(r"(cover|poster|folder)[\s_-]*\d*", base.lower()) or not base:
+        base = _clean(folders[-1]) if folders else ""
+        if len(folders) >= 2 and " - " not in base:         # Author/Title/cover.jpg
+            base = f"{_clean(folders[-2])} - {base}"
+    title, authors = ebooks.name_meta(base, index) if base else ("", [])
+    if not authors and folders and base == _clean(stem) and len(folders) >= 1:
+        # Author/Title.jpg
+        cand = _clean(folders[-1])
+        if index is not None and ebooks.person_key(cand) in index.authors:
+            authors = [cand]
+    return {"asin": asin, "isbn": isbn, "title": title, "authors": authors}
+
+
+def walk_images(path):
+    out = []
+    for d, dirs, files in os.walk(path):
+        dirs[:] = sorted(x for x in dirs if not x.startswith((".", "@", "#")))
+        for fn in sorted(files):
+            if fn.startswith(".") or os.path.splitext(fn)[1].lower() not in IMAGE_EXTS:
+                continue
+            p = os.path.join(d, fn)
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            out.append({"rel": os.path.relpath(p, path), "size": st.st_size, "mtime": int(st.st_mtime)})
+    return out
+
+
+# --------------------------------------------------------------- targets --
+def audio_targets(api, cfg):
+    libs = {l["name"]: l for l in api.libraries()}
+    out = []
+    for name in cfg.libraries:
+        lib = libs.get(name)
+        if not lib or lib.get("mediaType", "book") != "book":
+            continue
+        for it in api.items(lib["id"]):
+            b = Book.from_api(it)
+            if b.missing:
+                continue
+            out.append({"kind": "audio", "library": name, "id": b.id, "title": b.title, "authors": b.authors,
+                        "asin": (b.asin or "").upper() or None, "isbn": (b.isbn or "").replace("-", "") or None,
+                        "has_cover": bool(b.cover_path)})
+    return out
+
+
+def ebook_targets(cfg):
+    ec = cfg.ebooks or {}
+    if not ec.get("library"):
+        return []
+    out = []
+    for b in ebooks.load_books(ec["library"]):
+        ids = {k.lower(): v for k, v in (b["identifiers"] or {}).items()}
+        asin = next((ids[k] for k in ("asin", "amazon", "mobi-asin", "audible") if ids.get(k)), None)
+        out.append({"kind": "ebook", "library": "Ebooks", "id": b["id"], "title": b["title"], "authors": b["authors"],
+                    "asin": asin.upper() if asin else None, "isbn": (ids.get("isbn") or "").replace("-", "") or None,
+                    "has_cover": b["cover"], "path": b["path"]})
+    return out
+
+
+# ------------------------------------------------------------------ scan --
+def scan(api, cfg, state_dir):
+    """List every source image and match it to books. Saves and returns the scan."""
+    t0 = time.time()
+    sources = sources_of(cfg.settings)
+    targets, errors = [], []
+    try:
+        targets += audio_targets(api, cfg)
+    except Exception as e:  # noqa: BLE001 - an unreachable ABS shouldn't stop ebook matching
+        errors.append(f"Audiobookshelf: {e}")
+    try:
+        targets += ebook_targets(cfg)
+    except Exception as e:  # noqa: BLE001
+        errors.append(f"ebook library: {e}")
+    by_asin, by_isbn = {}, {}
+    indexes = {}
+    for i, t in enumerate(targets):
+        if t["asin"]:
+            by_asin.setdefault(t["asin"], []).append(i)
+        if t["isbn"]:
+            by_isbn.setdefault(t["isbn"], []).append(i)
+        indexes.setdefault((t["kind"], t["library"]), []).append({**t, "formats": [], "_i": i})
+    indexes = {k: ebooks.Index(v) for k, v in indexes.items()}
+    all_authors = ebooks.Index([])
+    for ix in indexes.values():
+        for a, bs in ix.by_author.items():
+            all_authors.by_author[a] = bs
+    images, matches = [], []
+    for src in sources:
+        if not os.path.isdir(src["path"]):
+            errors.append(f"source '{src['name']}': {src['path']} isn't visible in the container (mount it)")
+            continue
+        for im in walk_images(src["path"]):
+            info = image_info(im["rel"], all_authors)
+            row = {"src": src["name"], **im, **info}
+            hits = []
+            if info["asin"]:
+                hits += [(i, "ASIN") for i in by_asin.get(info["asin"], [])]
+            if info["isbn"]:
+                hits += [(i, "ISBN") for i in by_isbn.get(info["isbn"], [])]
+            if not hits and info["title"]:
+                for ix in indexes.values():
+                    b = ix.find(info["title"], info["authors"])
+                    if b:
+                        hits.append((b["_i"], "title and author" if info["authors"] else "title"))
+            seen = set()
+            for i, how in hits:
+                if i not in seen:
+                    seen.add(i)
+                    matches.append({"img": ikey(src["name"], im["rel"]), "target": i, "how": how})
+            row["matched"] = bool(seen)
+            images.append(row)
+    for t in targets:
+        t.pop("_i", None)
+    result = {"at": time.time(), "seconds": round(time.time() - t0, 1), "sources": [
+        {**s, "visible": os.path.isdir(s["path"]), "images": sum(1 for x in images if x["src"] == s["name"])}
+        for s in sources], "images": images, "targets": targets, "matches": matches, "errors": errors}
+    with _lock:
+        _save(state_dir, SCAN_FILE, result)
+    log.info("artwork: %d images in %d source(s), %d match(es) for %d audiobooks and %d ebooks (%.1fs)%s",
+             len(images), len(sources), len(matches), sum(1 for t in targets if t["kind"] == "audio"),
+             sum(1 for t in targets if t["kind"] == "ebook"), result["seconds"],
+             "; " + "; ".join(errors) if errors else "")
+    for e in errors:
+        log.warning("artwork: %s", e)
+    return result
+
+
+# ----------------------------------------------------------------- paths --
+def source_path(settings, src, rel):
+    """The file of a source image, refusing anything outside the source folder."""
+    s = next((x for x in sources_of(settings) if x["name"] == src), None)
+    if s is None:
+        raise ValueError(f"no artwork source '{src}'")
+    root = os.path.realpath(s["path"])
+    p = os.path.realpath(os.path.join(root, rel))
+    if not p.startswith(root + os.sep) or os.path.splitext(p)[1].lower() not in IMAGE_EXTS or not os.path.isfile(p):
+        raise ValueError("no such image")
+    return p
+
+
+def thumbnail(data, width=320):
+    from PIL import Image, ImageOps
+    img = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
+    size = img.size
+    img.thumbnail((width, width * 2))
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=82)
+    return buf.getvalue(), size
+
+
+def ebook_cover_path(cfg, book_path):
+    root = os.path.realpath(cfg.ebooks["library"])
+    p = os.path.realpath(os.path.join(root, book_path, "cover.jpg"))
+    if not p.startswith(root + os.sep):
+        raise ValueError("bad path")
+    return p
+
+
+# ----------------------------------------------------------------- apply --
+def _asset_dir(cfg, library):
+    """The folder the covers step reads for this library: <asset_directory>/<library> when it exists,
+    otherwise asset_directory itself (writing there keeps the covers step reading the same folder)."""
+    root = cfg.settings["asset_directory"]
+    lib_dir = os.path.join(root, library)
+    return lib_dir if os.path.isdir(lib_dir) else root
+
+
+def _apply_audio(api, cfg, state, t, data, ext, dry):
+    lib_cfg = cfg.libraries[t["library"]]
+    book = Book.from_api(api.get_item(t["id"]))
+    key = sanitize(book.asin or book.id)
+    lib_dir = _asset_dir(cfg, t["library"])
+    target = os.path.join(lib_dir, key + ext)
+    if dry:
+        log.info("[dry-run] artwork: %s: cover from the artwork source (asset %s)", book.title, os.path.basename(target))
+        return {"file": target}
+    os.makedirs(lib_dir, exist_ok=True)
+    keep = os.path.join(state.dir, "artwork-replaced")
+    for e in IMAGE_EXTS:                                    # an asset of the same name is set aside, not lost
+        old = os.path.join(lib_dir, key + e)
+        if os.path.exists(old):
+            os.makedirs(keep, exist_ok=True)
+            shutil.move(old, os.path.join(keep, f"{t['library']}-{key}-{int(time.time())}{e}"))
+    tmp = target + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, target)
+    assets = AssetIndex(lib_dir)
+    _process_one(api, book, lib_cfg.overlays, assets, state.covers, state.originals_dir, cfg.config_dir, False)
+    log.info("artwork: %s: new cover (asset %s)", book.title, os.path.relpath(target, cfg.settings["asset_directory"]))
+    return {"file": target}
+
+
+def _cwa(cfg):
+    from .cwa import CWA
+    ec = cfg.ebooks or {}
+    return CWA(ec.get("cwa_url"), ec.get("cwa_username"), ec.get("cwa_password"),
+               timeout=cfg.settings["request_timeout"], verify_ssl=ec.get("cwa_verify_ssl", True))
+
+
+def _apply_ebook(cfg, state, t, data, ext, dry, cwa):
+    orig_dir = os.path.join(state.dir, "originals", "ebooks")
+    orig = os.path.join(orig_dir, f"{t['id']}.jpg")
+    if dry:
+        log.info("[dry-run] artwork: ebook %s: cover from the artwork source (through CWA)", t["title"])
+        return {"original": orig}
+    if not os.path.exists(orig):                            # the cover before the first change, kept to put back
+        cur = ebook_cover_path(cfg, t["path"])
+        if os.path.exists(cur):
+            os.makedirs(orig_dir, exist_ok=True)
+            shutil.copyfile(cur, orig)
+    cwa.set_cover(t["id"], data, "cover" + ext)
+    log.info("artwork: ebook %s: new cover (through CWA)", t["title"])
+    return {"original": orig if os.path.exists(orig) else None}
+
+
+def apply(api, cfg, state, pairs, dry):
+    """pairs: [{"src", "rel", "target": target key}]. Returns (done, failed)."""
+    scan_data = load_scan(state.dir) or {}
+    targets = {tkey(t): t for t in scan_data.get("targets", [])}
+    ast = load_state(state.dir)
+    cwa = None
+    done = failed = 0
+    for p in pairs:
+        t = targets.get(p.get("target"))
+        try:
+            if t is None:
+                raise ValueError("book not in the last scan; scan again")
+            path = source_path(cfg.settings, p["src"], p["rel"])
+            with open(path, "rb") as f:
+                data = f.read()
+            ext = os.path.splitext(path)[1].lower()
+            ext = ".jpg" if ext == ".jpeg" else ext
+            if t["kind"] == "audio":
+                if t["library"] not in cfg.libraries:
+                    raise ValueError(f"library '{t['library']}' is no longer in the config")
+                rec = _apply_audio(api, cfg, state, t, data, ext, dry)
+            else:
+                if cwa is None and not dry:
+                    cwa = _cwa(cfg)
+                rec = _apply_ebook(cfg, state, t, data, ext, dry, cwa)
+            if not dry:
+                prev = ast["applied"].get(tkey(t)) or {}
+                ast["applied"][tkey(t)] = {"src": p["src"], "rel": p["rel"], "sha": hashlib.sha256(data).hexdigest(),
+                                           "at": time.time(), "title": t["title"],
+                                           **({"original": prev.get("original")} if prev.get("original") else {}), **rec}
+            done += 1
+        except Exception as e:  # noqa: BLE001 - one bad image or book shouldn't stop the rest
+            failed += 1
+            log.error("artwork: %s -> %s: %s", p.get("rel"), (t or {}).get("title", p.get("target")), e)
+    if not dry:
+        state.save()
+        with _lock:
+            _save(state.dir, STATE_FILE, ast)
+    return done, failed
+
+
+def remove(api, cfg, state, keys, dry):
+    """Take covers set from the artwork page away again; the cover from before comes back."""
+    ast = load_state(state.dir)
+    scan_data = load_scan(state.dir) or {}
+    targets = {tkey(t): t for t in scan_data.get("targets", [])}
+    done = failed = 0
+    cwa = None
+    for k in keys:
+        rec = ast["applied"].get(k)
+        try:
+            if not rec:
+                raise ValueError("no cover was set here for that book")
+            kind, library, item_id = k.split(":", 2)
+            if kind == "audio":
+                if dry:
+                    log.info("[dry-run] artwork: would remove the custom cover of %s", rec.get("title"))
+                else:
+                    if rec.get("file") and os.path.exists(rec["file"]):
+                        os.remove(rec["file"])
+                    book = Book.from_api(api.get_item(item_id))
+                    assets = AssetIndex(_asset_dir(cfg, library))
+                    _process_one(api, book, cfg.libraries[library].overlays if library in cfg.libraries else [],
+                                 assets, state.covers, state.originals_dir, cfg.config_dir, False)
+            else:
+                orig = rec.get("original")
+                if not orig or not os.path.exists(orig):
+                    raise ValueError("the ebook's earlier cover wasn't kept; change it in CWA")
+                if dry:
+                    log.info("[dry-run] artwork: would put back the earlier cover of ebook %s", rec.get("title"))
+                else:
+                    if cwa is None:
+                        cwa = _cwa(cfg)
+                    with open(orig, "rb") as f:
+                        cwa.set_cover(int(item_id), f.read(), "cover.jpg")
+                    os.remove(orig)
+            if not dry:
+                del ast["applied"][k]
+                log.info("artwork: custom cover removed: %s", rec.get("title") or (targets.get(k) or {}).get("title"))
+            done += 1
+        except Exception as e:  # noqa: BLE001
+            failed += 1
+            log.error("artwork: remove %s: %s", (rec or {}).get("title", k), e)
+    if not dry:
+        state.save()
+        with _lock:
+            _save(state.dir, STATE_FILE, ast)
+    return done, failed
+
+
+def dismiss(state_dir, pairs, undo=False):
+    with _lock:
+        ast = load_state(state_dir)
+        d = set(ast["dismissed"])
+        for p in pairs:
+            k = f"{ikey(p['src'], p['rel'])}|{p['target']}"
+            (d.discard if undo else d.add)(k)
+        ast["dismissed"] = sorted(d)
+        _save(state_dir, STATE_FILE, ast)
+    return len(pairs)
+
+
+# ------------------------------------------------------------------ view --
+def view(state_dir, settings):
+    """The Covers page's artwork part: sources, matches (with what was applied or dismissed), unmatched images."""
+    sc = load_scan(state_dir)
+    ast = load_state(state_dir)
+    srcs = sources_of(settings)
+    if not sc:
+        return {"scanned": False, "sources": [{**s, "visible": os.path.isdir(s["path"])} for s in srcs],
+                "applied": len(ast["applied"])}
+    targets = sc["targets"]
+    dismissed = set(ast["dismissed"])
+    rows = []
+    for m in sc["matches"]:
+        t = targets[m["target"]]
+        k = tkey(t)
+        src, rel = m["img"].split("/", 1)
+        a = ast["applied"].get(k)
+        rows.append({"src": src, "rel": rel, "how": m["how"], "target": k, "kind": t["kind"], "library": t["library"],
+                     "id": t["id"], "title": t["title"], "authors": t["authors"], "has_cover": t["has_cover"],
+                     "path": t.get("path"),
+                     "status": "applied" if a and a.get("src") == src and a.get("rel") == rel else
+                               "dismissed" if f"{m['img']}|{k}" in dismissed else "new",
+                     "other_applied": bool(a and (a.get("src"), a.get("rel")) != (src, rel))})
+    known = {s["name"] for s in srcs}
+    return {"scanned": True, "at": sc["at"], "seconds": sc["seconds"], "errors": sc.get("errors", []),
+            "sources": [{**s, "visible": os.path.isdir(s["path"]),
+                         "images": next((x["images"] for x in sc["sources"] if x["name"] == s["name"]), None)}
+                        for s in srcs],
+            "images": len(sc["images"]), "matches": rows,
+            "unmatched": [{"src": i["src"], "rel": i["rel"], "title": i["title"], "authors": i["authors"]}
+                          for i in sc["images"] if not i["matched"] and i["src"] in known][:2000],
+            "unmatched_total": sum(1 for i in sc["images"] if not i["matched"]),
+            "applied": [{"target": k, **v} for k, v in ast["applied"].items()]}
+
+
+def search_books(state_dir, q, limit=40):
+    sc = load_scan(state_dir) or {}
+    words = ebooks.fold(q).split()
+    if not words:
+        return []
+    out = []
+    for t in sc.get("targets", []):
+        hay = ebooks.fold(f"{t['title']} {' '.join(t['authors'])} {t.get('asin') or ''} {t.get('isbn') or ''}")
+        if all(w in hay for w in words):
+            out.append({"target": tkey(t), "kind": t["kind"], "library": t["library"], "id": t["id"], "title": t["title"],
+                        "authors": t["authors"], "has_cover": t["has_cover"], "path": t.get("path")})
+            if len(out) >= limit:
+                break
+    return out
+
+
+def search_images(state_dir, settings, q, limit=60):
+    sc = load_scan(state_dir) or {}
+    words = ebooks.fold(q).split()
+    known = {s["name"] for s in sources_of(settings)}
+    out = []
+    for i in sc.get("images", []):
+        if i["src"] not in known:
+            continue
+        if words and not all(w in ebooks.fold(i["rel"]) for w in words):
+            continue
+        out.append({"src": i["src"], "rel": i["rel"], "matched": i["matched"]})
+        if len(out) >= limit:
+            break
+    return out

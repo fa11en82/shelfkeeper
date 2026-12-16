@@ -184,6 +184,23 @@ input[type=password], input[type=number] { font: inherit; color: var(--ink); bac
 .sg .tags span.hit { background: color-mix(in srgb, var(--accent) 18%, var(--panel)); color: var(--ink); }
 .sg .act { display: flex; gap: 6px; margin-top: auto; padding-top: 4px; }
 .sg .act .btn { padding: 2px 10px; font-size: 13px; }
+.awgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+.aw { border: 1px solid var(--line); border-radius: 10px; padding: 10px; background: var(--panel); min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.aw.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.aw .pair { display: flex; align-items: center; gap: 8px; }
+.aw .pair figure { margin: 0; flex: 1; text-align: center; min-width: 0; }
+.aw .pair img, .aw .pair .noimg { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 6px; background: var(--chip); display: block; }
+.aw .pair figcaption { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.aw .pair .arrow { color: var(--muted); font-size: 18px; flex: none; }
+.aw .t { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.aw .act { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.aw .act .btn { padding: 2px 10px; font-size: 13px; }
+.awpick { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; max-height: 420px; overflow: auto; }
+.awpick button { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 4px; cursor: pointer; font: inherit; font-size: 11px; color: var(--ink); text-align: left; min-width: 0; }
+.awpick button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.awpick img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--chip); border-radius: 5px; display: block; }
+.awpick span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
+.awcols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; } @media (max-width: 800px) { .awcols { grid-template-columns: 1fr; } }
 .sgauth { margin-top: 14px; } .sgauth:first-child { margin-top: 0; }
 .sgauth h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 14px; }
 .sgauth h3 .hint { margin: 0; font-weight: 400; }
@@ -295,7 +312,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
   <button data-tab="folders"><span class="dot" data-fn="folders"></span>Folders</button>
   <button data-tab="files"><span class="dot" data-fn="files"></span>Files</button>
   <button data-tab="collections"><span class="dot" data-fn="collections"></span>Collections</button>
-  <button data-tab="covers"><span class="dot" data-fn="covers"></span>Covers</button>
+  <button data-tab="covers"><span class="dot" data-fn="covers"></span>Covers &amp; artwork</button>
   <button data-tab="suggestions"><span class="dot" data-fn="missing"></span>Suggestions</button>
   <button data-tab="wanted"><span class="dot" data-fn="wanted"></span>Wanted</button>
   <button data-tab="import"><span class="dot" data-fn="import"></span>Bulk import</button>
@@ -516,11 +533,49 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
   <!-- COVERS -->
   <section id="tab-covers" class="hidden">
     <div class="card fnhead" data-fn="covers"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn" data-runstep="covers">Run covers now</button><button class="btn hidden" data-clear="covers">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
-    <div class="stack"><div class="card">
+    <div class="stack">
+      <div class="card">
+        <h2>Artwork sources</h2>
+        <p class="hint" style="margin-top:0">Folders of cover images to choose from, for your audiobooks and your ebooks. A folder has to be mounted in the container first (in <code>docker-compose.yml</code>, for example <code>- /mnt/nas/artwork:/artwork:ro</code>); a folder on another computer or NAS is mounted on the host (NFS or SMB), then passed in the same way. Nothing is applied on its own: you choose below.</p>
+        <div class="scroll"><table><thead><tr><th>Name</th><th>Folder in the container</th><th>Images</th><th></th></tr></thead><tbody id="awSrcBody"></tbody></table></div>
+        <div class="actions"><input type="text" id="awSrcName" placeholder="Name (e.g. NAS posters)" style="max-width:220px"><input type="text" id="awSrcPath" placeholder="/artwork" style="max-width:260px"><button class="btn" id="awSrcAdd">Add source</button>
+          <span class="grow"></span><button class="btn primary" id="awScan">Scan sources</button></div>
+        <p class="hint" id="awScanLine"></p>
+      </div>
+      <div class="card" id="awMatchCard">
+        <h2>Matched artwork</h2>
+        <p class="hint" style="margin-top:0">Images matched to your books: by ASIN or ISBN in the file name, otherwise by title and author (<code>Author - Title.jpg</code>, <code>Title - Author.jpg</code>, <code>Author/Title/cover.jpg</code>). Each shows the cover now and the proposed one; click an image to open it full size.</p>
+        <div class="actions" style="margin-top:0">
+          <select id="awKind"><option value="">Audiobooks and ebooks</option><option value="audio">Audiobooks</option><option value="ebook">Ebooks</option></select>
+          <select id="awShow"><option value="new">To review</option><option value="applied">Set</option><option value="dismissed">Dismissed</option><option value="all">All</option></select>
+          <input id="awFilter" type="search" placeholder="Filter by title or author" style="max-width:260px">
+          <span class="grow"></span><span class="hint" id="awCount" style="margin:0"></span>
+        </div>
+        <div class="actions"><button class="btn" id="awSelAll">Select all shown</button><button class="btn primary" id="awApplySel" disabled>Set selected covers</button><button class="btn" id="awDismissSel" disabled>Dismiss selected</button></div>
+        <p class="hint" id="awCwaNote"></p>
+        <div class="awgrid" id="awGrid" style="margin-top:12px"></div>
+        <div class="actions"><button class="btn hidden" id="awMore">Show more</button></div>
+      </div>
+      <div class="card">
+        <h2>Match by hand</h2>
+        <p class="hint" style="margin-top:0">Pick an image on the left (images nothing matched are listed first; search to see all) and a book on the right, then <b>Set cover</b>.</p>
+        <div class="awcols">
+          <div><input id="awImgQ" type="search" placeholder="Search images by file name" style="width:100%"><div class="awpick" id="awImgs" style="margin-top:8px"></div></div>
+          <div><input id="awBookQ" type="search" placeholder="Search books by title, author, ASIN or ISBN" style="width:100%"><div class="awpick" id="awBooks" style="margin-top:8px"></div></div>
+        </div>
+        <div id="awManual" style="margin-top:12px"></div>
+      </div>
+      <div class="card">
+        <h2>Covers set here</h2>
+        <div class="scroll"><table><thead><tr><th>Book</th><th>From</th><th>When</th><th></th></tr></thead><tbody id="awAppliedBody"></tbody></table></div>
+        <p class="hint"><b>Remove</b> puts back the cover from before: for an audiobook the image leaves the asset folder and the saved original (with your overlays) returns; for an ebook the earlier cover is sent back through CWA.</p>
+      </div>
+      <div class="card">
         <h2>Restore</h2>
         <div class="actions" style="margin-top:0"><button class="btn danger" id="resetBtn">Restore original covers</button></div>
-        <p class="hint">Follows the Dry run switch. Puts back every cover shelfkeeper changed and removes all overlays.</p>
-      </div></div>
+        <p class="hint">Follows the Dry run switch. Puts back every audiobook cover shelfkeeper changed and removes all overlays.</p>
+      </div>
+    </div>
   </section>
 
   <!-- MISSING -->
@@ -894,6 +949,7 @@ function addClearX(inp) {
   box.className = "sbox";
   if (inp.style.minWidth) { box.style.minWidth = inp.style.minWidth; inp.style.minWidth = ""; }
   if (inp.style.flex) { box.style.flex = inp.style.flex; inp.style.flex = ""; }
+  if (inp.style.width) { box.style.width = inp.style.width; box.style.display = "flex"; inp.style.width = ""; inp.style.flex = "1"; inp.style.maxWidth = "none"; }
   inp.parentNode.insertBefore(box, inp); box.appendChild(inp);
   const x = document.createElement("button");
   x.type = "button"; x.className = "sx"; x.textContent = "×"; x.title = "Clear"; x.setAttribute("aria-label", "Clear");
@@ -976,6 +1032,7 @@ function showPage(t) {
   if (t === "metadata") loadSugg();
   if (t === "log") loadVerbose();
   if (t === "ebooks") loadEbooks();
+  if (t === "covers") loadArtwork();
   if (t === "log" && $("follow").checked) $("log").scrollTop = $("log").scrollHeight;
   loadOverview();
   window.scrollTo(0, 0);
@@ -1386,6 +1443,187 @@ async function loadPending() {
   }).join("") : (err ? "" : `<tr><td colspan="4" class="empty">Nothing pending: every download in the category is in the library or listed below</td></tr>`));
 }
 setInterval(() => { if (!$("tab-intake").classList.contains("hidden")) loadPending(); }, 15000);
+
+// -------------------------------------------------------------- artwork
+let aw = null, awShown = 60, awSel = new Set(), awPickImg = null, awPickBook = null, awVer = Date.now();
+const awImgUrl = (src, rel, w = 320) => `/api/artwork/image?src=${encodeURIComponent(src)}&rel=${encodeURIComponent(rel)}&w=${w}`;
+const awFullUrl = (src, rel) => `/api/artwork/image?src=${encodeURIComponent(src)}&rel=${encodeURIComponent(rel)}&full=1`;
+const awCoverUrl = (kind, id) => `/api/artwork/cover/${kind}/${encodeURIComponent(id)}?w=320&v=${awVer}`;
+const awPairKey = (r) => `${r.src}/${r.rel}|${r.target}`;
+const awKindWord = (r) => r.kind === "audio" ? `audiobook · ${esc(r.library)}` : "ebook";
+async function awWaitIdle() {
+  for (let i = 0; i < 600; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    try { const s = await api("/api/status"); if (!s.running) return; } catch (e) { /* keep waiting */ }
+  }
+}
+async function loadArtwork() {
+  let d;
+  try { d = await api("/api/artwork"); } catch (e) { return; }
+  aw = d;
+  $("awSrcBody").innerHTML = (d.sources.length ? "" : `<tr><td colspan="4" class="empty">No sources yet: add a folder below</td></tr>`) + d.sources.map((s, i) =>
+    `<tr><td>${esc(s.name)}</td><td class="path">${esc(s.path)}${s.visible ? "" : ` <span class="pill bad">not visible in the container</span>`}</td>` +
+    `<td>${s.images ?? "–"}</td><td><button class="btn" data-awdel="${i}">Remove</button></td></tr>`).join("");
+  $("awScanLine").innerHTML = d.scanned ? `Last scan ${when(d.at)} (${d.seconds} s): ${d.images} image(s), ${d.matches.length} match(es), ${d.unmatched_total} image(s) with no match.` +
+    (d.errors.length ? `<br><span style="color:var(--bad)">${d.errors.map(esc).join("<br>")}</span>` : "") +
+    (d.dry_run ? " <b>Dry run is on</b>: setting a cover only logs what would change." : "")
+    : "Not scanned yet. Add a source, then <b>Scan sources</b>.";
+  $("awCwaNote").innerHTML = d.ebooks && !d.cwa_ready ? `Ebook covers are changed through CWA: add <code>cwa_username</code> and <code>cwa_password</code> (a CWA user with Edit permission) to the <code>ebooks:</code> section to set them.` : "";
+  awRender();
+  const applied = Array.isArray(d.applied) ? d.applied : [];
+  $("awAppliedBody").innerHTML = (applied.length ? "" : `<tr><td colspan="4" class="empty">No covers set from the artwork sources yet</td></tr>`) + applied.map((a) =>
+    `<tr><td>${esc(a.title)}<div class="hint" style="margin:0">${a.target.startsWith("audio:") ? "audiobook · " + esc(a.target.split(":")[1]) : "ebook"}</div></td>` +
+    `<td class="path">${esc(a.src)} / ${esc(a.rel)}</td><td style="white-space:nowrap">${when(a.at)}</td>` +
+    `<td><button class="btn" data-awrm="${esc(a.target)}">Remove</button></td></tr>`).join("");
+  if (!$("awImgQ").value) awSearchImages();
+}
+function awRows() {
+  if (!aw || !aw.scanned) return [];
+  const kind = $("awKind").value, show = $("awShow").value, q = $("awFilter").value.toLowerCase().trim();
+  return aw.matches.filter((r) => (!kind || r.kind === kind) && (show === "all" || r.status === show) &&
+    (!q || `${r.title} ${r.authors.join(" ")} ${r.rel}`.toLowerCase().includes(q)));
+}
+function awCard(r) {
+  const k = awPairKey(r), ebookOff = r.kind === "ebook" && !aw.cwa_ready;
+  const cur = r.has_cover ? `<img loading="lazy" src="${awCoverUrl(r.kind, r.id)}" alt="">` : `<div class="noimg"></div>`;
+  return `<div class="aw${awSel.has(k) ? " sel" : ""}" data-k="${esc(k)}">` +
+    `<div class="pair"><figure>${cur}<figcaption>now</figcaption></figure><span class="arrow">→</span>` +
+    `<figure><a href="${awFullUrl(r.src, r.rel)}" target="_blank" rel="noopener"><img loading="lazy" src="${awImgUrl(r.src, r.rel)}" alt=""></a>` +
+    `<figcaption title="${esc(r.src + " / " + r.rel)}">${esc(r.rel.split("/").pop())}</figcaption></figure></div>` +
+    `<div class="t">${esc(r.title)}</div><div class="hint" style="margin:0">${esc(r.authors.join(", "))} · ${awKindWord(r)} · by ${esc(r.how)}` +
+    `${r.other_applied ? " · another image is set" : ""}</div>` +
+    `<div class="act">${r.status === "new" ? `<label><input type="checkbox" class="awPick"${awSel.has(k) ? " checked" : ""}${ebookOff ? " disabled" : ""}> select</label>` +
+      `<button class="btn primary" data-awapply${ebookOff ? " disabled" : ""}>Set cover</button><button class="btn" data-awdismiss>Dismiss</button>`
+      : r.status === "applied" ? `<span class="pill ok">set</span><button class="btn" data-awrm="${esc(r.target)}">Remove</button>`
+      : `<span class="pill">dismissed</span><button class="btn" data-awundismiss>Undo</button>`}</div></div>`;
+}
+function awRender() {
+  const rows = awRows();
+  $("awMatchCard").classList.toggle("hidden", !aw || !aw.scanned);
+  $("awCount").textContent = rows.length ? `${rows.length} shown` : "";
+  $("awGrid").innerHTML = rows.length ? rows.slice(0, awShown).map(awCard).join("") : `<p class="hint">Nothing here.</p>`;
+  $("awMore").classList.toggle("hidden", rows.length <= awShown);
+  $("awApplySel").disabled = $("awDismissSel").disabled = !awSel.size;
+  $("awApplySel").textContent = awSel.size ? `Set ${awSel.size} selected cover(s)` : "Set selected covers";
+}
+const awFind = (k) => aw.matches.find((r) => awPairKey(r) === k);
+const awPair = (r) => ({ src: r.src, rel: r.rel, target: r.target });
+async function awApply(pairs) {
+  if (!pairs.length) return;
+  if (!aw.dry_run && !confirm(`Set ${pairs.length} cover(s)? Audiobook images go into the asset folder; ebook covers are changed through CWA.`)) return;
+  const d = await api("/api/artwork/apply", { method: "POST", body: JSON.stringify({ pairs }) });
+  if (!d.ok) { alert(d.error); return; }
+  $("awScanLine").textContent = `Setting ${pairs.length} cover(s)… (see the Log page for details)`;
+  await awWaitIdle(); awSel.clear(); awVer = Date.now(); loadArtwork();
+}
+async function awDismiss(pairs, undo) {
+  const d = await api("/api/artwork/dismiss", { method: "POST", body: JSON.stringify({ pairs, undo }) });
+  if (!d.ok) { alert(d.error); return; }
+  pairs.forEach((p) => awSel.delete(`${p.src}/${p.rel}|${p.target}`));
+  loadArtwork();
+}
+async function awRemove(target) {
+  if (!aw.dry_run && !confirm("Remove this cover and put back the one from before?")) return;
+  const d = await api("/api/artwork/remove", { method: "POST", body: JSON.stringify({ targets: [target] }) });
+  if (!d.ok) { alert(d.error); return; }
+  await awWaitIdle(); awVer = Date.now(); loadArtwork();
+}
+async function awSaveSources(list) {
+  const d = await api("/api/artwork/sources", { method: "PUT", body: JSON.stringify({ sources: list }) });
+  if (!d.ok) { alert(d.error); return false; }
+  loadArtwork(); return true;
+}
+$("awSrcAdd").addEventListener("click", async () => {
+  const path = $("awSrcPath").value.trim();
+  if (!path) { $("awSrcPath").focus(); return; }
+  const list = (aw ? aw.sources : []).map((s) => ({ name: s.name, path: s.path }));
+  list.push({ name: $("awSrcName").value.trim(), path });
+  if (await awSaveSources(list)) { $("awSrcName").value = ""; $("awSrcPath").value = ""; }
+});
+$("awSrcBody").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-awdel]"); if (!b) return;
+  const s = aw.sources[+b.dataset.awdel];
+  if (!confirm(`Remove the source '${s.name}'? Its images stay where they are.`)) return;
+  awSaveSources(aw.sources.filter((_, i) => i !== +b.dataset.awdel).map((x) => ({ name: x.name, path: x.path })));
+});
+$("awScan").addEventListener("click", async () => {
+  const d = await api("/api/artwork/scan", { method: "POST" });
+  if (!d.ok) { alert(d.error); return; }
+  $("awScanLine").textContent = "Scanning the sources and your libraries…";
+  await awWaitIdle(); awShown = 60; loadArtwork();
+});
+["awKind", "awShow"].forEach((id) => $(id).addEventListener("change", () => { awShown = 60; awRender(); }));
+$("awFilter").addEventListener("input", () => { awShown = 60; awRender(); });
+$("awMore").addEventListener("click", () => { awShown += 60; awRender(); });
+$("awSelAll").addEventListener("click", () => {
+  awRows().slice(0, awShown).filter((r) => r.status === "new" && !(r.kind === "ebook" && !aw.cwa_ready)).forEach((r) => awSel.add(awPairKey(r)));
+  awRender();
+});
+$("awApplySel").addEventListener("click", () => awApply([...awSel].map(awFind).filter(Boolean).map(awPair)));
+$("awDismissSel").addEventListener("click", () => awDismiss([...awSel].map(awFind).filter(Boolean).map(awPair), false));
+$("awGrid").addEventListener("click", (e) => {
+  const card = e.target.closest(".aw"); if (!card) return;
+  const r = awFind(card.dataset.k); if (!r) return;
+  if (e.target.closest(".awPick")) {
+    if (e.target.checked) awSel.add(card.dataset.k); else awSel.delete(card.dataset.k);
+    awRender(); return;
+  }
+  if (e.target.closest("[data-awapply]")) awApply([awPair(r)]);
+  else if (e.target.closest("[data-awdismiss]")) awDismiss([awPair(r)], false);
+  else if (e.target.closest("[data-awundismiss]")) awDismiss([awPair(r)], true);
+  else if (e.target.closest("[data-awrm]")) awRemove(r.target);
+});
+$("awAppliedBody").addEventListener("click", (e) => { const b = e.target.closest("[data-awrm]"); if (b) awRemove(b.dataset.awrm); });
+
+// match by hand
+let awImgT = null, awBookT = null;
+async function awSearchImages() {
+  const q = $("awImgQ").value.trim();
+  let imgs;
+  if (!q && aw && aw.scanned) imgs = aw.unmatched.slice(0, 60);
+  else { try { imgs = (await api("/api/artwork/images?q=" + encodeURIComponent(q))).images || []; } catch (e) { imgs = []; } }
+  $("awImgs").innerHTML = imgs.length ? imgs.map((i) =>
+    `<button data-src="${esc(i.src)}" data-rel="${esc(i.rel)}" class="${awPickImg && awPickImg.src === i.src && awPickImg.rel === i.rel ? "on" : ""}" title="${esc(i.src + " / " + i.rel)}">` +
+    `<img loading="lazy" src="${awImgUrl(i.src, i.rel, 220)}" alt=""><span>${esc(i.rel.split("/").pop())}</span></button>`).join("")
+    : `<p class="hint">${aw && aw.scanned ? (q ? "No image matches." : "Every image was matched. Search to see them all.") : "Scan the sources first."}</p>`;
+}
+async function awSearchBooks() {
+  const q = $("awBookQ").value.trim();
+  if (!q) { $("awBooks").innerHTML = `<p class="hint">Type to search your audiobooks and ebooks.</p>`; return; }
+  let books = [];
+  try { books = (await api("/api/artwork/books?q=" + encodeURIComponent(q))).books || []; } catch (e) { /* none */ }
+  $("awBooks").innerHTML = books.length ? books.map((b) =>
+    `<button data-target="${esc(b.target)}" class="${awPickBook && awPickBook.target === b.target ? "on" : ""}" title="${esc(b.title)}">` +
+    (b.has_cover ? `<img loading="lazy" src="${awCoverUrl(b.kind, b.id)}" alt="">` : `<div class="noimg" style="aspect-ratio:1;background:var(--chip);border-radius:5px"></div>`) +
+    `<span><b>${esc(b.title)}</b></span><span>${b.kind === "audio" ? "audiobook" : "ebook"} · ${esc(b.authors.join(", "))}</span></button>`).join("")
+    : `<p class="hint">No book matches.</p>`;
+  awBooksCache = books;
+}
+let awBooksCache = [];
+function awManualRender() {
+  if (!awPickImg || !awPickBook) { $("awManual").innerHTML = ""; return; }
+  const b = awPickBook, ebookOff = b.kind === "ebook" && !aw.cwa_ready;
+  $("awManual").innerHTML = `<div class="aw" style="max-width:420px"><div class="pair"><figure>` +
+    (b.has_cover ? `<img src="${awCoverUrl(b.kind, b.id)}" alt="">` : `<div class="noimg"></div>`) + `<figcaption>now</figcaption></figure><span class="arrow">→</span>` +
+    `<figure><img src="${awImgUrl(awPickImg.src, awPickImg.rel)}" alt=""><figcaption>${esc(awPickImg.rel.split("/").pop())}</figcaption></figure></div>` +
+    `<div class="t">${esc(b.title)}</div><div class="hint" style="margin:0">${esc(b.authors.join(", "))} · ${b.kind === "audio" ? "audiobook · " + esc(b.library) : "ebook"}</div>` +
+    `<div class="act"><button class="btn primary" id="awManualSet"${ebookOff ? " disabled" : ""}>Set cover</button></div></div>`;
+  $("awManualSet").addEventListener("click", () => awApply([{ src: awPickImg.src, rel: awPickImg.rel, target: b.target }]));
+}
+$("awImgQ").addEventListener("input", () => { clearTimeout(awImgT); awImgT = setTimeout(awSearchImages, 250); });
+$("awBookQ").addEventListener("input", () => { clearTimeout(awBookT); awBookT = setTimeout(awSearchBooks, 250); });
+$("awImgs").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-src]"); if (!b) return;
+  awPickImg = { src: b.dataset.src, rel: b.dataset.rel };
+  document.querySelectorAll("#awImgs button").forEach((x) => x.classList.toggle("on", x === b));
+  awManualRender();
+});
+$("awBooks").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-target]"); if (!b) return;
+  awPickBook = awBooksCache.find((x) => x.target === b.dataset.target);
+  document.querySelectorAll("#awBooks button").forEach((x) => x.classList.toggle("on", x === b));
+  awManualRender();
+});
 
 // --------------------------------------------------------------- ebooks
 const EB_LISTS = {
