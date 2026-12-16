@@ -688,7 +688,7 @@ Filters, sort keys and template variables are listed at the end of `config/confi
 - If you change a cover in ABS yourself, your new cover becomes the original.
 - Originals are kept in `config/state/originals/`.
 
-### 11.1 Artwork sources (2.0.0)
+### 11.1 Artwork sources (1.23.0)
 
 The **Covers & artwork** page lets you pick covers from folders of images, for the books in your Audiobookshelf libraries and in your ebook library (section 18). Nothing is applied on its own: you choose each cover, or a selection.
 
