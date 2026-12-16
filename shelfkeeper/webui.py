@@ -1042,6 +1042,11 @@ def create_app(runner, config_path):
                        {"wanted": sum(1 for r in wanted_rows if r.get("status") == "wanted"),
                         "not out yet": sum(1 for r in wanted_rows if r.get("status") == "waiting")}, False),
             "import": (bool(libs), "a mounted folder, on command", {}, False),
+            "ebooks": (bool(cfg and cfg.ebooks), _ebook_line(cfg, st, jobs, ago),
+                       {"waiting for review": sum(1 for v in (st.get("ebook_intake") or {}).values()
+                                                  if v.get("status") == "review"),
+                        **{k: v for k, v in ((st.get("ebooks") or {}).get("checks") or {}).get("counts", {}).items()
+                           if k in ("dead", "unlisted")}}, False),
             "notifications": (targets > 0, f"{targets} agent(s)" if targets else "no agents set up", {}, False),
             "runs": (bool(cfg), (f"last {runner.last['label']}: {runner.last['result']}, {ago(runner.last['finished'])}"
                                  if runner.last else "no run since start"),
@@ -1065,6 +1070,51 @@ def create_app(runner, config_path):
             abs={"ok": abs_check["ok"], "detail": abs_check["detail"]} if cfg else {"ok": False, "detail": "config error"},
             config={"ok": cfg_err is None, "error": cfg_err, "dry_run": cfg.settings["dry_run"] if cfg else None},
             running=runner.current, next_run=runner.next_run, version=__version__)
+
+    @app.get("/api/ebooks")
+    def ebooks_page():
+        """The Ebooks page: the last library check, ebook downloads, and the settings in use."""
+        from . import ebooks
+        try:
+            cfg = load(config_path)
+        except ConfigError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        ec = cfg.ebooks or {}
+        st = State(state_dir).data
+        ic = ec.get("intake") or {}
+        return jsonify(ok=True, configured=bool(ec), library=ec.get("library"), ingest_folder=ec.get("ingest_folder"),
+                       cwa_url=ec.get("cwa_url"), intake=bool(ic) and ic.get("enabled", True) is not False,
+                       category=ic.get("category", ebooks.INTAKE_DEFAULTS["category"]) if ic else None,
+                       checks=(st.get("ebooks") or {}).get("checks"),
+                       downloads=ebooks.history(st)[:300])
+
+    @app.get("/api/ebooks/pending")
+    def ebooks_pending():
+        from . import ebooks
+        try:
+            cfg = load(config_path)
+        except ConfigError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        if not (cfg.ebooks or {}).get("intake"):
+            return jsonify(ok=True, configured=False, downloads=[])
+        try:
+            return jsonify(ok=True, configured=True, downloads=ebooks.pending(cfg.ebooks, State(state_dir)))
+        except (IntakeError, OSError) as e:
+            return jsonify(ok=False, configured=True, downloads=[], error=str(e))
+
+    @app.post("/api/ebooks/resolve")
+    def ebooks_resolve():
+        from . import ebooks
+        body = request.get_json(silent=True) or {}
+        if not runner._lock.acquire(blocking=False):
+            return jsonify(ok=False, error="a run is in progress; try again in a moment"), 409
+        try:
+            ebooks.resolve(load(config_path), State(state_dir), str(body.get("hash", "")), str(body.get("action", "")))
+            return jsonify(ok=True)
+        except (IntakeError, ConfigError) as e:
+            return jsonify(ok=False, error=str(e)), 400
+        finally:
+            runner._lock.release()
 
     @app.get("/api/summary")
     def summary():
@@ -1143,6 +1193,16 @@ def create_app(runner, config_path):
         )
 
     return app
+
+
+def _ebook_line(cfg, st, jobs, ago):
+    if not (cfg and cfg.ebooks):
+        return "not set up"
+    ch = (st.get("ebooks") or {}).get("checks")
+    parts = [f"{ch['books']} books, checked {ago(ch['at'])}" if ch else "not checked yet"]
+    if (cfg.ebooks.get("intake") or {}) and "intake" in jobs:
+        parts.append(f"downloads every {jobs['intake']['every']} min")
+    return " - ".join(parts)
 
 
 def _with_wanted(rows, wanted_lists):

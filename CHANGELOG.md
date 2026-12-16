@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.22.0 (2026-12-16)
+
+- **Ebooks**: a new `ebooks:` section for a Calibre library run by Calibre-Web Automated (CWA), and an **Ebooks** page. CWA stays the only writer of the library: shelfkeeper reads `metadata.db` read-only. See the guide, section 18.
+  - **Library checks** (the new **ebooks** step, in the scheduled run or **Check library now**): dead entries, missing formats, book files Calibre doesn't list, duplicates, books without an author, and titles that are file names.
+  - **Ebook downloads**: a download client category (`ebooks`) handed to CWA's ingest folder, hardlinked under a temporary name and then renamed. A book you have gets a format it lacks (through CWA's add-format instruction); a book you have with nothing new waits for review (**Keep library copy**, **Check again**, **Ignore**). Notified like audiobook imports.
+  - The Overview page has an **Ebooks** row.
+- API: `GET /api/ebooks`, `GET /api/ebooks/pending`, `POST /api/ebooks/resolve`.
+
 ## 1.21.0 (2026-12-14)
 
 - **Settings → Backups**: back up `config.yml` now, download it or `config.yml.bak`, automatic backups every day, week or month at your time (keeping the newest N, skipped when nothing changed), and restore from a backup or a file (checked first; the current config is backed up before).

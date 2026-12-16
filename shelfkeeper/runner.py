@@ -2,6 +2,7 @@
 import datetime as dt
 import json
 import logging
+import sqlite3
 import os
 import threading
 import time
@@ -27,7 +28,7 @@ from .state import State
 
 log = logging.getLogger("shelfkeeper")
 
-STEPS = ("intake", "metadata", "folders", "files", "collections", "covers", "missing", "search")
+STEPS = ("intake", "metadata", "folders", "files", "collections", "covers", "missing", "search", "ebooks")
 
 
 def main_steps(settings):
@@ -95,15 +96,6 @@ def run_once(args, info=None):
             state.save()
         return
 
-    libs = {lib["name"]: lib for lib in api.libraries()}
-
-    if args.undo_moves:
-        if undo_moves(state, dry) and not dry:
-            for name in cfg.libraries:
-                if name in libs:
-                    api.scan_library(libs[name]["id"], name)
-        return
-
     only = set(args.only or [])
     if args.collections_only:
         only.add("collections")
@@ -120,6 +112,36 @@ def run_once(args, info=None):
 
     def want(step):
         return not only or step in only
+
+    # ebooks (Calibre library run by Calibre-Web Automated): hand finished downloads to CWA, then the library checks
+    ec = cfg.ebooks
+    if ec and not args.library and not args.undo_moves:
+        from . import ebooks
+        if want("intake") and ec.get("intake"):
+            try:
+                ebooks.run_intake(ec, state, dry, notifier)
+            except (IntakeError, OSError, sqlite3.Error) as e:
+                ebooks.log.error("ebooks intake: %s", e)
+        if not quiet and want("ebooks") and ec.get("checks", True) is not False:
+            try:
+                ebooks.run_checks(ec, state)
+            except (IntakeError, OSError, sqlite3.Error) as e:
+                ebooks.log.error("ebooks checks: %s", e)
+        if not dry:
+            state.save()
+    if only and only <= {"ebooks"}:                # an ebooks-only run doesn't touch Audiobookshelf
+        log.info("=== run finished in %.1fs ===", time.time() - started)
+        return
+
+    libs = {lib["name"]: lib for lib in api.libraries()}
+
+    if args.undo_moves:
+        if undo_moves(state, dry) and not dry:
+            for name in cfg.libraries:
+                if name in libs:
+                    api.scan_library(libs[name]["id"], name)
+        return
+
 
     assets_root = settings["asset_directory"]
     for name, lib_cfg in cfg.libraries.items():
@@ -346,9 +368,11 @@ def job_list(cfg):
             jobs.append({"id": st, "label": f"{st.capitalize()}", "steps": [st], "times": [], "manual": True})
         elif own.get(st, "run") != "run":
             jobs.append({"id": st, "label": f"{st.capitalize()}", "steps": [st], "times": own[st]})
-    intake = [l for l in cfg.libraries.values() if l.intake]
+    intake = [int(l.intake.get("interval_minutes", 10)) for l in cfg.libraries.values() if l.intake]
+    if (cfg.ebooks or {}).get("intake"):
+        intake.append(int(cfg.ebooks["intake"].get("interval_minutes", 10)))
     if intake:
-        every = min(int(l.intake.get("interval_minutes", 10)) for l in intake)
+        every = min(intake)
         jobs.append({"id": "intake", "label": "Download check (intake)", "steps": ["intake"], "every": every})
     return jobs
 

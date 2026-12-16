@@ -34,7 +34,7 @@ What it does:
 - **Connections** for other apps: Homepage, Home Assistant, Uptime Kuma or your own scripts, each with its own key and a ready-to-paste example; everything the web UI does, over a small JSON API.
 - **Safe by default**: starts in dry-run mode. Every cover is backed up before it's changed, `--reset-covers` puts them all back, and `--undo-moves` reverses the last folder moves.
 
-Each run goes in this order: **intake → metadata → folders → files → collections → covers → missing → search**. Each step only runs if its section is in the config; metadata and folders only for the books and folders you point them at (see the guide).
+Each run goes in this order: **intake → ebooks → metadata → folders → files → collections → covers → missing → search** (ebooks only with an `ebooks:` section). Each step only runs if its section is in the config; metadata and folders only for the books and folders you point them at (see the guide).
 
 ## Automatic downloads (intake)
 
@@ -71,6 +71,14 @@ said about the author.
 ```
 
 Setup, every option and how to try it safely: [guide, section 7](docs/GUIDE.md#7-intake-importing-downloads).
+
+## Ebooks (Calibre-Web Automated)
+
+Keep an ebook library too: a Calibre library run by [Calibre-Web Automated](https://github.com/crocodilestick/Calibre-Web-Automated).
+shelfkeeper checks it (dead entries, files Calibre doesn't list, duplicates, books without an author, file-name titles)
+and hands finished ebook downloads to CWA's ingest folder: hardlinked, never half a file, a new format added to a book you
+already have, and a book you have with nothing new left for review. CWA stays the only program that writes the library;
+shelfkeeper only reads it. Setup: [guide, section 18](docs/GUIDE.md#18-ebooks-calibre-web-automated).
 
 ## Requirements
 
