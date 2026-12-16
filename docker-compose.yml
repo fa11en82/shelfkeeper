@@ -29,4 +29,6 @@ services:
       # Needed only for ebooks (Calibre-Web Automated): its library, read-only, and its ingest folder, e.g.
       # - /mnt/media/books:/ebooks:ro
       # - /mnt/media/cwa-ingest:/cwa-ingest
+      # Needed only for artwork sources (Covers & artwork page): folders of cover images, e.g.
+      # - /mnt/nas/artwork:/artwork:ro
     restart: unless-stopped

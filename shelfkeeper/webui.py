@@ -1116,6 +1116,147 @@ def create_app(runner, config_path):
         finally:
             runner._lock.release()
 
+    # ------------------------------------------------------------ artwork --
+    def _img(data, w):
+        from . import artsources
+        try:
+            body, _ = artsources.thumbnail(data, max(60, min(int(w), 1200))) if w else (data, None)
+        except Exception:  # noqa: BLE001 - not an image Pillow can read
+            return jsonify(ok=False, error="not an image"), 415
+        resp = Response(body, mimetype="image/jpeg" if w else "application/octet-stream")
+        resp.headers["Cache-Control"] = "private, max-age=600"
+        return resp
+
+    @app.get("/api/artwork")
+    def artwork_view():
+        from . import artsources
+        try:
+            cfg = load(config_path)
+        except ConfigError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        ec = cfg.ebooks or {}
+        return jsonify(ok=True, dry_run=cfg.settings["dry_run"], ebooks=bool(ec.get("library")),
+                       cwa_ready=bool(ec.get("cwa_url") and ec.get("cwa_username") and ec.get("cwa_password")),
+                       libraries=list(cfg.libraries), **artsources.view(state_dir, cfg.settings))
+
+    @app.post("/api/artwork/scan")
+    def artwork_scan():
+        from . import artsources
+        if not runner.start_job("artwork: scan sources", lambda cfg, api, state, n: artsources.scan(api, cfg, state.dir)):
+            return jsonify(ok=False, error="a run is in progress; try again when it's done"), 409
+        return jsonify(ok=True)
+
+    @app.get("/api/artwork/image")
+    def artwork_image():
+        from . import artsources
+        try:
+            p = artsources.source_path(load(config_path).settings, request.args.get("src", ""), request.args.get("rel", ""))
+            with open(p, "rb") as f:
+                data = f.read()
+        except (ValueError, OSError, ConfigError) as e:
+            return jsonify(ok=False, error=str(e)), 404
+        if request.args.get("info"):
+            from PIL import Image
+            import io as _io
+            try:
+                w, h = Image.open(_io.BytesIO(data)).size
+            except Exception:  # noqa: BLE001
+                w = h = None
+            return jsonify(ok=True, width=w, height=h, size=len(data))
+        if request.args.get("full"):
+            return send_file(p, max_age=600)
+        return _img(data, request.args.get("w", 320))
+
+    @app.get("/api/artwork/cover/<any(audio, ebook):kind>/<item_id>")
+    def artwork_cover(kind, item_id):
+        from . import artsources
+        from .api import ABS
+        try:
+            cfg = load(config_path)
+            if kind == "audio":
+                data = ABS(cfg.url, cfg.token, timeout=20).get_cover_raw(item_id)
+            else:
+                t = next((x for x in (artsources.load_scan(state_dir) or {}).get("targets", [])
+                          if x["kind"] == "ebook" and str(x["id"]) == item_id), None)
+                if not t:
+                    raise ValueError("not in the last scan")
+                with open(artsources.ebook_cover_path(cfg, t["path"]), "rb") as f:
+                    data = f.read()
+        except (ValueError, OSError, ConfigError, ABSError) as e:
+            return jsonify(ok=False, error=str(e)), 404
+        if not data:
+            return jsonify(ok=False, error="no cover"), 404
+        return _img(data, request.args.get("w", 320))
+
+    @app.get("/api/artwork/books")
+    def artwork_books():
+        from . import artsources
+        return jsonify(ok=True, books=artsources.search_books(state_dir, request.args.get("q", "")))
+
+    @app.get("/api/artwork/images")
+    def artwork_images():
+        from . import artsources
+        try:
+            settings = load(config_path).settings
+        except ConfigError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        return jsonify(ok=True, images=artsources.search_images(state_dir, settings, request.args.get("q", "")))
+
+    def _pairs(body):
+        out = []
+        for p in body.get("pairs") or []:
+            if isinstance(p, dict) and p.get("src") and p.get("rel") and p.get("target"):
+                out.append({"src": str(p["src"]), "rel": str(p["rel"]), "target": str(p["target"])})
+        return out[:5000]
+
+    @app.post("/api/artwork/<any(apply, remove):action>")
+    def artwork_apply(action):
+        from . import artsources
+        body = request.get_json(silent=True) or {}
+        dry = body.get("dry_run")
+        if action == "apply":
+            items = _pairs(body)
+            if not items:
+                return jsonify(ok=False, error="pick an image and a book"), 400
+        else:
+            items = [str(x) for x in body.get("targets") or []][:5000]
+            if not items:
+                return jsonify(ok=False, error="pick the covers to remove"), 400
+
+        def job(cfg, api, state, notifier):
+            d = cfg.settings.get("dry_run", False) if dry is None else bool(dry)
+            api.dry_run = d
+            fn = artsources.apply if action == "apply" else artsources.remove
+            done, failed = fn(api, cfg, state, items, d)
+            log.info("artwork: %s%d cover(s) %s, %d failed", "[dry-run] " if d else "", done,
+                     "set" if action == "apply" else "removed", failed)
+        label = f"artwork: {'set' if action == 'apply' else 'remove'} {len(items)} cover(s)" + (" (dry run)" if dry else "")
+        if not runner.start_job(label, job):
+            return jsonify(ok=False, error="a run is in progress; try again in a moment"), 409
+        return jsonify(ok=True, started=label)
+
+    @app.post("/api/artwork/dismiss")
+    def artwork_dismiss():
+        from . import artsources
+        body = request.get_json(silent=True) or {}
+        items = _pairs(body)
+        if not items:
+            return jsonify(ok=False, error="nothing to dismiss"), 400
+        return jsonify(ok=True, dismissed=artsources.dismiss(state_dir, items, undo=bool(body.get("undo"))))
+
+    @app.put("/api/artwork/sources")
+    def artwork_sources():
+        from .settings_edit import set_setting
+        body = request.get_json(silent=True) or {}
+        srcs = []
+        for s_ in body.get("sources") or []:
+            path = str((s_ or {}).get("path") or "").strip()
+            if path:
+                srcs.append({"name": str(s_.get("name") or "").strip() or os.path.basename(path.rstrip("/")) or path,
+                             "path": path})
+        text = set_setting(_read_text(), "artwork_sources", srcs, remove=not srcs)
+        return _write_text(text, "artwork sources")
+
     @app.get("/api/summary")
     def summary():
         """The Overview as flat numbers, for dashboards (Homepage, Home Assistant, Uptime Kuma)."""

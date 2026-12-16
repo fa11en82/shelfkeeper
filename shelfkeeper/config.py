@@ -212,6 +212,8 @@ def load(path):
                 raise ConfigError(f"settings.step_schedules.{st}: '{t}' is not HH:MM, 'manual' or 'run'")
         own[st] = times
     settings["step_schedules"] = own
+    from .artsources import check_sources
+    check_sources(settings.get("artwork_sources"), ConfigError)
 
     libraries = {}
     for lib_name, lc in (raw.get("libraries") or {}).items():

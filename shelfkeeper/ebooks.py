@@ -49,7 +49,7 @@ INTAKE_DEFAULTS = {
     "max_per_run": 20,
 }
 INTAKE_KEYS = set(INTAKE_DEFAULTS) | {"client", "path_map", "after_import"}
-EBOOK_KEYS = {"library", "ingest_folder", "cwa_url", "checks", "intake"}
+EBOOK_KEYS = {"library", "ingest_folder", "cwa_url", "cwa_username", "cwa_password", "cwa_verify_ssl", "checks", "intake"}
 CHECK_KEYS = {"enabled", "ignore_folders"}
 FINAL = {"imported", "format_added", "review", "kept", "ignored"}
 LIMIT = 500                          # rows kept per check list

@@ -14,7 +14,7 @@ How each feature works and every option. Setting up for the first time? Follow t
 8. [Folder correction](#8-folder-correction)
 9. [Audio files: merge and embed metadata](#9-audio-files-merge-and-embed-metadata)
 10. [Collections](#10-collections)
-11. [Covers and overlays](#11-covers-and-overlays)
+11. [Covers, artwork and overlays](#11-covers-artwork-and-overlays)
 12. [Undo and recovery](#12-undo-and-recovery)
 13. [Troubleshooting](#13-troubleshooting)
 14. [Notifications](#14-notifications)
@@ -126,7 +126,7 @@ Below it: **Waiting for review**, the downloads intake left for you (see 7.6), a
 
 **Folders**: **Review folder**, the books waiting in `_unorganized` with **Fix folder…**, **Compare…** and **Dismiss** (see 8); **Fix folders** (the folders you list, one per line; **No author folder** fills in the book folders that sit straight in the library folder; **Preview** / **Move**); **Folder moves**, every move from → to; **Undo last folder moves**.
 
-**Files**, **Collections** (the collections shelfkeeper created or adopted), **Covers** (**Restore original covers**) and **Suggestions** (1.19.0, replaces Missing books: the next books of your series, books listeners pair with yours, and more from your authors, each with **Want** and **Dismiss**; see 15).
+**Files**, **Collections** (the collections shelfkeeper created or adopted), **Covers & artwork** (artwork sources, matched artwork, match by hand and **Restore original covers**; see 11.1), **Ebooks** (section 18) and **Suggestions** (1.19.0, replaces Missing books: the next books of your series, books listeners pair with yours, and more from your authors, each with **Want** and **Dismiss**; see 15).
 
 **Wanted**: **Find a book** (search Audible by title, author or series and choose what to add, or **Want series** on a book to add its whole series; **Library** picks which of your libraries the book is for) and the books you want, from that search, missing books, watched series and authors, or added by hand, with **Skip** and **Remove** (see 17). **Bulk import**: import from a folder (see 7.9). Notifications are under **Settings** (1.14.2); the dot next to **Settings** in the menu shows their status.
 
@@ -679,14 +679,59 @@ How it works:
 
 Filters, sort keys and template variables are listed at the end of `config/config.yml`.
 
-## 11. Covers and overlays
+## 11. Covers, artwork and overlays
 
-**Custom covers**: put images in `config/assets/<Library name>/` (or `config/assets/`), named by ASIN, ISBN, ABS item id, `Author - Title` or `Title`. Overlays are drawn on custom covers too.
+**Custom covers**: put images in `config/assets/<Library name>/` (or `config/assets/`), named by ASIN, ISBN, ABS item id, `Author - Title` or `Title`. Overlays are drawn on custom covers too. The covers step applies them on its own. To choose covers yourself from a folder of artwork, for audiobooks and ebooks, use the artwork sources on the **Covers & artwork** page (11.1).
 
 **Overlays**: text badges (series number, NEW, runtime, ABRIDGED) or your own PNGs, placed on the cover. Each is drawn on the saved original, so they never stack.
 - If a book stops matching every overlay, its original cover is restored.
 - If you change a cover in ABS yourself, your new cover becomes the original.
 - Originals are kept in `config/state/originals/`.
+
+### 11.1 Artwork sources (2.0.0)
+
+The **Covers & artwork** page lets you pick covers from folders of images, for the books in your Audiobookshelf libraries and in your ebook library (section 18). Nothing is applied on its own: you choose each cover, or a selection.
+
+**Sources.** A source is a folder the container can see. Mount it in `docker-compose.yml` first:
+
+```yaml
+    volumes:
+      - /mnt/nas/artwork:/artwork:ro     # read-only is enough
+```
+
+A folder on another computer or NAS is mounted on the host (NFS or SMB, for example in `/etc/fstab`) and then passed in the same way. Then add it on the page (**Add source**: a name and the folder as the container sees it), or in the config:
+
+```yaml
+settings:
+  artwork_sources:
+    - { name: NAS posters, path: /artwork }
+    - { name: Downloads, path: /downloads/covers }
+```
+
+**Scan sources** lists every image (`.jpg`, `.jpeg`, `.png`, `.webp`, in subfolders too) and matches it to your books:
+
+1. An ASIN (`B0…`) or ISBN in the file or folder name: that book, in every library that has it. One image can match the audiobook and the ebook of the same book.
+2. Otherwise the title and author: `Author - Title.jpg`, `Title - Author.jpg`, `Author - Series 02 - Title.jpg`, or `Title.jpg` (only when one book has that title). A generic file name (`cover.jpg`, `poster.png`, `folder.jpg`) is named by its folders: `Author/Title/cover.jpg`. Years and tags in brackets (`(2019)`, `[HQ]`) are ignored.
+
+**Matched artwork** shows each match with the cover now and the proposed image (click it for full size), how it matched, and **Set cover** or **Dismiss**. Filter by audiobooks or ebooks, by title, and by state (to review, set, dismissed); **Select all shown** and **Set selected covers** do many at once.
+
+**Match by hand**: pick an image on the left (those nothing matched come first; search by file name for any other) and a book on the right (search by title, author, ASIN or ISBN), then **Set cover**.
+
+**What Set cover does:**
+- **Audiobook**: the image is copied into the asset folder (`assets/<Library>/` if that folder exists, otherwise `assets/`), named by the book's ASIN, or its item id if it has none, and the cover is updated at once, with your overlays. From then on the covers step keeps it, like any custom cover. An asset of the same name that was already there is set aside in `state/artwork-replaced/`, not deleted.
+- **Ebook**: the cover is changed through CWA, the way its *Edit metadata* page does it: shelfkeeper opens the book's edit form, sends every field back as CWA filled it in, and adds the image. Nothing else about the book changes (CWA's form has no time of day for the publication date, so a stored time becomes midnight, as when you press Save in CWA yourself). The cover from before is kept in `state/originals/ebooks/`. This needs a CWA user with the *Edit* permission:
+
+```yaml
+ebooks:
+  cwa_url: https://books.example.com
+  cwa_username: shelfkeeper         # a CWA user with Edit (and Upload) permission
+  cwa_password: "${CWA_PASSWORD}"
+  # cwa_verify_ssl: false           # only for a self-signed certificate
+```
+
+**Covers set here** lists what you set from the page; **Remove** puts back the cover from before (the audiobook's image leaves the asset folder and its original returns, with overlays; the ebook's earlier cover is sent back through CWA).
+
+Dry run is followed: with it on, Set cover and Remove only log what they would do. Scans and changes are logged under the **covers** function on the Overview page.
 
 ## 12. Undo and recovery
 
@@ -899,6 +944,14 @@ A key works only on `/api/` and can't add or remove connections. A **Calendar ap
 | `POST /api/wanted/skip`, `/unskip`, `/remove` | Change one entry: `{"library", "key"}` (`key` from `GET /api/wanted`). |
 | `GET /api/ebooks` | The Ebooks page: `configured`, `library`, `checks` (the last library check: `books`, `authors`, `formats`, `counts` and up to 500 rows per list: `dead`, `missing_files`, `unlisted`, `duplicates`, `no_author`, `junk_titles`) and `downloads` (ebook intake). |
 | `GET /api/ebooks/pending` | Downloads in the ebook category not handed to CWA yet. |
+| `GET /api/artwork` | The artwork part of the Covers page: `sources` (`name`, `path`, `visible`, `images`), the last scan (`at`, `images`, `matches`: `src`, `rel`, `target`, `kind`, `library`, `id`, `title`, `authors`, `how`, `status` new/applied/dismissed; `unmatched` images) and `applied`. |
+| `POST /api/artwork/scan` | Scan the sources and match them to your books (a background job). |
+| `POST /api/artwork/apply` | Set covers: `{"pairs": [{"src", "rel", "target"}], "dry_run"}` (`target` from a match, or `GET /api/artwork/books`). |
+| `POST /api/artwork/remove` | `{"targets": [...]}`: put back the covers from before. |
+| `POST /api/artwork/dismiss` | `{"pairs": [...], "undo": false}`. |
+| `GET /api/artwork/books?q=`, `GET /api/artwork/images?q=` | Search the books and the source images of the last scan. |
+| `GET /api/artwork/image?src=&rel=&w=` | A source image (a thumbnail `w` pixels wide; `full=1` for the file). `GET /api/artwork/cover/audio/<item id>`, `/cover/ebook/<book id>`: the cover now. |
+| `PUT /api/artwork/sources` | `{"sources": [{"name", "path"}]}`: set `settings.artwork_sources`. |
 | `POST /api/ebooks/resolve` | An ebook download waiting for review: `{"hash", "action"}` with `keep`, `retry` or `ignore`. |
 
 ## 17. The wanted list and watching series and authors
@@ -1058,3 +1111,4 @@ Notes:
 - CWA decides the final title, author and format (its own conversion and metadata settings, and its Hardcover lookups). What shelfkeeper read is only used to spot books you already have.
 - The ingest folder must be the one CWA watches. Hardlinking needs it in the same mount as the downloads (see above); otherwise each book is copied.
 - shelfkeeper never searches for or downloads books, never logs in to a store and never removes DRM.
+- Ebook covers can be chosen from your artwork folders on the Covers & artwork page (11.1); they are changed through CWA.

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.0.0 (2026-12-16)
+
+- **Artwork sources** on the **Covers & artwork** page (was Covers): folders of cover images (a local disk, or a NAS share mounted on the host) to choose covers from, for your audiobooks **and your ebooks**. Add them on the page or under `settings.artwork_sources`. See the guide, section 11.1.
+  - **Scan sources** matches every image to your books: by ASIN or ISBN in the name, otherwise by title and author (`Author - Title`, `Title - Author`, `Author/Title/cover.jpg`).
+  - **Matched artwork**: the cover now next to the proposed one, with **Set cover**, **Dismiss** and **Set selected covers**; filters for audiobooks/ebooks, title and state.
+  - **Match by hand**: pick any image and any book.
+  - **Covers set here**, with **Remove** to put back the cover from before.
+  - Audiobook covers go into the asset folder (so the covers step keeps them, with overlays). Ebook covers are changed through CWA (new `ebooks.cwa_username` / `cwa_password`), every other field sent back unchanged; the earlier cover is kept.
+- Nothing changes for existing setups: without `artwork_sources` the page shows only how to add one.
+- API: `/api/artwork`, `/api/artwork/scan`, `/apply`, `/remove`, `/dismiss`, `/books`, `/images`, `/image`, `/cover/...`, `PUT /api/artwork/sources`.
+
 ## 1.22.0 (2026-12-16)
 
 - **Ebooks**: a new `ebooks:` section for a Calibre library run by Calibre-Web Automated (CWA), and an **Ebooks** page. CWA stays the only writer of the library: shelfkeeper reads `metadata.db` read-only. See the guide, section 18.
