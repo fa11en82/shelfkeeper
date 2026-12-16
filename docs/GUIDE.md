@@ -750,6 +750,20 @@ The Collections page lists **every collection in Audiobookshelf** for the librar
 
 **Suggested collections** are series universes: an Audible series (or a series in your books' own metadata) that takes in two or more of your series, like *The Cosmere* for *Mistborn* and *The Stormlight Archive*. **Create collection** (you can rename it) keeps a collection of every book of those series, oldest first. Books that arrive later join it, and so do other series of the universe found later. It's made by the next collections step (not in dry run); **Remove** under **Universe collections you made** stops keeping it (with `delete_removed_collections`, the step then deletes it from ABS; the books stay). A `collections:` rule of the same name wins. Universes are found when suggestions are built (15): each of your series is looked up on Audible once (up to 150 a day, kept in `state.json`), so a big library's list fills in over a few days. Kept in `state.json` under `universes`.
 
+
+### 10.2 Your collections, made in the web UI (1.24.0)
+
+The **Your collections** card on the **Collections** page keeps collections without editing the config:
+
+- **Hand-picked collections** hold the books you put in them. **New collection** makes one: a name, a description, and books found by searching your library (title, author, series or ASIN). In the editor you add, remove and reorder books, and rename it.
+- **Your Audiobookshelf collections are imported** as hand-picked collections by the collections step (or straight away with **Import from Audiobookshelf**): every ABS collection that no rule (config, dynamic, universe or web-UI rule) makes. Changes made in Audiobookshelf still count: each sync compares both sides with the last sync, takes over books added or removed in ABS, then sends your edits.
+- **+ Collection** on the **Wanted** list and on **Suggestions** adds that book to a hand-picked collection (or a new one). A book that isn't in the library yet **waits** and joins once a book with its ASIN, or its title by the same author, is in the library (checked by every collections step).
+- **Rule collections** (**New rule collection**) fill themselves from conditions, like a `collections:` rule in config.yml: author, narrator, series, genre, tag, title, publisher, language, decade (is, is not, contains, doesn't contain, regex; several values with `|`), year, length, added or published within, in a series, abridged, explicit, has a cover; all or any of them; sort, at most, at least, and whether books that stop matching leave. **Preview** shows what matches. They're made by the collections step, exactly like config rules; a config rule of the same name wins.
+- **Delete** deletes the collection from Audiobookshelf (the books stay). **Forget** stops keeping a hand-picked collection here and leaves it in Audiobookshelf as it is; it isn't imported again unless you click **keep again**.
+- Changes go to Audiobookshelf straight away, as a short job. With **dry run** on, your edits are kept but Audiobookshelf isn't changed: the collection shows **changes not sent** until a collections step runs without dry run.
+
+Kept in `state/state.json` (`lists`, `ui_rules`, `lists_forgotten`), so they're in the backups.
+
 ## 13. Troubleshooting
 
 | Log message | Cause and fix |
@@ -928,6 +942,14 @@ A key works only on `/api/` and can't add or remove connections. A **Calendar ap
 | `GET /api/wanted/search?library=&by=&q=` | Search Audible's catalog for the wanted list: `by` is `title`, `author` or `series`. Each result has `asin`, `title`, `authors`, `narrators`, `series`, `sequence`, `series_asin`, `series_list` (every series the book is in: `title`, `asin`, `sequence`), `release_date`, `runtime` (minutes), `url`, `in_library`, `on_list`, `upcoming`. `by=series&series=<series ASIN>&q=<name>` lists that one series (**Want series**). |
 | `GET /api/suggestions` | The Suggestions page: `libraries` (per library `built`, `genres`, `authors_top`, `seeds`, `because`, `authors`, `dismissed`) and `series` (missing books not on the wanted list). |
 | `GET /api/collections/abs` | Every collection in ABS for your libraries: `library`, `name`, `books`, `description`, `made_by`, `rule`, `updated`. |
+| `GET /api/lists?library=` | Your collections: hand-picked `lists` (items, pending, imported, in_abs, unsynced) and web-UI `rules`. |
+| `GET /api/lists/books?library=&q=` | Search the library for books to add. |
+| `POST /api/lists/save` | `{"library", "kind": "list"\|"rule", "name", "old_name", "description", "books" or "spec"}`: create, rename or change. |
+| `POST /api/lists/add` | `{"library", "name", "books": [{"item_id"} or {"asin", "title", "authors"}], "source"}`: books not in the library wait. |
+| `POST /api/lists/edit` | `{"library", "name", "remove": [ids], "remove_pending": [i], "move": {"id", "by"}}`. |
+| `POST /api/lists/delete` | `{"library", "name", "kind", "mode": "delete"\|"forget"}`. |
+| `POST /api/lists/import` | Import your ABS collections now; `{"again": [names]}` imports forgotten ones again. |
+| `POST /api/collections/preview` | `{"library", "name", "spec"}`: the books a rule would hold. |
 | `POST /api/collections/universe`, `/remove` | `{"library", "name", "series": [...], "asin"}`: keep a universe collection; `remove` `{"library", "name"}`. |
 | `POST /api/follow`, `/api/follow/remove` | `{"library", "asin", "title"}`: follow an Audible series (its future releases go on the wanted list); `remove` `{"library", "asin"}`. `GET /api/wanted` also returns `follow` and the config's `watched` series. |
 | `GET /api/backups`, `POST /api/backups` | The backups, the schedule and `config.yml.bak`; `POST` makes one now. Password only (API keys get 403), like every `/api/backups` address. |

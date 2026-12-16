@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.24.0 (2026-12-16)
+
+- **Your collections** on the **Collections** page: keep collections from the web UI, not only in config.yml. See the guide, section 10.2.
+  - **Your Audiobookshelf collections are imported** to edit here (every one no rule makes). Changes made in ABS still count: both sides are merged at each sync.
+  - **New collection**: hand-picked books, found by searching your library; add, remove, reorder, rename.
+  - **New rule collection**: conditions (author, series, genre, narrator, length, year, added… is / is not / contains / regex), all or any, sort, limits; **Preview** before saving. Made by the collections step like config rules.
+  - **+ Collection** on the **Wanted** list and **Suggestions**: books not in the library yet wait and join when they arrive.
+  - **Delete** (from ABS too) or **Forget** (leave it in ABS, stop keeping it here).
+- The collections step syncs your collections after the rule collections.
+- API: `/api/lists`, `/api/lists/books`, `/save`, `/add`, `/edit`, `/delete`, `/import`, `/api/collections/preview`.
+
 ## 1.23.0 (2026-12-16)
 
 - **Artwork sources** on the **Covers & artwork** page (was Covers): folders of cover images (a local disk, or a NAS share mounted on the host) to choose covers from, for your audiobooks **and your ebooks**. Add them on the page or under `settings.artwork_sources`. See the guide, section 11.1.

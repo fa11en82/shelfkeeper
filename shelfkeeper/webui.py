@@ -1116,6 +1116,270 @@ def create_app(runner, config_path):
         finally:
             runner._lock.release()
 
+    # -------------------------------------------------- your collections --
+    book_cache = {}
+
+    def _lib_books(cfg, lib_name, fresh=False):
+        """[Book] of one ABS library, cached 2 minutes for the Collections page."""
+        from .api import ABS
+        from .items import Book
+        hit = book_cache.get(lib_name)
+        if hit and not fresh and time.time() - hit[0] < 120:
+            return hit[1]
+        api_ = ABS(cfg.url, cfg.token, timeout=cfg.settings["request_timeout"], dry_run=True)
+        lib = next((l for l in api_.libraries() if l["name"] == lib_name), None)
+        if lib is None:
+            raise ConfigError(f"library '{lib_name}' not found in Audiobookshelf")
+        books = [b for b in (Book.from_api(i) for i in api_.items(lib["id"])) if not b.missing]
+        book_cache[lib_name] = (time.time(), books)
+        return books
+
+    def _brief(b):
+        return {"id": b.id, "title": b.title, "authors": b.authors, "asin": b.asin or "",
+                "series": ", ".join(f"{s.name}{' #' + s.sequence if s.sequence else ''}" for s in b.series[:2]),
+                "cover": bool(b.cover_path)}
+
+    @app.get("/api/lists")
+    def lists_view():
+        from . import lists as L
+        try:
+            cfg = load(config_path)
+        except ConfigError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        lib = request.args.get("library") or next(iter(cfg.libraries), "")
+        st = State(state_dir).data
+        out, err = [], None
+        try:
+            by_id = {b.id: b for b in _lib_books(cfg, lib)}
+        except (ConfigError, ABSError, requests.RequestException) as e:
+            by_id, err = {}, str(e)
+        for name, l in sorted(L.lists(st, lib).items(), key=lambda kv: kv[0].lower()):
+            items = [_brief(by_id[i]) if i in by_id else {"id": i, "title": "(not in the library any more)", "authors": []}
+                     for i in l.get("items") or []]
+            out.append({"name": name, "description": l.get("description") or "", "items": items,
+                        "pending": l.get("pending") or [], "imported": bool(l.get("imported")),
+                        "in_abs": bool(l.get("id")), "unsynced": not l.get("id") or (l.get("items") or []) != (l.get("base") or [])})
+        rules = [{"name": n, **spec} for n, spec in sorted(L.ui_rules(st, lib).items(), key=lambda kv: kv[0].lower())]
+        return jsonify(ok=True, library=lib, libraries=list(cfg.libraries), lists=out, rules=rules,
+                       config_rules=sorted((cfg.libraries.get(lib).collections or {}) if lib in cfg.libraries else []),
+                       forgotten=(st.get("lists_forgotten") or {}).get(lib, []),
+                       dry_run=cfg.settings["dry_run"], error=err)
+
+    @app.get("/api/lists/books")
+    def lists_books():
+        from .ebooks import fold
+        try:
+            cfg = load(config_path)
+            books = _lib_books(cfg, request.args.get("library") or next(iter(cfg.libraries), ""))
+        except (ConfigError, ABSError, requests.RequestException) as e:
+            return jsonify(ok=False, error=str(e)), 400
+        words = fold(request.args.get("q", "")).split()
+        if not words:
+            return jsonify(ok=True, books=[])
+        hits = [b for b in books if all(w in fold(f"{b.title} {' '.join(b.authors)} {' '.join(s.name or '' for s in b.series)} {b.asin or ''}")
+                                        for w in words)]
+        return jsonify(ok=True, books=[_brief(b) for b in hits[:50]], more=len(hits) > 50)
+
+    @app.post("/api/collections/preview")
+    def collections_preview():
+        from . import lists as L
+        from .collections import _finish, _single_series
+        from .items import matches
+        body = request.get_json(silent=True) or {}
+        spec = body.get("spec") or {}
+        try:
+            cfg = load(config_path)
+            L.check_rule(body.get("name") or "preview", spec, ConfigError)
+            books = _lib_books(cfg, body.get("library") or next(iter(cfg.libraries), ""))
+        except (ConfigError, ABSError, requests.RequestException) as e:
+            return jsonify(ok=False, error=str(e)), 400
+        sel = [b for b in books if matches(b, spec.get("filter"))]
+        d = _finish(sel, spec, _single_series(spec.get("filter")), {"value": body.get("name") or ""})
+        by_id = {b.id: b for b in sel}
+        return jsonify(ok=True, count=len(d.ids), minimum=d.minimum, description=d.description,
+                       books=[_brief(by_id[i]) for i in d.ids[:60]])
+
+    def _lists_job(label, lib_name, edit, kind="list", names=None):
+        """Run edit(state, owned) under the run lock, then sync that library's collections with ABS."""
+        from . import lists as L
+        from .collections import sync_collections
+        from .items import Book
+
+        def job(cfg, api, state, notifier):
+            dry = cfg.settings.get("dry_run", False)
+            api.dry_run = dry
+            lib = next((l for l in api.libraries() if l["name"] == lib_name), None)
+            if lib is None or lib_name not in cfg.libraries:
+                raise ConfigError(f"library '{lib_name}' isn't in both the config and Audiobookshelf")
+            books = [b for b in (Book.from_api(i) for i in api.items(lib["id"])) if not b.missing]
+            owned = (*L._owned(books), {b.id for b in books})
+            edit(api, lib, state, owned, dry)
+            state.save()                            # your edit is kept even in dry run; ABS follows dry run
+            if kind == "rule":
+                rule_names = sync_collections(api, lib, books, cfg.libraries[lib_name], state, cfg.settings)
+            else:
+                from .collections import build_desired, universe_rules
+                rule_names = set(build_desired(books, cfg.libraries[lib_name], universe_rules(state.data, lib_name),
+                                               L.ui_rules(state.data, lib_name)))
+            L.sync_lists(api, lib, books, state, rule_names, dry, only=names)
+            state.save()
+            book_cache.pop(lib_name, None)
+        if not runner.start_job(label + (" (dry run)" if load(config_path).settings["dry_run"] else ""), job):
+            return jsonify(ok=False, error="a run is in progress; try again in a moment"), 409
+        return jsonify(ok=True, started=label)
+
+    def _body_lib(body):
+        cfg = load(config_path)
+        lib = str(body.get("library") or next(iter(cfg.libraries), ""))
+        if lib not in cfg.libraries:
+            raise ConfigError(f"library '{lib}' isn't in the config")
+        return cfg, lib
+
+    @app.post("/api/lists/save")
+    def lists_save():
+        """Create or change one of your collections. {library, kind: list|rule, name, old_name, description, spec}."""
+        from . import lists as L
+        body = request.get_json(silent=True) or {}
+        try:
+            cfg, lib = _body_lib(body)
+            name = str(body.get("name") or "").strip()
+            old = str(body.get("old_name") or "").strip() or None
+            kind = body.get("kind", "list")
+            if not name:
+                raise ConfigError("give the collection a name")
+            if name in (cfg.libraries[lib].collections or {}):
+                raise ConfigError(f"'{name}' is a collection in config.yml; pick another name")
+            st = State(state_dir).data
+            if kind == "rule":
+                spec = {k: v for k, v in (body.get("spec") or {}).items() if v not in (None, "", [])}
+                if body.get("description") is not None:
+                    spec["description"] = body["description"] or None
+                    spec = {k: v for k, v in spec.items() if v is not None}
+                L.check_rule(name, spec, ConfigError)
+                if name != old and (name in L.ui_rules(st, lib) or name in L.lists(st, lib)):
+                    raise ConfigError(f"you already have a collection called '{name}'")
+            else:
+                if name != old and (name in L.lists(st, lib) or name in L.ui_rules(st, lib)):
+                    raise ConfigError(f"you already have a collection called '{name}'")
+                if old and old not in L.lists(st, lib):
+                    raise ConfigError(f"no collection '{old}'")
+        except ConfigError as e:
+            return jsonify(ok=False, error=str(e)), 400
+
+        def edit(api, library, state, owned, dry):
+            if kind == "rule":
+                rules = state.data.setdefault("ui_rules", {}).setdefault(lib, {})
+                if old and old != name:
+                    rules.pop(old, None)
+                rules[name] = spec
+                return
+            ls = L.lists(state.data, lib)
+            if old:
+                lst = ls.pop(old)
+                lst["description"] = str(body.get("description") or "")
+                ls[name] = lst
+            else:
+                lst = ls.setdefault(name, L.new_list(str(body.get("description") or "")))
+                L.add_books(lst, body.get("books") or [], owned)
+        return _lists_job(f"collection '{name}': {'save' if old else 'create'}", lib, edit, kind,
+                          None if kind == "rule" else [name])
+
+    @app.post("/api/lists/add")
+    def lists_add():
+        """Add books to one of your collections (made if new). {library, name, books: [{item_id} | {asin, title,
+        authors}], source}. Books not in the library wait until they are."""
+        from . import lists as L
+        body = request.get_json(silent=True) or {}
+        try:
+            cfg, lib = _body_lib(body)
+            name = str(body.get("name") or "").strip()
+            if not name:
+                raise ConfigError("pick or name a collection")
+            if name in (cfg.libraries[lib].collections or {}) or name in L.ui_rules(State(state_dir).data, lib):
+                raise ConfigError(f"'{name}' is a rule collection; books can be added only to hand-picked ones")
+            books = [b for b in body.get("books") or [] if isinstance(b, dict) and (b.get("item_id") or b.get("title"))][:500]
+            if not books:
+                raise ConfigError("no books to add")
+        except ConfigError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        for b in books:
+            b.setdefault("source", body.get("source") or "")
+
+        def edit(api, library, state, owned, dry):
+            lst = L.lists(state.data, lib).setdefault(name, L.new_list(str(body.get("description") or "")))
+            a, p = L.add_books(lst, books, owned)
+            log.info("[%s] collection '%s': %d book(s) added, %d waiting until they're in the library", lib, name, a, p)
+        return _lists_job(f"collection '{name}': add {len(books)} book(s)", lib, edit, "list", [name])
+
+    @app.post("/api/lists/edit")
+    def lists_edit():
+        """{library, name, remove: [item ids], remove_pending: [index], move: {id, by}} on a hand-picked collection."""
+        from . import lists as L
+        body = request.get_json(silent=True) or {}
+        try:
+            cfg, lib = _body_lib(body)
+            name = str(body.get("name") or "")
+            if name not in L.lists(State(state_dir).data, lib):
+                raise ConfigError(f"no collection '{name}'")
+        except ConfigError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        rm = {str(x) for x in body.get("remove") or []}
+        rmp = {int(x) for x in body.get("remove_pending") or [] if str(x).isdigit()}
+        mv = body.get("move") or {}
+
+        def edit(api, library, state, owned, dry):
+            lst = L.lists(state.data, lib)[name]
+            lst["items"] = [i for i in lst["items"] if i not in rm]
+            lst["pending"] = [p for i, p in enumerate(lst["pending"]) if i not in rmp]
+            if mv.get("id") in lst["items"]:
+                i = lst["items"].index(mv["id"])
+                j = max(0, min(len(lst["items"]) - 1, i + int(mv.get("by") or 0)))
+                lst["items"].insert(j, lst["items"].pop(i))
+        return _lists_job(f"collection '{name}': edit", lib, edit, "list", [name])
+
+    @app.post("/api/lists/delete")
+    def lists_delete():
+        """{library, name, kind: list|rule, mode: delete|forget}."""
+        from . import lists as L
+        body = request.get_json(silent=True) or {}
+        try:
+            cfg, lib = _body_lib(body)
+        except ConfigError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        name, kind, mode = str(body.get("name") or ""), body.get("kind", "list"), body.get("mode", "delete")
+        st = State(state_dir).data
+        if (kind == "rule" and name not in L.ui_rules(st, lib)) or (kind != "rule" and name not in L.lists(st, lib)):
+            return jsonify(ok=False, error=f"no collection '{name}'"), 404
+
+        def edit(api, library, state, owned, dry):
+            if kind == "rule":
+                state.data["ui_rules"][lib].pop(name, None)     # the collections step deletes the collection it made
+                return
+            lst = L.lists(state.data, lib).pop(name)
+            if mode == "forget":
+                L.forgotten(state.data, lib).append(name)
+                log.info("[%s] collection '%s' is no longer kept here (left in Audiobookshelf)", lib, name)
+            elif lst.get("id"):
+                api.delete_collection(lst["id"], name)
+                log.info("[%s] deleted collection '%s'", lib, name)
+        return _lists_job(f"collection '{name}': {mode}", lib, edit, kind, [] if kind != "rule" else None)
+
+    @app.post("/api/lists/import")
+    def lists_import():
+        """Import your Audiobookshelf collections (all, or those forgotten earlier when {"again": [...]})."""
+        from . import lists as L
+        body = request.get_json(silent=True) or {}
+        try:
+            cfg, lib = _body_lib(body)
+        except ConfigError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        again = [str(x) for x in body.get("again") or []]
+
+        def edit(api, library, state, owned, dry):
+            f = L.forgotten(state.data, lib)
+            f[:] = [n for n in f if n not in again]
+        return _lists_job("import collections from Audiobookshelf", lib, edit, "list", [])
+
     # ------------------------------------------------------------ artwork --
     def _img(data, w):
         from . import artsources
