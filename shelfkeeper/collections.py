@@ -61,7 +61,7 @@ def _universe_books(books, series_names):
     return [b for b in books if any(" ".join((s.name or "").lower().split()) in want for s in b.series)]
 
 
-def build_desired(books, lib_cfg, universes=None):
+def build_desired(books, lib_cfg, universes=None, ui_rules=None):
     desired = {}
 
     for name, u in (universes or {}).items():                 # config collections of the same name win
@@ -70,7 +70,7 @@ def build_desired(books, lib_cfg, universes=None):
                                  "description": f"Every book of {name}: " + ", ".join(u.get("series") or []) + "."},
                                 None, {"value": name})
 
-    for name, spec in lib_cfg.collections.items():
+    for name, spec in {**(ui_rules or {}), **lib_cfg.collections}.items():   # config wins over web-UI rules
         sel = [b for b in books if matches(b, spec.get("filter"))]
         desired[name] = _finish(sel, spec, _single_series(spec.get("filter")), {"value": name})
 
@@ -110,7 +110,8 @@ def build_desired(books, lib_cfg, universes=None):
 
 def sync_collections(api, library, books, lib_cfg, state, settings):
     lib_id, lib_name = library["id"], library["name"]
-    desired = build_desired(books, lib_cfg, universe_rules(state.data, lib_name))
+    from .lists import ui_rules
+    desired = build_desired(books, lib_cfg, universe_rules(state.data, lib_name), ui_rules(state.data, lib_name))
     existing = {}
     for c in api.collections(lib_id):
         existing.setdefault(c["name"], c)
@@ -189,7 +190,7 @@ def sync_collections(api, library, books, lib_cfg, state, settings):
         if col and col["id"] == m["id"] and not m.get("adopted") and settings["delete_removed_collections"]:
             try:
                 api.delete_collection(col["id"], name)
-                log.info("deleted '%s' (no longer in config)", name)
+                log.info("deleted '%s' (its rule was removed)", name)
                 stats["deleted"] += 1
             except ABSError as e:
                 log.error("delete '%s': %s", name, e)
@@ -198,3 +199,4 @@ def sync_collections(api, library, books, lib_cfg, state, settings):
         managed.pop(name)
 
     log.info("[%s] collections: %s", lib_name, ", ".join(f"{k} {v}" for k, v in stats.items()))
+    return set(desired)

@@ -94,8 +94,10 @@ class ABS:
             return
         self._req("POST", f"/api/collections/{collection_id}/batch/remove", json={"books": book_ids})
 
-    def update_collection(self, collection_id, name, books=None, description=None):
+    def update_collection(self, collection_id, name, books=None, description=None, new_name=None):
         body = {}
+        if new_name is not None:
+            body["name"] = new_name
         if books is not None:
             body["books"] = books  # reorders existing members only
         if description is not None:

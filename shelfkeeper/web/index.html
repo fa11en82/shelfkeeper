@@ -133,6 +133,10 @@ select, textarea, input[type=text], input[type=search] { font: inherit; color: v
 .field > label { font-weight: 600; padding-top: 6px; }
 .field .req { color: var(--bad); margin-left: 2px; }
 .field input[type=text], .field input[type=password], .field input[type=number], .field select, .field textarea { width: 100%; max-width: 460px; }
+/* Your collections */
+.fld { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.fld > span .hint { margin: 0; }
+#lsItems td, #lsHits td { padding: 4px 6px; vertical-align: middle; }
 /* What's new window */
 .modalback { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 20px; }
 .modalback.hidden { display: none; }
@@ -510,6 +514,43 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
   <section id="tab-collections" class="hidden">
     <div class="card fnhead" data-fn="collections"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn" data-runstep="collections">Run collections now</button><button class="btn hidden" data-clear="collections">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
     <div class="stack"><div class="card">
+        <h2>Your collections</h2>
+        <p class="hint" style="margin-top:0"><b>Hand-picked</b> collections hold the books you put in them: your own Audiobookshelf collections are imported here to edit (changes made in ABS still count), and books from the Wanted list or Suggestions that aren't in the library yet wait and join once they arrive. <b>Rule</b> collections fill themselves from filters, like the <code>collections:</code> rules in config.yml. Changes go to Audiobookshelf right away (dry run: only previewed).</p>
+        <div class="actions" style="margin:0 0 8px"><select id="lsLib" aria-label="Library" class="hidden"></select>
+          <button class="btn primary" id="lsNew">New collection</button><button class="btn" id="lsNewRule">New rule collection</button>
+          <button class="btn" id="lsImport">Import from Audiobookshelf</button><input type="search" id="lsQ" placeholder="Filter" style="min-width:200px"><span class="msg" id="lsMsg"></span></div>
+        <div class="scroll" style="max-height:520px"><table><thead><tr><th>Collection</th><th>Kind</th><th>Books</th><th>Audiobookshelf</th><th></th></tr></thead>
+          <tbody id="lsBody"></tbody></table></div>
+        <p class="hint hidden" id="lsForgot"></p>
+      </div>
+      <div class="card hidden" id="lsEd">
+        <div class="mhead" style="display:flex;align-items:center;gap:10px"><h2 id="lsEdTitle" style="margin:0">New collection</h2><span class="grow"></span><button class="btn" id="lsEdClose">Close</button></div>
+        <div class="awcols" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin:10px 0">
+          <label class="fld">Name<input type="text" id="lsName" maxlength="200"></label>
+          <label class="fld"><span>Description <span class="hint">(optional)</span></span><input type="text" id="lsDesc" maxlength="2000"></label>
+        </div>
+        <div id="lsListEd">
+          <h3 style="margin:8px 0 4px;font-size:15px">Books <span class="hint" id="lsCount"></span></h3>
+          <div class="scroll" style="max-height:420px"><table><tbody id="lsItems"></tbody></table></div>
+          <div class="actions" style="margin:10px 0 4px"><input type="search" id="lsFind" placeholder="Add books: search your library by title, author, series or ASIN" style="min-width:360px"><span class="msg" id="lsFindMsg"></span></div>
+          <div class="scroll" style="max-height:300px"><table><tbody id="lsHits"></tbody></table></div>
+        </div>
+        <div id="lsRuleEd" class="hidden">
+          <div class="actions" style="margin:6px 0">Books that match <select id="lsMatch"><option value="all">all</option><option value="any">any</option></select> of these:</div>
+          <div id="lsConds"></div>
+          <div class="actions" style="margin:6px 0"><button class="btn" id="lsAddCond">+ Condition</button></div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:10px 0">
+            <label class="fld">Sort<select id="lsSort"></select></label>
+            <label class="fld"><span>At most <span class="hint">(books, optional)</span></span><input id="lsLimit" type="number" min="1"></label>
+            <label class="fld"><span>At least <span class="hint">(else not made)</span></span><input id="lsMin" type="number" min="1" value="1"></label>
+            <label class="fld">Books that stop matching<select id="lsSync"><option value="sync">leave the collection</option><option value="append">stay in it</option></select></label>
+          </div>
+          <div class="actions" style="margin:6px 0"><button class="btn" id="lsPreview">Preview</button><span class="msg" id="lsPrevMsg"></span></div>
+          <div class="hint" id="lsPrev" style="margin:0"></div>
+        </div>
+        <div class="actions" style="margin:12px 0 0"><button class="btn primary" id="lsSave">Create</button><span class="msg" id="lsEdMsg"></span></div>
+      </div>
+      <div class="card">
         <h2>Suggested collections</h2>
         <p class="hint" style="margin-top:0">Series of yours that belong to one bigger universe, like Mistborn and The Stormlight Archive in The Cosmere (from Audible's catalog and your books' own series). <b>Create collection</b> keeps a collection of every book of those series, oldest first: books that arrive later join it, and so do other series of the universe found later. It's made in Audiobookshelf by the next collections step (not in dry run). Found when suggestions are built (Suggestions page), up to 150 of your series a day.</p>
         <div class="scroll" style="max-height:560px"><table><thead><tr><th>Collection</th><th>Your series in it</th><th>Books</th><th></th></tr></thead>
@@ -933,6 +974,18 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
 </main>
 </div>
 
+<div id="atcBack" class="modalback hidden" role="presentation">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="atcTitle" style="width:min(520px,100%)">
+    <div class="mhead"><h2 id="atcTitle">Add to collection</h2><button class="btn" id="atcClose" aria-label="Close">×</button></div>
+    <div class="mbody">
+      <p id="atcWhat" style="margin-top:0"></p>
+      <label class="fld">Collection<select id="atcSel"></select></label>
+      <label class="fld hidden" id="atcNewWrap" style="margin-top:8px">Name of the new collection<input type="text" id="atcNew" maxlength="200"></label>
+      <p class="hint" id="atcNote"></p>
+    </div>
+    <div class="actions" style="justify-content:flex-end;margin:0"><span class="msg" id="atcMsg"></span><button class="btn primary" id="atcOk">Add</button></div>
+  </div>
+</div>
 <div id="newsBack" class="modalback hidden" role="presentation">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="newsTitle">
     <div class="mhead"><h2 id="newsTitle">What's new</h2><button class="btn" id="newsClose" aria-label="Close">×</button></div>
@@ -1024,7 +1077,7 @@ function showPage(t) {
     const b = document.querySelector(`.subnav button[data-sub="${sub || "general"}"]`); if (b) b.click(); }
   if (["overview", "intake", "metadata", "folders", "collections", "covers"].includes(t)) loadHistory();
   if (t === "suggestions") loadSuggestions();
-  if (t === "collections") loadUniverses(loadAbsCollections());
+  if (t === "collections") { loadLists(); loadUniverses(loadAbsCollections()); }
   if (t === "wanted" || t === "calendar") loadWanted();
   if (t === "runs") loadJobs();
   if (t === "intake" || t === "folders") loadReview();
@@ -1924,6 +1977,250 @@ function renderAbsCollections() {
 }
 $("absColQ").addEventListener("input", renderAbsCollections);
 
+
+// ------------------------------------------------------- your collections
+let ls = { lists: [], rules: [], library: "", libraries: [], dry_run: false }, lsEd = null;   // lsEd: {kind, name|null, items, pending}
+const FILTER_FIELDS = [
+  ["author", "Author", "text"], ["narrator", "Narrator", "text"], ["series", "Series", "text"], ["genre", "Genre", "text"],
+  ["tag", "Tag", "text"], ["title", "Title", "text"], ["publisher", "Publisher", "text"], ["language", "Language", "text"],
+  ["decade", "Decade (e.g. 1980s)", "text"], ["year_min", "Published in or after (year)", "num"], ["year_max", "Published in or before (year)", "num"],
+  ["published_within_years", "Published in the last … years", "num"], ["added_within_days", "Added in the last … days", "num"],
+  ["added_before_days", "Added more than … days ago", "num"], ["duration_min", "At least … hours long", "num"],
+  ["duration_max", "At most … hours long", "num"], ["has_series", "Is in a series", "bool"], ["abridged", "Is abridged", "bool"],
+  ["explicit", "Is explicit", "bool"], ["has_cover", "Has a cover", "bool"]];
+const SORTS = [["title.asc", "Title"], ["author.asc", "Author"], ["series.asc", "Series order"], ["published.asc", "Oldest first"],
+  ["published.desc", "Newest first"], ["added.desc", "Recently added"], ["duration.desc", "Longest first"], ["narrator.asc", "Narrator"]];
+const lsMsg = (id, t, cls) => { $(id).className = "msg" + (cls ? " " + cls : ""); $(id).textContent = t; };
+async function loadLists() {
+  let d;
+  try { d = await api("/api/lists" + (ls.library ? "?library=" + encodeURIComponent(ls.library) : "")); } catch (e) { lsMsg("lsMsg", String(e), "bad"); return; }
+  if (!d.ok) { lsMsg("lsMsg", d.error, "bad"); return; }
+  ls = d;
+  $("lsLib").innerHTML = d.libraries.map((l) => `<option${l === d.library ? " selected" : ""}>${esc(l)}</option>`).join("");
+  $("lsLib").classList.toggle("hidden", d.libraries.length < 2);
+  if (d.error) lsMsg("lsMsg", "Audiobookshelf: " + d.error, "bad");
+  $("lsForgot").classList.toggle("hidden", !d.forgotten.length);
+  $("lsForgot").innerHTML = d.forgotten.length ? `Not kept here (left alone in Audiobookshelf): ${d.forgotten.map((n) => `${esc(n)} <a href="#" data-lsagain="${esc(n)}">keep again</a>`).join(", ")}` : "";
+  renderLists();
+  if (lsEd && lsEd.kind === "list" && lsEd.name) {             // refresh the open editor
+    const l = ls.lists.find((x) => x.name === lsEd.name);
+    if (l) { lsEd.items = l.items; lsEd.pending = l.pending; renderLsItems(); }
+  }
+}
+function renderLists() {
+  const q = $("lsQ").value.trim().toLowerCase();
+  const rows = [...ls.lists.map((l, i) => ({ ...l, kind: "list", i })), ...ls.rules.map((r, i) => ({ ...r, kind: "rule", i }))]
+    .filter((r) => !q || r.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
+  $("lsBody").innerHTML = rows.length ? rows.map((r) => {
+    const books = r.kind === "list" ? `${r.items.length}${r.pending.length ? ` <span class="hint">+ ${r.pending.length} waiting</span>` : ""}` : `<span class="hint">by rule</span>`;
+    const abs = r.kind === "rule" ? `<span class="hint">made by the collections step</span>`
+      : r.in_abs ? (r.unsynced ? `<span class="pill dry">changes not sent${ls.dry_run ? " (dry run)" : ""}</span>` : `<span class="pill ok">in sync</span>`)
+      : `<span class="pill dry">${r.items.length ? "not made yet" + (ls.dry_run ? " (dry run)" : "") : "made when a book is in it"}</span>`;
+    return `<tr><td><b style="font-weight:600">${esc(r.name)}</b>${r.description ? `<div class="hint" style="margin:0">${esc(String(r.description).slice(0, 140))}</div>` : ""}</td>` +
+      `<td>${r.kind === "rule" ? "Rules" : r.imported ? "Hand-picked <span class=\"hint\">(imported)</span>" : "Hand-picked"}</td><td>${books}</td><td>${abs}</td>` +
+      `<td style="white-space:nowrap;text-align:right"><button class="btn" data-lsed="${r.kind}:${r.i}">Edit</button> ` +
+      (r.kind === "list" && r.in_abs ? `<button class="btn" data-lsforget="${r.i}" title="Stop keeping it here; it stays in Audiobookshelf">Forget</button> ` : "") +
+      `<button class="btn danger" data-lsdel="${r.kind}:${r.i}">Delete</button></td></tr>`;
+  }).join("") : `<tr><td colspan="5" class="empty">${ls.lists.length + ls.rules.length ? "Nothing matches" : "None yet. Your collections in Audiobookshelf are imported by the next collections step, or now with Import from Audiobookshelf."}</td></tr>`;
+}
+function lsAfterJob(msgId, text) {               // edits run as a short job: show it, then reload twice
+  lsMsg(msgId, text + (ls.dry_run ? " (dry run: Audiobookshelf isn't changed)" : ""), "ok");
+  setTimeout(loadLists, 1500); setTimeout(() => { loadLists(); loadAbsCollections(); }, 5000);
+}
+async function lsPost(path, body, msgId, text) {
+  const d = await api(path, { method: "POST", body: JSON.stringify({ library: ls.library, ...body }) });
+  if (!d.ok) { lsMsg(msgId, d.error, "bad"); return false; }
+  lsAfterJob(msgId, text); return true;
+}
+function openLsEd(kind, src) {
+  lsEd = { kind, name: src ? src.name : null, items: src && src.items ? [...src.items] : [], pending: src && src.pending ? [...src.pending] : [] };
+  $("lsEd").classList.remove("hidden");
+  $("lsEdTitle").textContent = src ? `Edit "${src.name}"` : kind === "rule" ? "New rule collection" : "New collection";
+  $("lsName").value = src ? src.name : ""; $("lsDesc").value = src ? (src.description || "") : "";
+  $("lsListEd").classList.toggle("hidden", kind !== "list"); $("lsRuleEd").classList.toggle("hidden", kind !== "rule");
+  $("lsSave").textContent = src ? "Save" : "Create"; lsMsg("lsEdMsg", ""); $("lsHits").innerHTML = ""; $("lsFind").value = "";
+  if (kind === "rule") {
+    $("lsSort").innerHTML = SORTS.map(([v, t]) => `<option value="${v}"${(src && src.sort || "title.asc") === v ? " selected" : ""}>${t}</option>`).join("");
+    $("lsLimit").value = src && src.limit || ""; $("lsMin").value = src && src.minimum_items || 1; $("lsSync").value = src && src.sync_mode || "sync";
+    const f = src ? src.filter || {} : {};
+    const parts = f.any ? (($("lsMatch").value = "any"), f.any) : f.all ? (($("lsMatch").value = "all"), f.all) : (($("lsMatch").value = "all"), Object.entries(f).map(([k, v]) => ({ [k]: v })));
+    $("lsConds").innerHTML = "";
+    parts.forEach((p) => addCond(p)); if (!parts.length) addCond();
+    $("lsPrev").innerHTML = ""; lsMsg("lsPrevMsg", "");
+  } else renderLsItems();
+  $("lsName").focus(); $("lsEd").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function addCond(part) {                            // part: {key: value} or {not: {key: value}}
+  let neg = false, key = "author", val = "";
+  if (part) { if (part.not) { neg = true; part = part.not; } [key, val] = Object.entries(part)[0] || ["author", ""]; }
+  let mode = "is", base = key;
+  if (key.endsWith("_contains")) { mode = "contains"; base = key.slice(0, -9); } else if (key.endsWith("_regex")) { mode = "regex"; base = key.slice(0, -6); }
+  const row = document.createElement("div"); row.className = "actions lscond"; row.style.margin = "4px 0";
+  row.innerHTML = `<select class="cf">${FILTER_FIELDS.map(([k, t]) => `<option value="${k}"${k === base ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>` +
+    `<select class="cm"></select><input class="cv" style="min-width:220px"><button class="btn" title="Remove this condition">×</button>`;
+  $("lsConds").appendChild(row);
+  const sync = () => {
+    const t = (FILTER_FIELDS.find((f) => f[0] === row.querySelector(".cf").value) || [])[2];
+    const cm = row.querySelector(".cm"), cur = cm.value || (neg ? (mode === "contains" ? "ncontains" : "not") : mode);
+    cm.innerHTML = t === "text" ? [["is", "is"], ["not", "is not"], ["contains", "contains"], ["ncontains", "doesn't contain"], ["regex", "matches (regex)"]]
+      .map(([v, x]) => `<option value="${v}"${v === cur ? " selected" : ""}>${x}</option>`).join("")
+      : t === "bool" ? `<option value="yes"${cur !== "no" ? " selected" : ""}>yes</option><option value="no"${cur === "no" ? " selected" : ""}>no</option>` : `<option value="num">=</option>`;
+    row.querySelector(".cv").classList.toggle("hidden", t === "bool"); cm.classList.toggle("hidden", t === "num"); row.querySelector(".cv").type = t === "num" ? "number" : "text";
+    row.querySelector(".cv").placeholder = t === "text" ? "value; several with |" : "";
+  };
+  if (typeof val === "boolean") mode = val ? "yes" : "no";
+  row.querySelector(".cv").value = typeof val === "boolean" ? "" : Array.isArray(val) ? val.join(" | ") : val;
+  sync(); if (typeof val === "boolean") row.querySelector(".cm").value = val ? "yes" : "no";
+  row.querySelector(".cf").onchange = () => { row.querySelector(".cm").value = ""; sync(); };
+  row.querySelector("button").onclick = () => row.remove();
+}
+function ruleSpec() {
+  const parts = [];
+  for (const row of document.querySelectorAll("#lsConds .lscond")) {
+    const k = row.querySelector(".cf").value, m = row.querySelector(".cm").value, raw = row.querySelector(".cv").value.trim();
+    const t = (FILTER_FIELDS.find((f) => f[0] === k) || [])[2];
+    if (t === "bool") { parts.push({ [k]: m === "yes" }); continue; }
+    if (!raw) continue;
+    if (t === "num") { parts.push({ [k]: Number(raw) }); continue; }
+    const vals = raw.split("|").map((x) => x.trim()).filter(Boolean), v = vals.length > 1 ? vals : vals[0];
+    const key = m === "contains" || m === "ncontains" ? k + "_contains" : m === "regex" ? k + "_regex" : k;
+    parts.push(m === "not" || m === "ncontains" ? { not: { [key]: v } } : { [key]: v });
+  }
+  const spec = { sort: $("lsSort").value, sync_mode: $("lsSync").value, minimum_items: Number($("lsMin").value) || 1 };
+  if ($("lsLimit").value) spec.limit = Number($("lsLimit").value);
+  if (parts.length === 1) spec.filter = parts[0];
+  else if (parts.length) spec.filter = { [$("lsMatch").value]: parts };
+  return spec;
+}
+function renderLsItems() {
+  const it = lsEd.items, pe = lsEd.pending;
+  $("lsCount").textContent = `${it.length} in the library${pe.length ? `, ${pe.length} waiting` : ""}`;
+  const saved = !!lsEd.name;
+  $("lsItems").innerHTML = (it.length || pe.length) ? it.map((b, i) => `<tr><td>${b.cover ? `<img src="/api/artwork/cover/audio/${encodeURIComponent(b.id)}?w=60" alt="" style="width:36px;height:36px;object-fit:cover;border-radius:4px" loading="lazy">` : ""}</td>` +
+      `<td><b style="font-weight:600">${esc(b.title)}</b><div class="hint" style="margin:0">${esc((b.authors || []).join(", "))}${b.series ? " · " + esc(b.series) : ""}</div></td>` +
+      `<td style="white-space:nowrap;text-align:right"><button class="btn" data-lsmv="${i}:-1" ${i ? "" : "disabled"} title="Move up">↑</button> <button class="btn" data-lsmv="${i}:1" ${i < it.length - 1 ? "" : "disabled"} title="Move down">↓</button> ` +
+      `<button class="btn danger" data-lsrm="${i}">Remove</button></td></tr>`).join("") +
+    pe.map((p, i) => `<tr><td></td><td><b style="font-weight:600">${esc(p.title)}</b><div class="hint" style="margin:0">${esc((p.authors || []).join(", "))} · <span class="pill dry" style="font-size:11px">waiting: joins when it's in the library</span>${p.source ? " · from " + esc(p.source) : ""}</div></td>` +
+      `<td style="text-align:right"><button class="btn danger" data-lsrmp="${i}">Remove</button></td></tr>`).join("")
+    : `<tr><td class="empty">No books yet: search below${saved ? "" : ", then Create"}, or use + Collection on the Wanted and Suggestions pages</td></tr>`;
+}
+let lsFindT = null;
+$("lsFind").addEventListener("input", () => {
+  clearTimeout(lsFindT);
+  lsFindT = setTimeout(async () => {
+    const q = $("lsFind").value.trim();
+    if (!q) { $("lsHits").innerHTML = ""; lsMsg("lsFindMsg", ""); return; }
+    const d = await api(`/api/lists/books?library=${encodeURIComponent(ls.library)}&q=${encodeURIComponent(q)}`);
+    if (!d.ok) { lsMsg("lsFindMsg", d.error, "bad"); return; }
+    lsMsg("lsFindMsg", d.books.length ? (d.more ? "first 50; type more to narrow" : "") : "nothing found");
+    const have = new Set(lsEd.items.map((b) => b.id));
+    lsEd.hits = d.books;
+    $("lsHits").innerHTML = d.books.map((b, i) => `<tr><td><b style="font-weight:600">${esc(b.title)}</b><div class="hint" style="margin:0">${esc(b.authors.join(", "))}${b.series ? " · " + esc(b.series) : ""}</div></td>` +
+      `<td style="text-align:right">${have.has(b.id) ? `<span class="hint">in it</span>` : `<button class="btn" data-lsadd="${i}">Add</button>`}</td></tr>`).join("");
+  }, 250);
+});
+$("lsEd").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-lsadd],button[data-lsrm],button[data-lsrmp],button[data-lsmv]");
+  if (!b || !lsEd) return;
+  const ds = b.dataset;
+  if (!lsEd.name) {                                 // new, not created yet: edit locally
+    if (ds.lsadd) lsEd.items.push(lsEd.hits[Number(ds.lsadd)]);
+    else if (ds.lsrm) lsEd.items.splice(Number(ds.lsrm), 1);
+    else if (ds.lsrmp) lsEd.pending.splice(Number(ds.lsrmp), 1);
+    else if (ds.lsmv) { const [i, by] = ds.lsmv.split(":").map(Number); const [x] = lsEd.items.splice(i, 1); lsEd.items.splice(i + by, 0, x); }
+    renderLsItems(); $("lsFind").dispatchEvent(new Event("input")); return;
+  }
+  b.disabled = true;
+  if (ds.lsadd) {
+    const h = lsEd.hits[Number(ds.lsadd)];
+    if (await lsPost("/api/lists/add", { name: lsEd.name, books: [{ item_id: h.id }], source: "library" }, "lsEdMsg", `Added "${h.title}"`)) { lsEd.items.push(h); renderLsItems(); b.outerHTML = `<span class="hint">in it</span>`; }
+  } else if (ds.lsrm) {
+    const it = lsEd.items[Number(ds.lsrm)];
+    if (await lsPost("/api/lists/edit", { name: lsEd.name, remove: [it.id] }, "lsEdMsg", `Removed "${it.title}"`)) { lsEd.items.splice(Number(ds.lsrm), 1); renderLsItems(); }
+  } else if (ds.lsrmp) {
+    if (await lsPost("/api/lists/edit", { name: lsEd.name, remove_pending: [Number(ds.lsrmp)] }, "lsEdMsg", "Removed")) { lsEd.pending.splice(Number(ds.lsrmp), 1); renderLsItems(); }
+  } else if (ds.lsmv) {
+    const [i, by] = ds.lsmv.split(":").map(Number), it = lsEd.items[i];
+    if (await lsPost("/api/lists/edit", { name: lsEd.name, move: { id: it.id, by } }, "lsEdMsg", "Moved")) { lsEd.items.splice(i, 1); lsEd.items.splice(i + by, 0, it); renderLsItems(); }
+  }
+});
+$("lsSave").addEventListener("click", async () => {
+  const name = $("lsName").value.trim();
+  if (!name) { lsMsg("lsEdMsg", "Give the collection a name", "bad"); return; }
+  const body = { kind: lsEd.kind, name, old_name: lsEd.name, description: $("lsDesc").value.trim() };
+  if (lsEd.kind === "rule") body.spec = ruleSpec();
+  else if (!lsEd.name) body.books = [...lsEd.items.map((b) => ({ item_id: b.id })), ...lsEd.pending];
+  $("lsSave").disabled = true;
+  const ok = await lsPost("/api/lists/save", body, "lsEdMsg", lsEd.name ? "Saved" : `"${name}" created`);
+  $("lsSave").disabled = false;
+  if (ok) { lsEd.name = name; $("lsEdTitle").textContent = `Edit "${name}"`; $("lsSave").textContent = "Save"; if (lsEd.kind === "list") renderLsItems(); }
+});
+$("lsPreview").addEventListener("click", async () => {
+  lsMsg("lsPrevMsg", "Checking your library…");
+  const d = await api("/api/collections/preview", { method: "POST", body: JSON.stringify({ library: ls.library, name: $("lsName").value.trim(), spec: ruleSpec() }) });
+  if (!d.ok) { lsMsg("lsPrevMsg", d.error, "bad"); $("lsPrev").innerHTML = ""; return; }
+  lsMsg("lsPrevMsg", `${d.count} book(s) match${d.count < d.minimum ? ` (fewer than ${d.minimum}: it wouldn't be made)` : ""}`, d.count ? "ok" : "");
+  $("lsPrev").innerHTML = d.books.map((b) => `${esc(b.title)} <span class="hint">· ${esc(b.authors.join(", "))}</span>`).join("<br>") + (d.count > d.books.length ? `<br>… and ${d.count - d.books.length} more` : "");
+});
+$("lsAddCond").addEventListener("click", () => addCond());
+$("lsEdClose").addEventListener("click", () => { lsEd = null; $("lsEd").classList.add("hidden"); });
+$("lsNew").addEventListener("click", () => openLsEd("list"));
+$("lsNewRule").addEventListener("click", () => openLsEd("rule"));
+$("lsImport").addEventListener("click", () => lsPost("/api/lists/import", {}, "lsMsg", "Importing your Audiobookshelf collections…"));
+$("lsLib").addEventListener("change", () => { ls.library = $("lsLib").value; lsEd = null; $("lsEd").classList.add("hidden"); loadLists(); });
+$("lsQ").addEventListener("input", renderLists);
+$("lsForgot").addEventListener("click", (e) => {
+  const a = e.target.closest("a[data-lsagain]"); if (!a) return; e.preventDefault();
+  lsPost("/api/lists/import", { again: [a.dataset.lsagain] }, "lsMsg", `"${a.dataset.lsagain}" is imported again`);
+});
+$("lsBody").addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const ds = b.dataset;
+  if (ds.lsed) { const [k, i] = ds.lsed.split(":"); openLsEd(k, k === "rule" ? ls.rules[Number(i)] : ls.lists[Number(i)]); }
+  else if (ds.lsforget) {
+    const l = ls.lists[Number(ds.lsforget)];
+    if (confirm(`Stop keeping "${l.name}" here? It stays in Audiobookshelf as it is, and isn't imported again.`))
+      lsPost("/api/lists/delete", { name: l.name, kind: "list", mode: "forget" }, "lsMsg", `"${l.name}" is no longer kept here`);
+  } else if (ds.lsdel) {
+    const [k, i] = ds.lsdel.split(":"), r = k === "rule" ? ls.rules[Number(i)] : ls.lists[Number(i)];
+    const q = k === "rule" ? `Delete the rule collection "${r.name}"? With delete_removed_collections on, the collections step deletes it from Audiobookshelf (the books stay).`
+      : `Delete "${r.name}"${r.in_abs ? " from Audiobookshelf" : ""}? The books stay in the library.`;
+    if (confirm(q)) lsPost("/api/lists/delete", { name: r.name, kind: k, mode: "delete" }, "lsMsg", `"${r.name}" deleted`);
+  }
+});
+
+// "+ Collection" on the Wanted and Suggestions pages
+let atc = null;
+async function addToCollection(library, books, source, what) {
+  atc = { library, books, source };
+  let d;
+  try { d = await api("/api/lists?library=" + encodeURIComponent(library)); } catch (e) { alert(String(e)); return; }
+  if (!d.ok) { alert(d.error); return; }
+  const names = d.lists.map((l) => l.name);
+  const last = localStorage.getItem("shelfkeeper-atc");
+  $("atcSel").innerHTML = names.map((n) => `<option${n === last ? " selected" : ""}>${esc(n)}</option>`).join("") + `<option value="\u0000new">New collection…</option>`;
+  if (!names.length) $("atcSel").value = "\u0000new";
+  $("atcNewWrap").classList.toggle("hidden", $("atcSel").value !== "\u0000new"); $("atcNew").value = "";
+  $("atcWhat").innerHTML = `Add ${esc(what)} to a collection in ${esc(library)}.`;
+  $("atcNote").textContent = "A book that isn't in the library yet waits, and joins the collection when it arrives." + (d.dry_run ? " Dry run is on: Audiobookshelf isn't changed." : "");
+  lsMsg("atcMsg", ""); $("atcBack").classList.remove("hidden"); $("atcSel").focus();
+}
+$("atcSel").addEventListener("change", () => { $("atcNewWrap").classList.toggle("hidden", $("atcSel").value !== "\u0000new"); if ($("atcSel").value === "\u0000new") $("atcNew").focus(); });
+const atcClose = () => $("atcBack").classList.add("hidden");
+$("atcClose").addEventListener("click", atcClose);
+$("atcBack").addEventListener("click", (e) => { if (e.target === $("atcBack")) atcClose(); });
+$("atcOk").addEventListener("click", async () => {
+  const name = $("atcSel").value === "\u0000new" ? $("atcNew").value.trim() : $("atcSel").value;
+  if (!name) { lsMsg("atcMsg", "Name the collection", "bad"); return; }
+  $("atcOk").disabled = true;
+  const d = await api("/api/lists/add", { method: "POST", body: JSON.stringify({ library: atc.library, name, books: atc.books, source: atc.source }) });
+  $("atcOk").disabled = false;
+  if (!d.ok) { lsMsg("atcMsg", d.error, "bad"); return; }
+  localStorage.setItem("shelfkeeper-atc", name); atcClose();
+  const m = atc.source === "suggestion" ? "sgMsg" : "wMsg";
+  lsMsg(m, `Added to "${name}"`, "ok");
+});
+
 // ------------------------------------------------ universe collections
 let uni = { sug: [], made: [] };
 async function loadUniverses(absReady) {
@@ -1983,7 +2280,7 @@ function sgBook(p, i, src, extra) {
     `<span class="hint" style="margin:0">${esc((p.authors || []).join(", "))}${ser ? " · " + ser : ""}</span>` +
     `<span class="hint" style="margin:0">${out ? `<span class="pill dry" style="font-size:11px">out ${esc(p.release_date)}</span>` : esc((p.release_date || "").slice(0, 4))}` +
     `${p.runtime ? " · " + hm(p.runtime) : ""}</span>` + (extra || "") +
-    `<div class="act"><button class="btn primary" data-sgwant="${src}:${i}">Want</button><button class="btn" data-sgdis="${src}:${i}">Dismiss</button></div>` +
+    `<div class="act"><button class="btn primary" data-sgwant="${src}:${i}">Want</button><button class="btn" data-sgcol="${src}:${i}" title="Add to a collection">+ Collection</button><button class="btn" data-sgdis="${src}:${i}">Dismiss</button></div>` +
     `</div></div>`;
 }
 function sgLib() { return $("sgLib").value; }
@@ -2070,6 +2367,8 @@ $("tab-suggestions").addEventListener("click", async (e) => {
     if (ds.sgfol) { $("sgMsg").className = "msg ok"; $("sgMsg").textContent = `Following ${r.series}: future releases go on the wanted list`; }
     loadSuggestions();
   } else if (ds.sgwant) { const [src, i] = ds.sgwant.split(":"); sgWant([sgItem(src, Number(i))], b); }
+  else if (ds.sgcol) { const [src, i] = ds.sgcol.split(":"); const p = sgItem(src, Number(i));
+    addToCollection(sgLib(), [{ asin: p.asin, title: p.title, authors: p.authors || [] }], "suggestion", `“${p.title}”`); }
   else if (ds.sgdis) {
     const [src, i] = ds.sgdis.split(":"); b.disabled = true;
     const d = await api("/api/suggestions/dismiss", { method: "POST", body: JSON.stringify({ library: sgLib(), asin: sgItem(src, Number(i)).asin }) });
@@ -2145,6 +2444,7 @@ async function loadWanted() {
       `<td style="white-space:nowrap;text-align:right">` +
       (w.status === "skipped" ? `<button class="btn" data-w="${i}" data-a="unskip">Want again</button> `
         : w.status !== "imported" ? `<button class="btn" data-w="${i}" data-a="skip">Skip</button> ` : "") +
+      `<button class="btn" data-wcol="${i}" title="Add to a collection">+ Collection</button> ` +
       `<button class="btn danger" data-w="${i}" data-a="remove">Remove</button></td></tr>`;
   }).join("") : `<tr><td colspan="4" class="empty">Nothing on the wanted list</td></tr>`;
   renderCal();
@@ -2254,6 +2554,9 @@ $("calGrid").addEventListener("click", (e) => {
   localStorage.setItem("shelfkeeper-cal", calView); renderCal();
 });
 $("wBody").addEventListener("click", async (e) => {
+  const c = e.target.closest("button[data-wcol]");
+  if (c) { const w = wantedRows[Number(c.dataset.wcol)];
+    addToCollection(w.library, [{ asin: w.asin, title: w.title, authors: w.authors || [] }], "wanted", `“${w.title}”`); return; }
   const b = e.target.closest("button[data-w]");
   if (!b) return;
   const w = wantedRows[Number(b.dataset.w)];

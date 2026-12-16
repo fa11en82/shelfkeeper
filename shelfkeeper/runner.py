@@ -223,7 +223,9 @@ def run_once(args, info=None):
 
             # 4. collections
             if want("collections"):
-                sync_collections(api, library, books, lib_cfg, state, settings)
+                rule_names = sync_collections(api, library, books, lib_cfg, state, settings)
+                from .lists import sync_lists
+                sync_lists(api, library, books, state, rule_names, dry)      # your collections (web UI)
 
             # 5. artwork
             if want("covers"):
