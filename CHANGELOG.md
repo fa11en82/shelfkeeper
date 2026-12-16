@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 (2026-12-16)
+## 1.23.0 (2026-12-16)
 
 - **Artwork sources** on the **Covers & artwork** page (was Covers): folders of cover images (a local disk, or a NAS share mounted on the host) to choose covers from, for your audiobooks **and your ebooks**. Add them on the page or under `settings.artwork_sources`. See the guide, section 11.1.
   - **Scan sources** matches every image to your books: by ASIN or ISBN in the name, otherwise by title and author (`Author - Title`, `Title - Author`, `Author/Title/cover.jpg`).
