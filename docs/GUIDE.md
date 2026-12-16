@@ -126,7 +126,7 @@ Below it: **Waiting for review**, the downloads intake left for you (see 7.6), a
 
 **Folders**: **Review folder**, the books waiting in `_unorganized` with **Fix folder…**, **Compare…** and **Dismiss** (see 8); **Fix folders** (the folders you list, one per line; **No author folder** fills in the book folders that sit straight in the library folder; **Preview** / **Move**); **Folder moves**, every move from → to; **Undo last folder moves**.
 
-**Files**, **Collections** (the collections shelfkeeper created or adopted), **Covers & artwork** (artwork sources, matched artwork, match by hand and **Restore original covers**; see 11.1), **Ebooks** (section 18) and **Suggestions** (1.19.0, replaces Missing books: the next books of your series, books listeners pair with yours, and more from your authors, each with **Want** and **Dismiss**; see 15).
+**Files**, **Collections** (your collections: imported from ABS, hand-picked or rule-based, see 10.2; suggested universe collections; every collection in ABS), **Covers & artwork** (artwork sources, matched artwork, match by hand and **Restore original covers**; see 11.1), **Ebooks** (section 18) and **Suggestions** (1.19.0, replaces Missing books: the next books of your series, books listeners pair with yours, and more from your authors, each with **Want** and **Dismiss**; see 15).
 
 **Wanted**: **Find a book** (search Audible by title, author or series and choose what to add, or **Want series** on a book to add its whole series; **Library** picks which of your libraries the book is for) and the books you want, from that search, missing books, watched series and authors, or added by hand, with **Skip** and **Remove** (see 17). **Bulk import**: import from a folder (see 7.9). Notifications are under **Settings** (1.14.2); the dot next to **Settings** in the menu shows their status.
 
@@ -746,7 +746,7 @@ Back up the whole `config/` folder. It holds your rules, the state and the cover
 
 ### 10.1 Universe collections and the collections in Audiobookshelf (1.20.0)
 
-The Collections page lists **every collection in Audiobookshelf** for the libraries in your config, with its books, who made it (shelfkeeper, adopted by shelfkeeper, or you: shelfkeeper never changes yours) and the rule behind it, with a filter.
+The Collections page lists **every collection in Audiobookshelf** for the libraries in your config, with its books, who made it (shelfkeeper, adopted by shelfkeeper, you and kept on the Your collections card (10.2), or you alone) and the rule behind it, with a filter. Since 1.24.0 your own collections are imported to edit (10.2); one you **Forget** there is never changed again.
 
 **Suggested collections** are series universes: an Audible series (or a series in your books' own metadata) that takes in two or more of your series, like *The Cosmere* for *Mistborn* and *The Stormlight Archive*. **Create collection** (you can rename it) keeps a collection of every book of those series, oldest first. Books that arrive later join it, and so do other series of the universe found later. It's made by the next collections step (not in dry run); **Remove** under **Universe collections you made** stops keeping it (with `delete_removed_collections`, the step then deletes it from ABS; the books stay). A `collections:` rule of the same name wins. Universes are found when suggestions are built (15): each of your series is looked up on Audible once (up to 150 a day, kept in `state.json`), so a big library's list fills in over a few days. Kept in `state.json` under `universes`.
 

@@ -746,15 +746,18 @@ def create_app(runner, config_path):
                 if lib["name"] not in cfg.libraries:
                     continue
                 managed = st.collections(lib["id"])
+                kept = {v.get("id") for v in (st.data.get("lists") or {}).get(lib["name"], {}).values() if v.get("id")}
+                uirules = (st.data.get("ui_rules") or {}).get(lib["name"]) or {}
                 lc = cfg.libraries[lib["name"]]
                 uni = universe_rules(st.data, lib["name"])
                 for c in api.collections(lib["id"]):
                     m = managed.get(c.get("name"))
                     rule = ("universe" if c.get("name") in uni else "config" if c.get("name") in (lc.collections or {})
-                            else "dynamic" if m else "")
+                            else "web" if c.get("name") in uirules else "dynamic" if m else "")
                     out.append({"library": lib["name"], "name": c.get("name") or "", "books": len(c.get("books") or []),
                                 "description": c.get("description") or "",
-                                "made_by": ("shelfkeeper, adopted" if m.get("adopted") else "shelfkeeper") if m else "you (in ABS)",
+                                "made_by": ("shelfkeeper, adopted" if m.get("adopted") else "shelfkeeper") if m
+                                else "you, kept here" if c.get("id") in kept else "you (in ABS)",
                                 "rule": rule, "updated": (c.get("lastUpdate") or 0) / 1000 or None})
             return jsonify(ok=True, collections=sorted(out, key=lambda c: (c["library"], c["name"].lower())))
         except (ConfigError, ABSError) as e:
