@@ -108,7 +108,7 @@ New to it? **[The setup guide](docs/SETUP.md) walks through everything in order*
    ```
 3. In `docker-compose.yml`, set `ABS_URL`, `TZ` and `user:`.
 4. Start it: `docker compose up -d`.
-5. Open `http://<docker-host>:8585`, log in as `admin`, set your library name on the **Config** tab, and click **Run** with **Dry run** ticked.
+5. Open `http://<docker-host>:8585`, log in as `admin`, set your library name under **Settings → Config file**, and click **Run** with **Dry run** ticked.
 6. When the log looks right, set `dry_run: false`.
 
 **The [wiki](https://github.com/fa11en82/shelfkeeper/wiki) (also in [docs/GUIDE.md](docs/GUIDE.md)) explains each feature in detail**, including:
