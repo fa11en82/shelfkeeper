@@ -564,7 +564,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
       </div>
       <div class="card">
         <h2>Collections in Audiobookshelf</h2>
-        <p class="hint" style="margin-top:0">Every collection in your libraries, whoever made it. <b>Made by</b> says whether shelfkeeper keeps it (it made it, or adopted one with the same name as a rule) or it's yours alone, which shelfkeeper never changes.</p>
+        <p class="hint" style="margin-top:0">Every collection in your libraries, whoever made it. <b>Made by</b> says whether shelfkeeper keeps it (it made it, or adopted one with the same name as a rule) kept on the Your collections card above (made or imported there: changes go both ways), or yours alone (one you chose to Forget), which shelfkeeper never changes.</p>
         <div class="actions" style="margin:0 0 8px"><input type="search" id="absColQ" placeholder="Filter collections" style="min-width:240px"><span class="msg" id="absColMsg"></span></div>
         <div class="scroll" style="max-height:640px"><table><thead><tr><th>Name</th><th>Books</th><th>Made by</th><th>Updated</th></tr></thead>
           <tbody id="colsBody"></tbody></table></div>
@@ -1956,7 +1956,7 @@ setTimeout(() => showNews(false), 800);
 
 // ------------------------------------------- collections in Audiobookshelf
 let absCols = [];
-const RULE_WORD = { universe: "universe collection", config: "a collections: rule", dynamic: "a dynamic_collections: rule" };
+const RULE_WORD = { universe: "universe collection", config: "a collections: rule", dynamic: "a dynamic_collections: rule", web: "a rule made on this page" };
 async function loadAbsCollections() {
   $("absColMsg").className = "msg"; $("absColMsg").textContent = "Loading from Audiobookshelf…";
   let d;
