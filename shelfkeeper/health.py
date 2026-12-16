@@ -23,6 +23,7 @@ FUNCTIONS = {
     "missing": ("Suggestions", ("shelfkeeper.series",)),
     "wanted": ("Wanted", ("shelfkeeper.wanted", "shelfkeeper.watch")),
     "import": ("Bulk import", ("shelfkeeper.bulk",)),
+    "ebooks": ("Ebooks", ("shelfkeeper.ebooks",)),
     "notifications": ("Notifications", ("shelfkeeper.notify",)),
     "runs": ("Runs", ("shelfkeeper", "shelfkeeper.api", "shelfkeeper.web")),
 }

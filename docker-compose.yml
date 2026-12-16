@@ -26,4 +26,7 @@ services:
       # - /mnt/media/downloads/audiobooks:/downloads/audiobooks
       # Needed only for bulk import (Import tab): a folder of audiobooks to bring in, e.g.
       # - /mnt/old-audiobooks:/import
+      # Needed only for ebooks (Calibre-Web Automated): its library, read-only, and its ingest folder, e.g.
+      # - /mnt/media/books:/ebooks:ro
+      # - /mnt/media/cwa-ingest:/cwa-ingest
     restart: unless-stopped

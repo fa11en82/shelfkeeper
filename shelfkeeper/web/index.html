@@ -299,6 +299,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
   <button data-tab="suggestions"><span class="dot" data-fn="missing"></span>Suggestions</button>
   <button data-tab="wanted"><span class="dot" data-fn="wanted"></span>Wanted</button>
   <button data-tab="import"><span class="dot" data-fn="import"></span>Bulk import</button>
+  <button data-tab="ebooks"><span class="dot" data-fn="ebooks"></span>Ebooks</button>
   <div class="sidehead">System</div>
   <button data-tab="runs"><span class="dot" data-fn="runs"></span>Runs &amp; jobs</button>
   <button data-tab="log"><span class="dot"></span>Log</button>
@@ -347,6 +348,38 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
         <h2>Downloads</h2>
         <div class="scroll"><table><thead><tr><th>When</th><th>Download</th><th>Result</th><th>Put in</th></tr></thead>
           <tbody id="intakeBody"></tbody></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- EBOOKS -->
+  <section id="tab-ebooks" class="hidden">
+    <div class="card fnhead" data-fn="ebooks"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn" data-runstep="ebooks">Check library now</button><button class="btn hidden" data-clear="ebooks">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
+    <div class="stack">
+      <div class="card" id="ebNotSet">
+        <h2>Ebooks</h2>
+        <p class="hint" style="margin-top:0">Not set up. Add an <code>ebooks:</code> section under <a href="#config">Settings → Config file</a> (see the guide, section 18): the Calibre library that Calibre-Web Automated (CWA) runs, mounted read-only, and for downloads CWA's ingest folder. shelfkeeper never writes to the Calibre library: CWA stays its only writer.</p>
+      </div>
+      <div class="card hidden" id="ebLib">
+        <h2>Library</h2>
+        <div id="ebSummary" class="hint" style="margin-top:0"></div>
+        <div class="tiles" id="ebTiles"></div>
+        <div class="subnav" id="ebNav"></div>
+        <div class="scroll"><table><thead id="ebHead"></thead><tbody id="ebBody"></tbody></table></div>
+        <p class="hint" id="ebHint"></p>
+      </div>
+      <div class="card hidden" id="ebPendCard">
+        <h2>Pending ebook downloads</h2>
+        <p class="hint" style="margin-top:0" id="ebPendNote"></p>
+        <div class="scroll"><table><thead><tr><th>Download</th><th>Progress</th><th>Status</th><th>Size</th></tr></thead>
+          <tbody id="ebPendBody"></tbody></table></div>
+      </div>
+      <div class="card hidden" id="ebDlCard">
+        <h2>Ebook downloads</h2>
+        <div class="scroll"><table><thead><tr><th>When</th><th>Download</th><th>Result</th><th></th></tr></thead>
+          <tbody id="ebDlBody"></tbody></table></div>
+        <p class="hint"><b>Keep library copy</b>: the book in the library is right; finish the download (<code>after_import</code>).
+          <b>Check again</b>: look at it on the next check, for example after you deleted the library copy in CWA. <b>Ignore</b>: leave it and stop asking.</p>
       </div>
     </div>
   </section>
@@ -922,7 +955,7 @@ async function api(path, opts = {}) {
 // ---------------------------------------------------------------- pages
 // a left-hand menu; each page has its own address (#metadata) so a page can be bookmarked or reloaded
 const PAGES = ["overview", "intake", "calendar", "metadata", "folders", "files", "collections", "covers", "suggestions", "wanted",
-  "import", "runs", "log", "settings"];
+  "import", "ebooks", "runs", "log", "settings"];
 function showPage(t) {
   let sub = null;
   if (t === "missing") t = "suggestions";                                        // the old Missing books page
@@ -942,6 +975,7 @@ function showPage(t) {
   if (t === "intake") loadPending();
   if (t === "metadata") loadSugg();
   if (t === "log") loadVerbose();
+  if (t === "ebooks") loadEbooks();
   if (t === "log" && $("follow").checked) $("log").scrollTop = $("log").scrollHeight;
   loadOverview();
   window.scrollTo(0, 0);
@@ -1352,6 +1386,98 @@ async function loadPending() {
   }).join("") : (err ? "" : `<tr><td colspan="4" class="empty">Nothing pending: every download in the category is in the library or listed below</td></tr>`));
 }
 setInterval(() => { if (!$("tab-intake").classList.contains("hidden")) loadPending(); }, 15000);
+
+// --------------------------------------------------------------- ebooks
+const EB_LISTS = {
+  dead: ["Dead entries", "Calibre lists the book, but none of its files are there. Delete the entry in CWA, or put the file back."],
+  missing_files: ["Missing formats", "One of the book's formats is gone; the others are there."],
+  unlisted: ["Files not in Calibre", "Book files in the library folder that Calibre doesn't list (left over from a delete, or copied in by hand). Put them in CWA's ingest folder to add them, or delete them."],
+  duplicates: ["Duplicates", "Books with the same title and first author. Merge them in CWA if they are the same book."],
+  no_author: ["No author", "Books without an author, or 'Unknown'."],
+  junk_titles: ["File-name titles", "Titles that look like a file name (underscores, .pdf, %20). Fix them in CWA, or fetch their metadata there."],
+};
+let ebData = null, ebList = "dead";
+const ebUrl = (id) => ebData.cwa_url ? `${esc(ebData.cwa_url.replace(/\/$/, ""))}/book/${id}` : null;
+const ebLink = (id, text) => ebUrl(id) ? `<a href="${ebUrl(id)}" target="_blank" rel="noopener">${text}</a>` : text;
+function ebShow(k) {
+  ebList = k;
+  document.querySelectorAll("#ebNav button").forEach((b) => b.classList.toggle("on", b.dataset.k === k));
+  const ch = ebData.checks, rows = ch[k] || [], n = ch.counts[k] || 0;
+  if (k === "unlisted") {
+    $("ebHead").innerHTML = "<tr><th>File</th><th>Size</th></tr>";
+    $("ebBody").innerHTML = rows.map((r) => `<tr><td class="path">${esc(r.file)}</td><td style="white-space:nowrap">${fmtSize(r.size)}</td></tr>`).join("");
+  } else if (k === "duplicates") {
+    $("ebHead").innerHTML = "<tr><th>Book</th><th>Copies</th></tr>";
+    $("ebBody").innerHTML = rows.map((r) => `<tr><td>${esc(r.title)}<div class="hint" style="margin:0">${esc(r.authors.join(", "))}</div></td>` +
+      `<td>${r.books.map((b) => ebLink(b.id, `book ${b.id}`) + ` <span class="hint">${esc(b.formats.join(" ").toUpperCase() || "no files")}</span>`).join("<br>")}</td></tr>`).join("");
+  } else {
+    $("ebHead").innerHTML = `<tr><th>Book</th><th>${k === "dead" || k === "missing_files" ? "Missing file(s)" : "Folder"}</th></tr>`;
+    $("ebBody").innerHTML = rows.map((r) => `<tr><td>${ebLink(r.id, esc(r.title))}<div class="hint" style="margin:0">${esc((r.authors || []).join(", ") || "no author")} · book ${r.id}</div></td>` +
+      `<td class="path">${(r.files || [r.path]).map(esc).join("<br>")}</td></tr>`).join("");
+  }
+  if (!rows.length) $("ebBody").innerHTML = `<tr><td colspan="2" class="empty">Nothing found</td></tr>`;
+  $("ebHint").textContent = EB_LISTS[k][1] + (n > rows.length ? ` Showing the first ${rows.length} of ${n}.` : "");
+}
+const EB_RES = { imported: "handed to CWA", format_added: "format added to a book", review: "needs review", kept: "kept library copy",
+  ignored: "ignored", waiting: "waiting", error: "error" };
+function ebBookLine(b) {
+  const what = b.action === "new" ? `new: ${esc(b.title)}${b.authors.length ? " / " + esc(b.authors.join(", ")) : ""}`
+    : b.action === "add_format" ? `added to ${ebLink(b.book_id, "book " + b.book_id)} ${esc(b.book)}`
+    : b.book_id == null ? `a second copy: ${esc(b.book)}`
+    : `already in the library: ${ebLink(b.book_id, "book " + b.book_id)} ${esc(b.book)}`;
+  return `<div class="hint" style="margin:0">${esc(b.file)}: ${what}</div>`;
+}
+async function loadEbooks() {
+  let d;
+  try { d = await api("/api/ebooks"); } catch (e) { return; }
+  ebData = d;
+  $("ebNotSet").classList.toggle("hidden", !!d.configured);
+  $("ebLib").classList.toggle("hidden", !d.configured);
+  $("ebPendCard").classList.toggle("hidden", !d.intake);
+  $("ebDlCard").classList.toggle("hidden", !d.intake && !(d.downloads || []).length);
+  if (!d.configured) return;
+  const ch = d.checks;
+  if (!ch) {
+    $("ebSummary").innerHTML = `Library <code>${esc(d.library)}</code>: not checked yet. It is checked in the scheduled run, or with <b>Check library now</b>.`;
+    ["ebTiles", "ebNav", "ebHead", "ebBody"].forEach((id) => { $(id).innerHTML = ""; });
+    $("ebHint").textContent = "";
+  } else {
+    $("ebSummary").innerHTML = `Library <code>${esc(d.library)}</code>, checked ${when(ch.at)} (${ch.seconds} s). Formats: ` +
+      Object.entries(ch.formats).map(([f, n]) => `${esc(f.toUpperCase())} ${n}`).join(" · ");
+    $("ebTiles").innerHTML = `<div class="tile"><div class="n">${ch.books}</div><div class="l">books</div></div>` +
+      `<div class="tile"><div class="n">${ch.authors}</div><div class="l">authors</div></div>`;
+    $("ebNav").innerHTML = Object.entries(EB_LISTS).map(([k, [label]]) =>
+      `<button data-k="${k}">${label} <b>${ch.counts[k] || 0}</b></button>`).join("");
+    ebShow(ebList);
+  }
+  $("ebDlBody").innerHTML = (d.downloads.length ? "" : `<tr><td colspan="4" class="empty">No ebook downloads yet</td></tr>`) + d.downloads.map((r) =>
+    `<tr><td style="white-space:nowrap">${when(r.at)}</td><td class="path">${esc(r.name)}</td>` +
+    `<td>${esc(EB_RES[r.status] || r.status)}${r.detail ? `<div class="hint" style="margin:0">${esc(r.detail)}</div>` : ""}` +
+    (r.books || []).map(ebBookLine).join("") + `</td>` +
+    `<td style="white-space:nowrap">${r.status === "review" ? `${(r.books || []).length ? `<button class="btn" data-ebh="${esc(r.id)}" data-a="keep">Keep library copy</button> ` : ""}` +
+      `<button class="btn" data-ebh="${esc(r.id)}" data-a="retry">Check again</button> <button class="btn" data-ebh="${esc(r.id)}" data-a="ignore">Ignore</button>` : ""}</td></tr>`).join("");
+  if (d.intake) loadEbPending();
+}
+async function loadEbPending() {
+  let d;
+  try { d = await api("/api/ebooks/pending"); } catch (e) { $("ebPendBody").innerHTML = `<tr><td colspan="4" class="empty">${esc(e.message)}</td></tr>`; return; }
+  $("ebPendNote").textContent = `What your download client has in category '${ebData.category}' that isn't handed to CWA yet. Updates every 15 seconds while this page is open.`;
+  if (d.error) { $("ebPendBody").innerHTML = `<tr><td colspan="4" class="hint" style="color:var(--bad)">Download client: ${esc(d.error)}</td></tr>`; return; }
+  $("ebPendBody").innerHTML = d.downloads.length ? d.downloads.map((r) => {
+    const pct = Math.round((r.progress || 0) * 1000) / 10;
+    return `<tr><td><b style="font-weight:600">${esc(r.name)}</b></td><td style="min-width:150px">${pct}%<div class="pbar"><span style="width:${pct}%"></span></div></td>` +
+      `<td>${r.done ? (r.detail ? esc(r.detail) : "ready: goes to CWA on the next download check") : esc(r.state || "downloading")}</td><td style="white-space:nowrap">${fmtSize(r.size)}</td></tr>`;
+  }).join("") : `<tr><td colspan="4" class="empty">Nothing pending</td></tr>`;
+}
+$("ebNav").addEventListener("click", (e) => { const b = e.target.closest("button[data-k]"); if (b) ebShow(b.dataset.k); });
+$("ebDlBody").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-ebh]"); if (!b) return;
+  b.disabled = true;
+  const r = await api("/api/ebooks/resolve", { method: "POST", body: JSON.stringify({ hash: b.dataset.ebh, action: b.dataset.a }) });
+  if (!r.ok) alert(r.error);
+  loadEbooks();
+});
+setInterval(() => { if (!$("tab-ebooks").classList.contains("hidden") && ebData && ebData.intake) loadEbPending(); }, 15000);
 
 // ---------------------------------------------------------- suggestions
 const hmin = (m) => m ? `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m` : "?";

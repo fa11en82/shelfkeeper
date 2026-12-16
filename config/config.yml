@@ -300,6 +300,20 @@ libraries:
       #   image_width: 0.22
       #   position: bottom-left
 
+# ------------------------------------------------------------- ebooks (optional)
+# A Calibre library run by Calibre-Web Automated (CWA): library checks, and ebook downloads
+# handed to CWA's ingest folder. CWA stays the only writer of the library. Guide, section 18.
+# ebooks:
+#   library: /ebooks                 # the Calibre library folder (with metadata.db), mounted read-only
+#   ingest_folder: /cwa-ingest       # CWA's ingest folder
+#   cwa_url: https://books.example.com
+#   intake:
+#     client: { type: qbittorrent, url: "${CLIENT_URL}", api_key: "${CLIENT_API_KEY}" }
+#     category: ebooks
+#     path_map: { /data/torrents: /downloads }
+#     mode: hardlink                 # or copy
+#     after_import: { category: seeding }
+
 # ------------------------------------------------------------- reference
 # FILTERS (all keys in one filter must match; use any/all/not for logic)
 #   text fields: author narrator series genre tag title subtitle publisher

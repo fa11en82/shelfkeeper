@@ -27,7 +27,7 @@ DEFAULT_SETTINGS = {
     "notifications": [],            # see notify.py and the guide
     "step_schedules": {},           # step: [HH:MM, ...] (own times) | "manual" (on command only) | "run" (main run)
 }
-SCHEDULABLE_STEPS = ("metadata", "folders", "files", "collections", "covers", "missing", "search")
+SCHEDULABLE_STEPS = ("metadata", "folders", "files", "collections", "covers", "missing", "search", "ebooks")
 # Steps that only run when you ask (Run now, --only) unless step_schedules says otherwise. Renaming folders
 # of books already in the library changes paths other tools may use, so it never happens on its own by default.
 DEFAULT_STEP_SCHEDULES = {"metadata": "manual", "folders": "manual"}
@@ -132,6 +132,7 @@ class Config:
     settings: dict
     libraries: dict
     config_dir: str
+    ebooks: dict = field(default_factory=dict)     # top-level ebooks: section (Calibre / CWA), see ebooks.py
 
 
 def _sub_env(obj):
@@ -279,6 +280,10 @@ def load(path):
         )
     if not libraries:
         raise ConfigError("no libraries configured")
+    ebooks = raw.get("ebooks") or {}
+    if ebooks:
+        from .ebooks import check_config as _check_ebooks
+        _check_ebooks(ebooks, ConfigError)
 
     return Config(url=url, token=token, settings=settings, libraries=libraries,
-                  config_dir=os.path.dirname(os.path.abspath(path)))
+                  config_dir=os.path.dirname(os.path.abspath(path)), ebooks=ebooks)
