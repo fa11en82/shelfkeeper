@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.25.0 (2026-12-16)
+
+- **Discord: each notification type can go to its own channel.** The Discord agent takes `webhook_import`, `webhook_review`, `webhook_error`, `webhook_run` and `webhook_missing` (the *Webhook for …* fields in Settings → Notifications); a type without one uses `webhook`. **Test** sends one message to each webhook.
+- **Discord's bot shows the shelfkeeper icon** when no `avatar_url` is set (`docs/icon-256.png`).
+
 ## 1.24.1 (2026-12-16)
 
 - **The Dry run switch in the top bar now switches dry run for everything**: scheduled runs, the download check and every action in the web UI. It's `settings.dry_run` itself, saved in config.yml at once (turning it off asks first), and **Settings → General** shows the same switch. Before, it only covered actions started in the web UI and wasn't saved, so it looked off while scheduled runs stayed in dry run. Bulk import's own Dry run tick starts as the setting says.

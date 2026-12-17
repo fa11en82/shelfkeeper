@@ -31,8 +31,13 @@ AGENTS = {
     "discord": {"label": "Discord", "fields": [
         ("webhook", "Webhook URL", "password", True, "Server Settings > Integrations > Webhooks"),
         ("username", "Bot username", "text", False, "default: shelfkeeper"),
-        ("avatar_url", "Bot avatar URL", "text", False, ""),
+        ("avatar_url", "Bot avatar URL", "text", False, "default: the shelfkeeper icon"),
         ("embed", "Send as an embed", "bool", False, "a coloured card instead of plain text"),
+        ("webhook_import", "Webhook for Imported", "password", False, "another channel for this type; empty: the Webhook URL"),
+        ("webhook_review", "Webhook for Needs review", "password", False, "empty: the Webhook URL"),
+        ("webhook_error", "Webhook for Errors", "password", False, "empty: the Webhook URL"),
+        ("webhook_run", "Webhook for Run finished", "password", False, "empty: the Webhook URL"),
+        ("webhook_missing", "Webhook for New in your series", "password", False, "empty: the Webhook URL"),
     ]},
     "email": {"label": "Email", "fields": [
         ("host", "SMTP host", "text", True, "e.g. smtp.gmail.com"),
@@ -101,6 +106,8 @@ TYPES = {k: ({f[0] for f in a["fields"] if f[3]}, {f[0] for f in a["fields"] if 
 COMMON = {"type", "events", "name", "enabled"}
 COLOURS = {"import": 0x15803D, "review": 0xB45309, "error": 0xB91C1C, "run": 0x0F766E, "missing": 0x2563EB}
 TIMEOUT = 20
+# Discord's avatar for the bot when avatar_url isn't set: the shelfkeeper icon (Discord needs a PNG on the web)
+DEFAULT_AVATAR = "https://raw.githubusercontent.com/fa11en82/shelfkeeper/main/docs/icon-256.png"
 
 
 def check_config(targets, where, error):
@@ -237,17 +244,16 @@ class Notifier:
                 chunk = []
             chunk.append(line)
         chunks.append(chunk)
-        base = {"username": t.get("username") or "shelfkeeper"}
-        if t.get("avatar_url"):
-            base["avatar_url"] = t["avatar_url"]
+        base = {"username": t.get("username") or "shelfkeeper", "avatar_url": t.get("avatar_url") or DEFAULT_AVATAR}
+        url = t.get(f"webhook_{event}") or t["webhook"]          # a channel of its own for this type, if set
         if t.get("embed"):
             body = "\n".join(lines)[:4000]
-            self._check(requests.post(t["webhook"], json={**base, "embeds": [
+            self._check(requests.post(url, json={**base, "embeds": [
                 {"title": title[:256], "description": body, "color": COLOURS.get(event, 0x0F766E)}]},
                 timeout=TIMEOUT))
             return
         for c in chunks:
-            self._check(requests.post(t["webhook"], json={**base, "content": "\n".join(c)}, timeout=TIMEOUT))
+            self._check(requests.post(url, json={**base, "content": "\n".join(c)}, timeout=TIMEOUT))
 
     def _email(self, t, event, title, lines):
         msg = EmailMessage()

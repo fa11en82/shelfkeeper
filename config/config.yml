@@ -20,6 +20,7 @@ settings:
   #                                 #   email gotify lunasea ntfy pushbullet pushover slack telegram webhook apprise
   #   - type: discord
   #     webhook: ${DISCORD_WEBHOOK}
+  #     # webhook_import: ${DISCORD_IMPORT_WEBHOOK}   # optional: a channel of its own per type (import, review, error, run, missing)
   #     events: [import, review, error]   # also: run (a summary after each run)
   #   - type: ntfy
   #     topic: my-shelfkeeper
