@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.26.0 (2026-12-16)
+
+- **Rule groups, like qui's.** The rule editor on the Collections page builds groups that match **all**, **any** or **none** of their conditions, with groups inside groups (stored as `all`, `any` and `not: {any: …}`).
+- **New rule types:** `finished` (true/false: listened to the end by the Audiobookshelf user of shelfkeeper's API token), `series_number`, `series_number_min`, `series_number_max` (the book's number in any of its series) and `added_after` (a date: added to the library on or after that day).
+- **Turn a hand-picked collection into a rule collection** (Edit → *Turn into a rule collection…*): the same Audiobookshelf collection carries on, filled by the rules. One you made in Audiobookshelf stays adopted, so removing the rule never deletes it.
+- **`sync_mode: append` remembers what it added:** a book the rule put in that you remove in Audiobookshelf stays out (before, it was added back on the next run).
+
 ## 1.25.0 (2026-12-16)
 
 - **Discord: each notification type can go to its own channel.** The Discord agent takes `webhook_import`, `webhook_review`, `webhook_error`, `webhook_run` and `webhook_missing` (the *Webhook for …* fields in Settings → Notifications); a type without one uses `webhook`. **Test** sends one message to each webhook.

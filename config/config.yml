@@ -328,7 +328,10 @@ libraries:
 #     <field>_regex: pattern        regular expression
 #   numbers: year_min year_max duration_min duration_max (hours)
 #            added_within_days added_before_days published_within_years
+#            series_number series_number_min series_number_max (number in any of its series)
+#   date: added_after: 2026-12-17   (added to the library on or after that day)
 #   true/false: explicit abridged has_series has_cover
+#               finished (listened to the end by the API token's ABS user)
 #   logic: any: [filters]  all: [filters]  not: {filter}
 #
 # SORT: title author narrator published added duration series  +  .asc / .desc

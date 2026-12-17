@@ -64,6 +64,12 @@ class ABS:
         data = self._req("GET", f"/api/libraries/{library_id}/collections").json()
         return data.get("results", data.get("collections", []))
 
+    def finished_ids(self):
+        """Library item ids the API token's user has finished listening to."""
+        me = self._req("GET", "/api/me").json()
+        return {p["libraryItemId"] for p in me.get("mediaProgress") or []
+                if p.get("isFinished") and not p.get("episodeId") and p.get("libraryItemId")}
+
     def get(self, path, params=None):
         """A read-only GET, as JSON (e.g. ABS's chapter lookup)."""
         return self._req("GET", path, params=params).json()

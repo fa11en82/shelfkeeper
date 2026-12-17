@@ -88,6 +88,7 @@ class Book:
     folder_id: str = ""
     is_file: bool = False
     num_tracks: int = 0
+    finished: bool = False      # listened to the end, by the Audiobookshelf user of the API token (set by mark_finished)
 
     @classmethod
     def from_api(cls, item):
@@ -174,6 +175,14 @@ class Book:
         }
 
 
+def mark_finished(api, books):
+    """Set Book.finished from the API token user's listening progress (one request)."""
+    done = api.finished_ids()
+    for b in books:
+        b.finished = b.id in done
+    return books
+
+
 class SafeDict(dict):
     def __missing__(self, key):
         return ""
@@ -194,13 +203,15 @@ TEXT_FIELDS = {"author", "narrator", "series", "genre", "tag", "title", "subtitl
 GROUP_TYPES = {"author", "narrator", "series", "genre", "tag", "publisher", "language",
                "decade", "year"}
 NUM_KEYS = {"year_min", "year_max", "duration_min", "duration_max",
-            "added_within_days", "added_before_days", "published_within_years"}
-BOOL_KEYS = {"explicit", "abridged", "has_series", "has_cover"}
+            "added_within_days", "added_before_days", "published_within_years",
+            "series_number", "series_number_min", "series_number_max"}
+BOOL_KEYS = {"explicit", "abridged", "has_series", "has_cover", "finished"}
+DATE_KEYS = {"added_after"}          # YYYY-MM-DD, local time: added to the library on or after that day
 LOGIC_KEYS = {"any", "all", "not"}
 
 
 def _filter_keys():
-    keys = set(NUM_KEYS | BOOL_KEYS | LOGIC_KEYS)
+    keys = set(NUM_KEYS | BOOL_KEYS | LOGIC_KEYS | DATE_KEYS)
     for f in TEXT_FIELDS:
         keys |= {f, f + "_contains", f + "_regex"}
     return keys
@@ -228,6 +239,8 @@ def validate_filter(f, where="filter"):
             validate_filter(v, f"{where}.not")
         elif k in NUM_KEYS and not isinstance(v, (int, float)):
             raise ConfigError(f"{where}.{k}: expected a number")
+        elif k in DATE_KEYS and _day_start(v) is None:
+            raise ConfigError(f"{where}.{k}: expected a date like 2026-12-17")
         elif k in BOOL_KEYS and not isinstance(v, bool):
             raise ConfigError(f"{where}.{k}: expected true/false")
         elif k.endswith("_regex"):
@@ -236,6 +249,13 @@ def validate_filter(f, where="filter"):
                     re.compile(p)
                 except re.error as e:
                     raise ConfigError(f"{where}.{k}: bad regex '{p}': {e}") from e
+
+
+def _day_start(v):
+    try:
+        return time.mktime(time.strptime(str(v).strip()[:10], "%Y-%m-%d"))
+    except (ValueError, OverflowError):
+        return None
 
 
 def matches(book, f, now=None):
@@ -284,6 +304,20 @@ def matches(book, f, now=None):
                 return False
         elif k == "has_cover":
             if bool(book.cover_path) != want:
+                return False
+        elif k == "added_after":
+            if book.added_at / 1000 < (_day_start(want) or float("inf")):
+                return False
+        elif k == "finished":
+            if bool(book.finished) != want:
+                return False
+        elif k in ("series_number", "series_number_min", "series_number_max"):
+            # the book's number in any of its series (a book without a number never matches)
+            nums = [s.number for s in book.series if s.number != float("inf")]
+            ok = (any(n == want for n in nums) if k == "series_number"
+                  else any(n >= want for n in nums) if k == "series_number_min"
+                  else any(n <= want for n in nums))
+            if not ok:
                 return False
         else:
             if k.endswith("_contains"):
