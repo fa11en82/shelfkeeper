@@ -5,6 +5,7 @@
 - **Rule groups, like qui's.** The rule editor on the Collections page builds groups that match **all**, **any** or **none** of their conditions, with groups inside groups (stored as `all`, `any` and `not: {any: …}`).
 - **New rule types:** `finished` (true/false: listened to the end by the Audiobookshelf user of shelfkeeper's API token), `series_number`, `series_number_min`, `series_number_max` (the book's number in any of its series) and `added_after` (a date: added to the library on or after that day).
 - **Turn a hand-picked collection into a rule collection** (Edit → *Turn into a rule collection…*): the same Audiobookshelf collection carries on, filled by the rules. One you made in Audiobookshelf stays adopted, so removing the rule never deletes it.
+- Buttons never wrap onto several lines (the universe collections' **Remove** button was squeezed to two letters a line).
 - **`sync_mode: append` remembers what it added:** a book the rule put in that you remove in Audiobookshelf stays out (before, it was added back on the next run).
 
 ## 1.25.0 (2026-12-16)
