@@ -1,0 +1,21 @@
+# Keeps the Docker Hub page's description in step with README.md (needs the DOCKERHUB_TOKEN secret).
+name: Docker Hub description
+on:
+  push:
+    branches: [main]
+    paths: [README.md, .github/workflows/dockerhub-description.yml]
+  workflow_dispatch:
+
+jobs:
+  description:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: peter-evans/dockerhub-description@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME || github.repository_owner }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ vars.DOCKERHUB_USERNAME || github.repository_owner }}/shelfkeeper
+          short-description: "Kometa-style automation for Audiobookshelf and Calibre-Web Automated ebooks"
+          readme-filepath: ./README.md
+          enable-url-completion: true
