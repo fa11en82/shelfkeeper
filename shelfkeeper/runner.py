@@ -16,7 +16,7 @@ from .config import load
 from .files import run_embed, run_merge
 from .folders import PathMap, run_folders, undo_moves
 from .intake import IntakeError, run_intake
-from .items import Book, ConfigError
+from .items import Book, ConfigError, mark_finished
 from .folders import pick_targets
 from .authors import AuthorRules
 from .enrich import run_enrich
@@ -171,7 +171,7 @@ def run_once(args, info=None):
 
             def load_books():
                 bs = [Book.from_api(i) for i in api.items(library["id"])]
-                return [b for b in bs if not b.missing]
+                return mark_finished(api, [b for b in bs if not b.missing])
 
             books = load_books()
             log.info("[%s] %d books", name, len(books))

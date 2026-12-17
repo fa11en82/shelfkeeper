@@ -150,10 +150,16 @@ def sync_collections(api, library, books, lib_cfg, state, settings):
             current = [b["id"] if isinstance(b, dict) else b for b in col.get("books") or []]
             cur_set = set(current)
             if d.sync_mode == "append":
+                # books stay when they stop matching; a book the rule put in that you removed in ABS stays out
+                seen = set(managed[name].get("seen") or [])
+                removed = seen - cur_set
                 want = set(d.ids)
-                final = d.ids + [i for i in current if i not in want]
+                final = [i for i in d.ids if i not in removed] + [i for i in current if i not in want]
+                if not api.dry_run:
+                    managed[name]["seen"] = sorted(seen | set(final))
             else:
                 final = d.ids
+                managed[name].pop("seen", None)
             final_set = set(final)
             to_add = [i for i in final if i not in cur_set]
             to_remove = [i for i in current if i not in final_set]

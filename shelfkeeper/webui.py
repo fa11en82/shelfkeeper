@@ -1146,7 +1146,8 @@ def create_app(runner, config_path):
         lib = next((l for l in api_.libraries() if l["name"] == lib_name), None)
         if lib is None:
             raise ConfigError(f"library '{lib_name}' not found in Audiobookshelf")
-        books = [b for b in (Book.from_api(i) for i in api_.items(lib["id"])) if not b.missing]
+        from .items import mark_finished
+        books = mark_finished(api_, [b for b in (Book.from_api(i) for i in api_.items(lib["id"])) if not b.missing])
         book_cache[lib_name] = (time.time(), books)
         return books
 
@@ -1227,7 +1228,8 @@ def create_app(runner, config_path):
             lib = next((l for l in api.libraries() if l["name"] == lib_name), None)
             if lib is None or lib_name not in cfg.libraries:
                 raise ConfigError(f"library '{lib_name}' isn't in both the config and Audiobookshelf")
-            books = [b for b in (Book.from_api(i) for i in api.items(lib["id"])) if not b.missing]
+            from .items import mark_finished
+            books = mark_finished(api, [b for b in (Book.from_api(i) for i in api.items(lib["id"])) if not b.missing])
             owned = (*L._owned(books), {b.id for b in books})
             edit(api, lib, state, owned, dry)
             state.save()                            # your edit is kept even in dry run; ABS follows dry run
@@ -1266,6 +1268,9 @@ def create_app(runner, config_path):
             if name in (cfg.libraries[lib].collections or {}):
                 raise ConfigError(f"'{name}' is a collection in config.yml; pick another name")
             st = State(state_dir).data
+            convert = kind == "rule" and bool(body.get("convert"))   # a hand-picked collection becomes a rule collection
+            if convert and (not old or old not in L.lists(st, lib)):
+                raise ConfigError(f"no hand-picked collection '{old}' to turn into a rule collection")
             if kind == "rule":
                 spec = {k: v for k, v in (body.get("spec") or {}).items() if v not in (None, "", [])}
                 if body.get("description") is not None:
@@ -1274,6 +1279,8 @@ def create_app(runner, config_path):
                 L.check_rule(name, spec, ConfigError)
                 if name != old and (name in L.ui_rules(st, lib) or name in L.lists(st, lib)):
                     raise ConfigError(f"you already have a collection called '{name}'")
+                if convert and name in L.ui_rules(st, lib):
+                    raise ConfigError(f"you already have a rule collection called '{name}'")
             else:
                 if name != old and (name in L.lists(st, lib) or name in L.ui_rules(st, lib)):
                     raise ConfigError(f"you already have a collection called '{name}'")
@@ -1285,7 +1292,17 @@ def create_app(runner, config_path):
         def edit(api, library, state, owned, dry):
             if kind == "rule":
                 rules = state.data.setdefault("ui_rules", {}).setdefault(lib, {})
-                if old and old != name:
+                if convert:
+                    # The same Audiobookshelf collection carries on, now filled by the rules. One you made in ABS
+                    # (imported) stays adopted: removing the rule later never deletes it.
+                    lst = L.lists(state.data, lib).pop(old)
+                    if lst.get("id"):
+                        if old != name:
+                            api.update_collection(lst["id"], old, new_name=name)
+                        state.collections(library["id"])[name] = {"id": lst["id"], "adopted": bool(lst.get("imported"))}
+                    log.info("[%s] collection '%s' is a rule collection now%s", lib, name,
+                             f" (was '{old}')" if old != name else "")
+                elif old and old != name:
                     rules.pop(old, None)
                 rules[name] = spec
                 return
@@ -1297,7 +1314,7 @@ def create_app(runner, config_path):
             else:
                 lst = ls.setdefault(name, L.new_list(str(body.get("description") or "")))
                 L.add_books(lst, body.get("books") or [], owned)
-        return _lists_job(f"collection '{name}': {'save' if old else 'create'}", lib, edit, kind,
+        return _lists_job(f"collection '{name}': {'turn into rules' if convert else 'save' if old else 'create'}", lib, edit, kind,
                           None if kind == "rule" else [name])
 
     @app.post("/api/lists/add")
