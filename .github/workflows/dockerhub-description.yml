@@ -5,7 +5,7 @@ name: Docker Hub description
 on:
   push:
     branches: [main]
-    paths: [README.md, .github/workflows/dockerhub-description.yml]
+    paths: [README.md, docs/**, .github/workflows/dockerhub-description.yml]
   workflow_dispatch:
 
 env:
@@ -20,6 +20,9 @@ jobs:
         run: echo "::notice::Add a DOCKERHUB_DESCRIPTION_TOKEN secret (Read, Write, Delete) to update the Docker Hub description."
       - uses: actions/checkout@v5
         if: env.HAS_TOKEN == 'true'
+      - name: README with absolute image links (Docker Hub can't resolve docs/... paths)
+        if: env.HAS_TOKEN == 'true'
+        run: sed -E 's#(src|href)="(docs/[^"]+)"#\1="https://raw.githubusercontent.com/${{ github.repository }}/main/\2"#g' README.md > dockerhub-readme.md
       - if: env.HAS_TOKEN == 'true'
         uses: peter-evans/dockerhub-description@v4
         with:
@@ -27,5 +30,5 @@ jobs:
           password: ${{ secrets.DOCKERHUB_DESCRIPTION_TOKEN || secrets.DOCKERHUB_TOKEN }}
           repository: ${{ vars.DOCKERHUB_USERNAME || github.repository_owner }}/shelfkeeper
           short-description: "Kometa-style automation for Audiobookshelf and Calibre-Web Automated ebooks"
-          readme-filepath: ./README.md
+          readme-filepath: ./dockerhub-readme.md
           enable-url-completion: true
