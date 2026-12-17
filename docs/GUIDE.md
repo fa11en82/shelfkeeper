@@ -456,7 +456,7 @@ The **History** tab shows what each source said for every download.
 | `copy` | Copies the files. Seeding and syncing are not affected, but the book takes its space twice. |
 | `move` | Moves the files. A torrent client can no longer seed them. With a watch folder, this empties it. |
 
-Files are placed under a temporary `*.shelfkeeper-partial` name and the size is checked before the folder gets its real name, so ABS never sees half a book.
+Files are placed under a hidden temporary `.<name>.shelfkeeper-partial` name (ABS ignores hidden folders, 1.24.1); each file's size is checked before the folder gets its real name, so ABS never sees half a book.
 
 **Why hardlink is the default (1.8.0).** A hardlink is a second name for the same file on disk. The library gets the book at once, the torrent keeps seeding from the original name, and nothing is stored twice; when the client later deletes the download, the library copy stays. Moving or renaming the library folder (folder correction) doesn't affect the download either.
 
@@ -674,10 +674,10 @@ How it works:
 
 - **`collections:`**: one collection per rule, built from a `filter` and a `sort`, with optional `limit`, `description` and `minimum_items`.
 - **`dynamic_collections:`**: one collection per author, series, narrator, decade, genre and so on, for groups with at least `min_items` books.
-- **`sync_mode: sync`** (default) makes the collection exactly match its filter; **`append`** only adds books.
+- **`sync_mode: sync`** (default) makes the collection exactly match its filter; **`append`** only adds books, and a book it added that you remove in Audiobookshelf stays out (1.26.0).
 - **Ownership**: shelfkeeper remembers the collections it created. A collection that already existed with the same name is *adopted*: its books are synced but it's never deleted. Created collections removed from the config are deleted (`delete_removed_collections`).
 
-Filters, sort keys and template variables are listed at the end of `config/config.yml`.
+Filters, sort keys and template variables are listed at the end of `config/config.yml`. New in 1.26.0: `finished` (true/false, listening progress of the API token's Audiobookshelf user), `series_number`, `series_number_min`, `series_number_max` and `added_after` (a date).
 
 ## 11. Covers, artwork and overlays
 
@@ -759,6 +759,8 @@ The **Your collections** card on the **Collections** page keeps collections with
 - **Your Audiobookshelf collections are imported** as hand-picked collections by the collections step (or straight away with **Import from Audiobookshelf**): every ABS collection that no rule (config, dynamic, universe or web-UI rule) makes. Changes made in Audiobookshelf still count: each sync compares both sides with the last sync, takes over books added or removed in ABS, then sends your edits.
 - **+ Collection** on the **Wanted** list and on **Suggestions** adds that book to a hand-picked collection (or a new one). A book that isn't in the library yet **waits** and joins once a book with its ASIN, or its title by the same author, is in the library (checked by every collections step).
 - **Rule collections** (**New rule collection**) fill themselves from conditions, like a `collections:` rule in config.yml: author, narrator, series, genre, tag, title, publisher, language, decade (is, is not, contains, doesn't contain, regex; several values with `|`), year, length, added or published within, in a series, abridged, explicit, has a cover; all or any of them; sort, at most, at least, and whether books that stop matching leave. **Preview** shows what matches. They're made by the collections step, exactly like config rules; a config rule of the same name wins.
+- **Rule groups (1.26.0)**, like qui's: each group matches books that meet **all**, **any** or **none** of its conditions, and **+ Group** puts a group inside a group. New conditions: **Book number in series** (is, is at least, is at most), **Finished listening** (yes/no: the Audiobookshelf user whose API token shelfkeeper uses; collections are shared, so they follow that one account) and **Added on or after (date)**. Example, first books and standalones from now on: *all* of (added on or after 2026-12-17, *any* of (book number in series is 1, is in a series: no)).
+- **Turn into a rule collection… (1.26.0)** in a hand-picked collection's editor: set the rules, **Preview**, save. The same Audiobookshelf collection carries on, filled by the rules; with *Books that stop matching: stay in it* the books already in it stay. One you made in Audiobookshelf stays adopted, so deleting the rule later leaves it in Audiobookshelf. In *stay in it* mode a book the rule added that you remove in Audiobookshelf stays out.
 - **Delete** deletes the collection from Audiobookshelf (the books stay). **Forget** stops keeping a hand-picked collection here and leaves it in Audiobookshelf as it is; it isn't imported again unless you click **keep again**.
 - Changes go to Audiobookshelf straight away, as a short job. With **dry run** on, your edits are kept but Audiobookshelf isn't changed: the collection shows **changes not sent** until a collections step runs without dry run.
 
