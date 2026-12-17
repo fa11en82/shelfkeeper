@@ -547,9 +547,22 @@ def create_app(runner, config_path):
         # every target gets one message, whatever events it picked
         n = Notifier([{**t, "events": list(EVENTS)} for t in targets])
         sent = n.send("run", ["✅ Test message from **shelfkeeper**. Notifications work."], title="shelfkeeper: test")
-        log.info("test notification: %d of %d target(s) accepted it", sent, len(targets))
-        return jsonify(ok=sent == len(targets), sent=sent, total=len(targets),
-                       error=None if sent == len(targets) else "some targets failed; the log says which")
+        total = len(targets)
+        # a Discord webhook of its own for a notification type gets a test message too (named for its type)
+        from .notify import TITLES
+        for t in targets:
+            seen = {t.get("webhook_run") or t.get("webhook")}
+            for ev in EVENTS:
+                url = t.get(f"webhook_{ev}") if t.get("type") == "discord" else None
+                if not url or url in seen:
+                    continue
+                seen.add(url); total += 1
+                sent += Notifier([{**t, "events": [ev]}]).send(
+                    ev, [f"✅ Test message from **shelfkeeper** for **{TITLES[ev]}**. This channel gets them."],
+                    title="shelfkeeper: test")
+        log.info("test notification: %d of %d webhook(s)/target(s) accepted it", sent, total)
+        return jsonify(ok=sent == total, sent=sent, total=total,
+                       error=None if sent == total else "some targets failed; the log says which")
 
     # ------------------------------------------------------------ intake --
     QBIT_STATES = {"stalledDL": "stalled: no peers sending", "pausedDL": "paused", "stoppedDL": "paused",

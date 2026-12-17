@@ -808,7 +808,7 @@ Without `events:`, an agent gets `import`, `review`, `error` and `missing`. (`gr
 
 | Agent (`type:`) | Settings | Notes |
 |---|---|---|
-| Discord (`discord`) | **`webhook`**, `username`, `avatar_url`, `embed` | `embed: true` sends a coloured card (green import, orange review, red error) instead of text |
+| Discord (`discord`) | **`webhook`**, `username`, `avatar_url`, `embed`, `webhook_import`, `webhook_review`, `webhook_error`, `webhook_run`, `webhook_missing` | `embed: true` sends a coloured card (green import, orange review, red error) instead of text. Without `avatar_url` the bot shows the shelfkeeper icon (1.25.0). `webhook_<type>` sends that notification type to another channel (1.25.0); a type without one uses `webhook` |
 | Email (`email`) | **`host`**, `port`, `security` (`starttls` default, `ssl`, `none`), `username`, `password`, **`from`**, `sender_name`, **`to`** (one or more) | Plain text and HTML. Gmail and similar need an app password |
 | Gotify (`gotify`) | **`url`**, **`token`** (an application token), `priority` | Markdown; errors priority 8, the rest 5 |
 | LunaSea (`lunasea`) | **`webhook`** (a device or user webhook), `profile` | |
@@ -821,6 +821,18 @@ Without `events:`, an agent gets `import`, `review`, `error` and `missing`. (`gr
 | Apprise (`apprise`) | **`url`** (an Apprise API server), `key` or `urls`, `tag`, `token` | Reaches 100+ more services |
 
 Every agent also takes `enabled: false` (keep it, send nothing; the **Enable agent** switch), `name:` (a label in the log) and `events:`. An agent can be listed more than once (two Discord channels, say); the Settings page edits the first of each type and leaves the others as they are.
+
+**Discord: a channel per notification type (1.25.0).** One Discord agent can post each type to its own channel; the
+types still have to be in `events:`. In **Settings → Notifications** these are the *Webhook for …* fields, and **Test**
+sends one message to each webhook:
+
+```yaml
+    - type: discord
+      webhook: ${DISCORD_WEBHOOK}                  # errors and everything without its own webhook
+      webhook_import: ${DISCORD_IMPORT_WEBHOOK}    # Imported
+      webhook_review: ${DISCORD_IMPORT_WEBHOOK}    # Needs review
+      events: [import, review, error]
+```
 
 **Webhook payload.** Without `payload`, the webhook gets `{"event", "title", "lines", "text"}`. With it, you write the JSON yourself, and `{{event}}`, `{{subject}}`, `{{message}}` and `{{lines}}` (a JSON list) are filled in, the way Seerr's webhook works:
 
