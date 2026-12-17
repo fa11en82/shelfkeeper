@@ -102,7 +102,7 @@ Repeat until the log shows what you want.
 
 ## 4. The web UI
 
-A menu on the left opens a page per function (1.13.0). Each page has its own address (`/#metadata`), so it can be bookmarked. The **Dry run** switch in the top bar applies to every manual action (Run, Update, Move, Apply, Undo…); it starts as `settings.dry_run` says.
+A menu on the left opens a page per function (1.13.0). Each page has its own address (`/#metadata`), so it can be bookmarked. The **Dry run** switch in the top bar is `settings.dry_run` itself (1.24.1): it applies to everything, the scheduled runs, the download check and every action you start in the web UI (Run, Update, Move, Apply, Undo…). Switching it saves the setting in config.yml straight away (turning it off asks first); **Settings → General** shows the same switch. Bulk import has its own **Dry run** tick that starts as the setting says, to preview or import one batch either way.
 
 **Overview**: the status of everything at a glance.
 - **Audiobookshelf** (reachable or not, checked once a minute), **Config** (valid, dry run or live) and **Now** (what's running, or the next scheduled run).

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.24.1 (2026-12-16)
+
+- **The Dry run switch in the top bar now switches dry run for everything**: scheduled runs, the download check and every action in the web UI. It's `settings.dry_run` itself, saved in config.yml at once (turning it off asks first), and **Settings → General** shows the same switch. Before, it only covered actions started in the web UI and wasn't saved, so it looked off while scheduled runs stayed in dry run. Bulk import's own Dry run tick starts as the setting says.
+- **Intake: a book is no longer refused when Audiobookshelf touches it mid-copy.** The temporary folder a book is copied into is now hidden (`.<name>.shelfkeeper-partial`), so Audiobookshelf's scanner doesn't take it for a new book (it ignores dot folders), and the check compares each copied file with its source, so a file something else adds (a cover) doesn't fail the copy. Before, Audiobookshelf could add a cover to the half-copied folder, the size check failed, and an entry for the temporary folder was left behind as missing.
+
 ## 1.24.0 (2026-12-16)
 
 - **Your collections** on the **Collections** page: keep collections from the web UI, not only in config.yml. See the guide, section 10.2.
