@@ -1,7 +1,6 @@
 # Keeps the Docker Hub page's description in step with README.md 
-# Needs the secret DOCKERHUB_DESCRIPTION_TOKEN: a Docker Hub personal access token with Read, Write, Delete access
-# (Docker Hub requires that scope to edit a description; the release's DOCKERHUB_TOKEN stays Read & Write).
-# Without it, the job is skipped.
+# Needs a Docker Hub personal access token with Read, Write, Delete access (Docker Hub requires that scope to edit
+# a description): the secret DOCKERHUB_DESCRIPTION_TOKEN if set, else DOCKERHUB_TOKEN. Without either, it's skipped.
 name: Docker Hub description
 on:
   push:
@@ -10,13 +9,13 @@ on:
   workflow_dispatch:
 
 env:
-  HAS_TOKEN: ${{ secrets.DOCKERHUB_DESCRIPTION_TOKEN != '' }}
+  HAS_TOKEN: ${{ secrets.DOCKERHUB_DESCRIPTION_TOKEN != '' || secrets.DOCKERHUB_TOKEN != '' }}
 
 jobs:
   description:
     runs-on: ubuntu-latest
     steps:
-      - name: Skipped (no DOCKERHUB_DESCRIPTION_TOKEN secret)
+      - name: Skipped (no Docker Hub token secret)
         if: env.HAS_TOKEN != 'true'
         run: echo "::notice::Add a DOCKERHUB_DESCRIPTION_TOKEN secret (Read, Write, Delete) to update the Docker Hub description."
       - uses: actions/checkout@v5
@@ -25,7 +24,7 @@ jobs:
         uses: peter-evans/dockerhub-description@v4
         with:
           username: ${{ vars.DOCKERHUB_USERNAME || github.repository_owner }}
-          password: ${{ secrets.DOCKERHUB_DESCRIPTION_TOKEN }}
+          password: ${{ secrets.DOCKERHUB_DESCRIPTION_TOKEN || secrets.DOCKERHUB_TOKEN }}
           repository: ${{ vars.DOCKERHUB_USERNAME || github.repository_owner }}/shelfkeeper
           short-description: "Kometa-style automation for Audiobookshelf and Calibre-Web Automated ebooks"
           readme-filepath: ./README.md
