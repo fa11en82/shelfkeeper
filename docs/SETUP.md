@@ -216,8 +216,9 @@ would go:
 
 ## 7. Go live
 
-1. Under **Settings → Config file**, set `dry_run: false` and save.
-2. To watch the first real run, untick **Dry run** in the top bar and click **Run** on **Runs & jobs**. Otherwise wait for the schedule
+1. Untick **Dry run** in the top bar (or under **Settings → General**). It's saved in config.yml at once and applies to
+   everything: scheduled runs, the download check and the web UI.
+2. To watch the first real run, click **Run** on **Runs & jobs**. Otherwise wait for the schedule
    (`settings.schedule`, default 03:00). Intake also checks on its own every `interval_minutes` (default 10).
 
 **Check:**

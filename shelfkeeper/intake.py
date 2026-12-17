@@ -625,7 +625,7 @@ def place_converted(local, dest, mode, pl, meta, filename, timeout_minutes):
     """Like place, but the audio becomes one new m4b (convert.build); other files (cover, .opf...)
     are linked / copied as usual. The download's audio is kept, except with mode: move."""
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    tmp = dest + ".shelfkeeper-partial"
+    tmp = _partial(dest)
     if os.path.exists(tmp):
         shutil.rmtree(tmp)
     os.makedirs(tmp)
@@ -728,9 +728,15 @@ def _link_or_copy(a, b):
         shutil.copyfile(a, b)
 
 
+def _partial(dst):
+    """the temporary name a book is built under before it's renamed into place: hidden (a leading dot), so
+    Audiobookshelf's scanner doesn't take the half-copied folder for a new book (it ignores dot folders)"""
+    return os.path.join(os.path.dirname(dst), "." + os.path.basename(dst) + ".shelfkeeper-partial")
+
+
 def _copy(src, dst, link=False):
     """Copy (or hardlink) into dst through a temporary name; returns bytes placed."""
-    tmp = dst + ".shelfkeeper-partial"
+    tmp = _partial(dst)
     if os.path.exists(tmp):
         shutil.rmtree(tmp)
     fn = _link_or_copy if link else shutil.copyfile
@@ -741,10 +747,17 @@ def _copy(src, dst, link=False):
         else:
             shutil.copytree(src, tmp, copy_function=fn,
                             ignore=lambda d, names: [n for n in names if SKIP_RE.search(n)])
-        want = sum(os.path.getsize(f) for f in _walk_files(src) if not SKIP_RE.search(os.path.basename(f)))
-        got = sum(os.path.getsize(f) for f in _walk_files(tmp))
-        if got != want:
-            raise IntakeError(f"copy incomplete ({got} of {want} bytes)")
+        # each source file must be there whole; files something else added meanwhile (a scanner's cover) don't count
+        got = 0
+        for f in _walk_files(src):
+            if SKIP_RE.search(os.path.basename(f)):
+                continue
+            to = os.path.join(tmp, os.path.basename(f) if os.path.isfile(src) else os.path.relpath(f, src))
+            want = os.path.getsize(f)
+            have = os.path.getsize(to) if os.path.isfile(to) else -1
+            if have != want:
+                raise IntakeError(f"copy incomplete: {os.path.basename(f)} is {max(have, 0)} of {want} bytes")
+            got += want
         os.rename(tmp, dst)
         return got
     except BaseException:
