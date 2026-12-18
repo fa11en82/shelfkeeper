@@ -2006,7 +2006,7 @@ $("absColQ").addEventListener("input", renderAbsCollections);
 
 
 // ------------------------------------------------------- your collections
-let ls = { lists: [], rules: [], library: "", libraries: [], dry_run: false }, lsEd = null;   // lsEd: {kind, name|null, items, pending}
+let ls = { lists: [], rules: [], universes: [], library: "", libraries: [], dry_run: false }, lsEd = null;   // lsEd: {kind, name|null, items, pending}
 const FILTER_FIELDS = [
   ["author", "Author", "text"], ["narrator", "Narrator", "text"], ["series", "Series", "text"], ["genre", "Genre", "text"],
   ["tag", "Tag", "text"], ["title", "Title", "text"], ["publisher", "Publisher", "text"], ["language", "Language", "text"],
@@ -2037,19 +2037,23 @@ async function loadLists() {
 }
 function renderLists() {
   const q = $("lsQ").value.trim().toLowerCase();
-  const rows = [...ls.lists.map((l, i) => ({ ...l, kind: "list", i })), ...ls.rules.map((r, i) => ({ ...r, kind: "rule", i }))]
+  const rows = [...ls.lists.map((l, i) => ({ ...l, kind: "list", i })), ...ls.rules.map((r, i) => ({ ...r, kind: "rule", i })),
+    ...(ls.universes || []).map((u, i) => ({ ...u, kind: "universe", i }))]
     .filter((r) => !q || r.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name));
   $("lsBody").innerHTML = rows.length ? rows.map((r) => {
-    const books = r.kind === "list" ? `${r.items.length}${r.pending.length ? ` <span class="hint">+ ${r.pending.length} waiting</span>` : ""}` : `<span class="hint">by rule</span>`;
-    const abs = r.kind === "rule" ? `<span class="hint">made by the collections step</span>`
+    const books = r.kind === "list" ? `${r.items.length}${r.pending.length ? ` <span class="hint">+ ${r.pending.length} waiting</span>` : ""}`
+      : r.kind === "universe" && r.books != null ? String(r.books) : `<span class="hint">by rule</span>`;
+    const abs = r.kind === "universe" ? (r.in_abs ? `<span class="pill ok">kept by the collections step</span>` : `<span class="pill dry">made by the next collections step</span>`)
+      : r.kind === "rule" ? `<span class="hint">made by the collections step</span>`
       : r.in_abs ? (r.unsynced ? `<span class="pill dry">changes not sent${ls.dry_run ? " (dry run)" : ""}</span>` : `<span class="pill ok">in sync</span>`)
       : `<span class="pill dry">${r.items.length ? "not made yet" + (ls.dry_run ? " (dry run)" : "") : "made when a book is in it"}</span>`;
-    return `<tr><td><b style="font-weight:600">${esc(r.name)}</b>${r.description ? `<div class="hint" style="margin:0">${esc(String(r.description).slice(0, 140))}</div>` : ""}</td>` +
-      `<td>${r.kind === "rule" ? "Rules" : r.imported ? "Hand-picked <span class=\"hint\">(imported)</span>" : "Hand-picked"}</td><td>${books}</td><td>${abs}</td>` +
-      `<td style="white-space:nowrap;text-align:right"><button class="btn" data-lsed="${r.kind}:${r.i}">Edit</button> ` +
+    const desc = r.kind === "universe" ? "Every book of " + r.series.join(", ") : r.description;
+    return `<tr><td><b style="font-weight:600">${esc(r.name)}</b>${desc ? `<div class="hint" style="margin:0">${esc(String(desc).slice(0, 140))}</div>` : ""}</td>` +
+      `<td>${r.kind === "universe" ? "Universe <span class=\"hint\">(by series)</span>" : r.kind === "rule" ? "Rules" : r.imported ? "Hand-picked <span class=\"hint\">(imported)</span>" : "Hand-picked"}</td><td>${books}</td><td>${abs}</td>` +
+      `<td style="white-space:nowrap;text-align:right">` + (r.kind === "universe" ? "" : `<button class="btn" data-lsed="${r.kind}:${r.i}">Edit</button> `) +
       (r.kind === "list" && r.in_abs ? `<button class="btn" data-lsforget="${r.i}" title="Stop keeping it here; it stays in Audiobookshelf">Forget</button> ` : "") +
       `<button class="btn danger" data-lsdel="${r.kind}:${r.i}">Delete</button></td></tr>`;
-  }).join("") : `<tr><td colspan="5" class="empty">${ls.lists.length + ls.rules.length ? "Nothing matches" : "None yet. Your collections in Audiobookshelf are imported by the next collections step, or now with Import from Audiobookshelf."}</td></tr>`;
+  }).join("") : `<tr><td colspan="5" class="empty">${ls.lists.length + ls.rules.length + (ls.universes || []).length ? "Nothing matches" : "None yet. Your collections in Audiobookshelf are imported by the next collections step, or now with Import from Audiobookshelf."}</td></tr>`;
 }
 function lsAfterJob(msgId, text) {               // edits run as a short job: show it, then reload twice
   lsMsg(msgId, text + (ls.dry_run ? " (dry run: Audiobookshelf isn't changed)" : ""), "ok");
@@ -2275,7 +2279,13 @@ $("lsBody").addEventListener("click", async (e) => {
     if (confirm(`Stop keeping "${l.name}" here? It stays in Audiobookshelf as it is, and isn't imported again.`))
       lsPost("/api/lists/delete", { name: l.name, kind: "list", mode: "forget" }, "lsMsg", `"${l.name}" is no longer kept here`);
   } else if (ds.lsdel) {
-    const [k, i] = ds.lsdel.split(":"), r = k === "rule" ? ls.rules[Number(i)] : ls.lists[Number(i)];
+    const [k, i] = ds.lsdel.split(":"), r = k === "rule" ? ls.rules[Number(i)] : k === "universe" ? ls.universes[Number(i)] : ls.lists[Number(i)];
+    if (k === "universe") {
+      if (!confirm(`Stop keeping the universe collection "${r.name}"? With delete_removed_collections on, the next collections step deletes it from Audiobookshelf (the books stay).`)) return;
+      const d = await api("/api/collections/universe/remove", { method: "POST", body: JSON.stringify({ library: ls.library, name: r.name }) });
+      if (!d.ok) { lsMsg("lsMsg", d.error, "bad"); return; }
+      lsMsg("lsMsg", `"${r.name}" is no longer kept; the next collections step removes it`, "ok"); loadLists(); loadUniverses(); return;
+    }
     const q = k === "rule" ? `Delete the rule collection "${r.name}"? With delete_removed_collections on, the collections step deletes it from Audiobookshelf (the books stay).`
       : `Delete "${r.name}"${r.in_abs ? " from Audiobookshelf" : ""}? The books stay in the library.`;
     if (confirm(q)) lsPost("/api/lists/delete", { name: r.name, kind: k, mode: "delete" }, "lsMsg", `"${r.name}" deleted`);
