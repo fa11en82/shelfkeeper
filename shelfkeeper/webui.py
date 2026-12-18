@@ -1021,6 +1021,9 @@ def create_app(runner, config_path):
             with open(ml, encoding="utf-8") as f:
                 moves = sum(1 for line in f if line.strip())
         cols = sum(len(c) for c in (st.get("collections") or {}).values())
+        # collections made on the Collections page (hand-picked, rules, universes) count as switched on too
+        names = {getattr(l, "name", None) for l in libs} | set(cfg.libraries if cfg else [])
+        web_cols = any((st.get(k) or {}).get(n) for k in ("lists", "ui_rules", "universes") for n in names)
         wanted_rows = wanted.rows(st)
         missing = missing_rows(st)
         targets = 0
@@ -1048,7 +1051,7 @@ def create_app(runner, config_path):
             "folders": (has("folders"), "on command (Fix folders)",
                         {"in the review folder": folder_review, "folders moved": moves}, False),
             "files": (has("files"), step_line("files"), {}, False),
-            "collections": (has("collections") or has("dynamic_collections"), step_line("collections"),
+            "collections": (has("collections") or has("dynamic_collections") or web_cols, step_line("collections"),
                             {"collections managed": cols}, False),
             "covers": (bool(libs), step_line("covers"), {"covers changed": len(st.get("covers") or {})}, False),
             "missing": (bool(libs), step_line("missing"),
