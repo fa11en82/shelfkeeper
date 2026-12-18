@@ -632,6 +632,7 @@ Turns a book made of many audio files (MP3 parts, CD rips) into a single `.m4b` 
         channels: 2
         max_per_run: 1        # each merge re-encodes the whole book and can take a long time
         timeout_minutes: 180
+        rescan_wait_minutes: 10   # how long to wait for ABS's rescan of the merged book before checking it
         retry_failed_days: 7
         # filter: { genre: Fantasy }
 ```
@@ -787,6 +788,7 @@ Kept in `state/state.json` (`lists`, `ui_rules`, `lists_forgotten`), so they're 
 | `embed metadata into '...' failed: ... HTTP 403` | `ABS_TOKEN` isn't an admin's API key. ABS only lets admins use its file tools. |
 | `merge m4b: '...': the merged file is ... min long` | The merge lost audio. Play the book, and if it's wrong, put the originals back from ABS's `metadata/cache/items/<id>` folder. |
 | `merge m4b: '...': still running after ... minutes` | Raise `timeout_minutes`. ABS keeps going; the next run checks the book again. |
+| `merge m4b: '...': ABS still sees 0 audio files ... min after the merge` | ABS's rescan of the book hadn't finished (a busy ABS, a slow disk). Look at the book in ABS: one m4b of the right length means it worked. Raise `rescan_wait_minutes`. |
 | `bulk import: ... that folder is inside the library already` | Scan a folder outside the library. To tidy books that are already in the library, use folder correction. |
 | `notification to <target> failed: HTTP 401/403` | Wrong token or key for that target. `ConnectionError`: the URL isn't reachable from the container. |
 

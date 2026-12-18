@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.26.2 (2026-12-18)
+
+- **Merge to m4b waits for Audiobookshelf's rescan before checking the result.** After a merge, Audiobookshelf rescans the book and, while it does, reports no audio files; shelfkeeper checked straight away, so a good merge could be logged as "ABS still sees 0 audio files after the merge" and marked failed. It now checks every 10 seconds until Audiobookshelf sees one file, for up to `rescan_wait_minutes` (default 10), and only then compares the number of files and the length.
+
 ## 1.26.1 (2026-12-18)
 
 - **Series names with a comma stay whole.** Audiobookshelf sends a book's series as one line ("Warhammer 40,000 #3, Ciaphas Cain #1"), and shelfkeeper split it at every comma, so "Warhammer 40,000" became "Warhammer 40" and "000", and "Memory, Sorrow & Thorn" became "Memory" and "Sorrow & Thorn". The line is now split against Audiobookshelf's own list of series names (without it, a comma between digits is kept as a thousands comma). This fixes universe suggestions, collection rules, folder names and everything else that reads a book's series.
