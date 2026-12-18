@@ -21,6 +21,46 @@ def _split(s):
     return [p.strip() for p in (s or "").split(",") if p.strip()]
 
 
+# Series names Audiobookshelf knows (api.items() fills this per library). ABS sends a minified book's series
+# as one line, "Warhammer 40,000 #3, Ciaphas Cain #1", so a name with a comma can't be told apart by splitting.
+_KNOWN_SERIES = set()
+
+
+def _key(name):
+    return " ".join(str(name or "").lower().split())
+
+
+def remember_series(names):
+    _KNOWN_SERIES.update(_key(n) for n in names if n)
+
+
+def _split_series(s):
+    """Split ABS's seriesName line into 'Name #seq' parts, keeping commas inside series names: the longest run of
+    parts that makes a series name ABS knows wins; without that list, a part starting with a digit after one
+    ending in a digit is a thousands comma ("Warhammer 40,000")."""
+    pieces = re.split(r"(,\s*)", s or "")
+    parts, seps = pieces[0::2], pieces[1::2]
+    out, i = [], 0
+    while i < len(parts):
+        take = 1
+        if _KNOWN_SERIES:
+            for j in range(len(parts), i + 1, -1):
+                text = "".join(p + (seps[k] if k < j - 1 else "") for k, p in enumerate(parts[i:j], start=i))
+                m = _SERIES_RE.match(text.strip())
+                if _key(m.group(1) if m else text) in _KNOWN_SERIES:
+                    take = j - i
+                    break
+        text = "".join(p + (seps[k] if k < i + take - 1 else "") for k, p in enumerate(parts[i:i + take], start=i))
+        while i + take < len(parts) and re.match(r"\d", parts[i + take]) and re.search(r"\d$", text) \
+                and not seps[i + take - 1].endswith(" ") and not (_KNOWN_SERIES and _key(text) in _KNOWN_SERIES):
+            text += seps[i + take - 1] + parts[i + take]
+            take += 1
+        if text.strip():
+            out.append(text.strip())
+        i += take
+    return out
+
+
 def _seq_num(seq):
     m = re.match(r"\d+(?:\.\d+)?", str(seq or ""))
     return float(m.group()) if m else float("inf")
@@ -43,7 +83,7 @@ def _parse_series(meta):
                 seq = str(s.get("sequence") or "")
                 out.append(Series(s["name"], seq, _seq_num(seq)))
         return out
-    for part in _split(meta.get("seriesName")):
+    for part in _split_series(meta.get("seriesName")):
         m = _SERIES_RE.match(part)
         name, seq = (m.group(1), m.group(2)) if m else (part, "")
         out.append(Series(name.strip(), seq, _seq_num(seq)))

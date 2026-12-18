@@ -1,5 +1,6 @@
 """Build the desired collections from config and sync them to Audiobookshelf."""
 import logging
+import re
 from dataclasses import dataclass
 
 from .api import ABSError
@@ -56,16 +57,53 @@ def universe_rules(state_data, lib):
     return (state_data.get("universes") or {}).get(lib) or {}
 
 
-def _universe_books(books, series_names):
-    want = {" ".join(str(s).lower().split()) for s in series_names}
+def _universe_books(books, series_names, name=None):
+    """Books of the universe's series, and of a series named like the universe itself (Discworld)."""
+    want = {" ".join(str(s).lower().split()) for s in list(series_names) + ([name] if name else [])}
     return [b for b in books if any(" ".join((s.name or "").lower().split()) in want for s in b.series)]
+
+
+def _bare(name):
+    """'Pern Novels [chronological order]' -> 'pern novels'; punctuation and case don't count."""
+    name = re.sub(r"\s*[\[(][^\])]*[\])]", "", str(name or ""))
+    return " ".join(re.sub(r"[^\w\s]", " ", name.lower()).split())
+
+
+def universe_cover(name, u):
+    """Everything a universe takes in: its series and its own name, bare."""
+    return {_bare(x) for x in u.get("series") or []} | {_bare(name)}
+
+
+def part_of(name, u, other_name, other):
+    """True when universe (name, u) adds nothing to `other`: all its series are already in it."""
+    return ({_bare(x) for x in u.get("series") or []} - {_bare(name)}) <= universe_cover(other_name, other)
+
+
+def merge_universes(state_data, lib):
+    """Fold universe collections that are part of a bigger one ('Discworld: For Kids' into Discworld) or the
+    same one under another name ('Dune Saga' / 'The Dune Sequence') into one: the one with more series wins,
+    then the older. The folded collection's series go to the one kept; its ABS collection is removed by the
+    collections step like any collection whose rule went. -> [(folded, kept)]"""
+    made = universe_rules(state_data, lib)
+    done = []
+    while True:
+        rank = sorted(made, key=lambda n: (-len(universe_cover(n, made[n])), made[n].get("added") or 0, n))
+        pair = next(((a, b) for a in reversed(rank) for b in rank[:rank.index(a)]
+                     if part_of(a, made[a], b, made[b])), None)
+        if pair is None:
+            return done
+        a, b = pair
+        made[b]["series"] = sorted(set(made[b].get("series") or []) | set(made[a].get("series") or []) | {a})
+        made.pop(a)
+        log.info("[%s] collection '%s' folded into '%s' (it was part of it)", lib, a, b)
+        done.append(pair)
 
 
 def build_desired(books, lib_cfg, universes=None, ui_rules=None):
     desired = {}
 
     for name, u in (universes or {}).items():                 # config collections of the same name win
-        desired[name] = _finish(_universe_books(books, u.get("series") or []) if u.get("series") else [],
+        desired[name] = _finish(_universe_books(books, u.get("series") or [], name) if u.get("series") else [],
                                 {"sort": "published.asc", "minimum_items": 1,
                                  "description": f"Every book of {name}: " + ", ".join(u.get("series") or []) + "."},
                                 None, {"value": name})
@@ -111,6 +149,7 @@ def build_desired(books, lib_cfg, universes=None, ui_rules=None):
 def sync_collections(api, library, books, lib_cfg, state, settings):
     lib_id, lib_name = library["id"], library["name"]
     from .lists import ui_rules
+    merge_universes(state.data, lib_name)
     desired = build_desired(books, lib_cfg, universe_rules(state.data, lib_name), ui_rules(state.data, lib_name))
     existing = {}
     for c in api.collections(lib_id):
