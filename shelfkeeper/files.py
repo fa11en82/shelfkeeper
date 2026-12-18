@@ -196,6 +196,29 @@ def _wait_for_merge(api, item_id, timeout, poll=20):
     return False, f"still running after {timeout // 60} minutes (left running in ABS)"
 
 
+def _audio(item):
+    """(number of audio files, duration) ABS has for a library item."""
+    media = (item or {}).get("media") or {}
+    tracks = len(media.get("tracks") or media.get("audioFiles") or []) or int(media.get("numTracks") or 0)
+    return tracks, float(media.get("duration") or 0)
+
+
+def _wait_for_rescan(api, item_id, old_duration, timeout, every=10):
+    """After a merge ABS rescans the book's folder, and while it does it reports no audio files (or still the
+    old ones). Wait until it sees one file of about the old length, or until `timeout` seconds pass; the item
+    as last seen."""
+    end = time.time() + max(0.0, timeout)
+    while True:
+        item = api.get_item(item_id)
+        tracks, dur = _audio(item)
+        if tracks == 1 and (not old_duration or dur > 0):
+            return item
+        if time.time() >= end:
+            return item
+        log.debug("merge m4b: waiting for ABS's rescan of %s (%d audio file(s) so far)", item_id, tracks)
+        time.sleep(every)
+
+
 def run_merge(api, library, books, mc, state, dry):
     """Merge books made of several audio files into one m4b with chapters. Returns how many were merged."""
     if mc is None or mc is False:
@@ -240,15 +263,14 @@ def run_merge(api, library, books, mc, state, dry):
             if ok is None:
                 ok, err = True, None   # finished before the first look
             api.scan_item(b.id)
-            after = api.get_item(b.id)
+            after = _wait_for_rescan(api, b.id, b.duration, float(mc.get("rescan_wait_minutes", 10)) * 60) if ok else None
         except ABSError as e:
             ok, err, after = False, str(e)[:200], None
         if ok and after is not None:
-            media = after.get("media") or {}
-            tracks = len(media.get("tracks") or media.get("audioFiles") or []) or int(media.get("numTracks") or 0)
-            dur = float(media.get("duration") or 0)
+            tracks, dur = _audio(after)
             if tracks != 1:
-                ok, err = False, f"ABS still sees {tracks} audio files after the merge"
+                ok, err = False, (f"ABS still sees {tracks} audio files {int(mc.get('rescan_wait_minutes', 10))} min "
+                                  "after the merge")
             elif b.duration and abs(dur - b.duration) > max(5.0, b.duration * 0.005):
                 ok, err = False, (f"the merged file is {dur / 60:.1f} min long, the originals were "
                                   f"{b.duration / 60:.1f} min: check it")
