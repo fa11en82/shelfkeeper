@@ -4,6 +4,7 @@
 
 - **Series names with a comma stay whole.** Audiobookshelf sends a book's series as one line ("Warhammer 40,000 #3, Ciaphas Cain #1"), and shelfkeeper split it at every comma, so "Warhammer 40,000" became "Warhammer 40" and "000", and "Memory, Sorrow & Thorn" became "Memory" and "Sorrow & Thorn". The line is now split against Audiobookshelf's own list of series names (without it, a comma between digits is kept as a thousands comma). This fixes universe suggestions, collection rules, folder names and everything else that reads a book's series.
 - **Universe collections that overlap are joined into one.** One that's part of a bigger one ("Discworld: For Kids" in Discworld) or the same one under another name ("Dune Saga" and "The Dune Sequence", "Realm" and "Realms of the Elderlings") is folded into the one with more series (then the older); its series go to the one kept and its Audiobookshelf collection is removed. Suggestions no longer offer one that's already part of a collection you made, or that has the name of one of your own collections.
+- **The Overview showed Collections as Off** when all your collections were made on the Collections page (hand-picked, rule and universe collections) and config.yml had no `collections:` or `dynamic_collections:` rules, though the collections step ran and kept them. It now shows the step's real state.
 - **A universe collection takes in the series it's named after** (the Sword of Truth books in *Sword of Truth*, not only Chainfire and Richard and Kahlan), as its suggestion already counted.
 
 ## 1.26.0 (2026-12-16)
