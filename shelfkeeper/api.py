@@ -57,6 +57,23 @@ class ABS:
             out.extend(results)
             total = data.get("total", len(out))
             if not results or len(out) >= total:
+                break
+            page += 1
+        try:                                    # series names with commas in them ("Warhammer 40,000")
+            from .items import remember_series
+            remember_series(self.series_names(library_id))
+        except Exception as e:                  # an old ABS without the series list: split by digits only
+            log.debug("series list of library %s: %s", library_id, e)
+        return out
+
+    def series_names(self, library_id, page_size=500):
+        out, page = [], 0
+        while True:
+            data = self._req("GET", f"/api/libraries/{library_id}/series",
+                             params={"limit": page_size, "page": page, "minified": 1}).json()
+            results = data.get("results", [])
+            out.extend(r.get("name") for r in results if r.get("name"))
+            if not results or page * page_size + len(results) >= data.get("total", 0):
                 return out
             page += 1
 

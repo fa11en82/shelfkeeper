@@ -250,7 +250,7 @@ def _bare(name):
 def _universes(state, lib, books, cat):
     """Series universes: an Audible series (or a series in your library) that takes in two or more of your
     series, like The Cosmere for Mistborn and The Stormlight Archive. -> (suggestions, cache)"""
-    from .collections import universe_rules
+    from .collections import part_of, universe_rules
     old = state.data.get("suggestions", {}).get(lib) or {}
     aud = dict(old.get("series_aud") or {})                 # library series -> Audible series of one of its books
     count, sample = collections.Counter(), {}
@@ -294,6 +294,7 @@ def _universes(state, lib, books, cat):
             g["members"].update(o for o in names if o != n)
     made = universe_rules(state.data, lib)
     made_keys = {norm_text(k) for k in made} | {u.get("asin") for u in made.values() if u.get("asin")}
+    made_keys |= {norm_text(k) for k in ((state.data.get("lists") or {}).get(lib) or {})}   # your own collections
     dismissed = set(old.get("dismissed") or [])
     for g in groups.values():                               # "Pern [chronological order]" is Pern
         g["members"] = {m for m in g["members"] if _bare(m) != _bare(g["title"])}
@@ -308,6 +309,8 @@ def _universes(state, lib, books, cat):
             continue
         if len(members) < 2:
             continue
+        if any(part_of(title, {"series": members}, k, u) for k, u in made.items()):
+            continue                                        # already in a collection you made ("Realms of ...")
         n = sum(1 for b in books if any(x.name in members or norm_text(x.name or "") == norm_text(title) for x in b.series))
         out.append({"key": key, "title": title, "asin": g["asin"], "series": members,
                     "counts": {m: count[m] for m in members}, "books": n})
