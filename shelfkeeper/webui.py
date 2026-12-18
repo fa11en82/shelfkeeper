@@ -1180,7 +1180,15 @@ def create_app(runner, config_path):
                         "pending": l.get("pending") or [], "imported": bool(l.get("imported")),
                         "in_abs": bool(l.get("id")), "unsynced": not l.get("id") or (l.get("items") or []) != (l.get("base") or [])})
         rules = [{"name": n, **spec} for n, spec in sorted(L.ui_rules(st, lib).items(), key=lambda kv: kv[0].lower())]
-        return jsonify(ok=True, library=lib, libraries=list(cfg.libraries), lists=out, rules=rules,
+        from .collections import _universe_books, universe_rules
+        managed = {}
+        for per_lib in (st.get("collections") or {}).values():   # keyed by ABS library id
+            managed.update(per_lib)
+        universes = [{"name": n, "series": u.get("series") or [],
+                      "books": len(_universe_books(list(by_id.values()), u.get("series") or [], n)) if by_id else None,
+                      "in_abs": n in managed}
+                     for n, u in sorted(universe_rules(st, lib).items(), key=lambda kv: kv[0].lower())]
+        return jsonify(ok=True, library=lib, libraries=list(cfg.libraries), lists=out, rules=rules, universes=universes,
                        config_rules=sorted((cfg.libraries.get(lib).collections or {}) if lib in cfg.libraries else []),
                        forgotten=(st.get("lists_forgotten") or {}).get(lib, []),
                        dry_run=cfg.settings["dry_run"], error=err)

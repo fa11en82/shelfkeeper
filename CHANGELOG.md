@@ -2,6 +2,7 @@
 
 ## 1.26.2 (2026-12-18)
 
+- **Your collections lists universe collections too**, as a third kind (*Universe*, by series) beside hand-picked and rule collections, with their book count and **Delete** (stop keeping it; the collections step removes it from Audiobookshelf). They're still made from the universe section below and filled by their series.
 - **Merge to m4b waits for Audiobookshelf's rescan before checking the result.** After a merge, Audiobookshelf rescans the book and, while it does, reports no audio files; shelfkeeper checked straight away, so a good merge could be logged as "ABS still sees 0 audio files after the merge" and marked failed. It now checks every 10 seconds until Audiobookshelf sees one file, for up to `rescan_wait_minutes` (default 10), and only then compares the number of files and the length.
 
 ## 1.26.1 (2026-12-18)
