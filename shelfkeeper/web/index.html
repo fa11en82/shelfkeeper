@@ -268,6 +268,27 @@ input[type=password], input[type=number] { font: inherit; color: var(--ink); bac
 #cfg { width: 100%; min-height: 560px; font: 13px/1.5 var(--mono); tab-size: 2; resize: vertical; }
 .msg { margin-left: 4px; font-size: 14px; }
 .msg.ok { color: var(--good); } .msg.bad { color: var(--bad); white-space: pre-wrap; }
+/* statistics */
+.sttiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 4px 0 14px; }
+.sttiles > div { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.sttiles .n { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.sttiles .l { color: var(--muted); font-size: 12px; }
+.stgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px 28px; margin-top: 8px; }
+.stgrid h3, .stsub { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 0 8px; font-weight: 600; }
+.cols { display: flex; align-items: flex-end; gap: 2px; height: 120px; border-bottom: 1px solid var(--line); }
+.cols > div { flex: 1; display: flex; align-items: flex-end; height: 100%; cursor: default; }
+.cols > div > span { display: block; width: 100%; min-height: 1px; background: var(--accent); border-radius: 4px 4px 0 0; }
+.cols > div:hover > span { opacity: .75; }
+.colax { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-top: 4px; }
+.hb { display: grid; grid-template-columns: minmax(0, 1fr) 90px 64px; gap: 4px 10px; align-items: center; font-size: 13px; }
+.hb .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hb .br { height: 8px; background: var(--chip); border-radius: 4px; overflow: hidden; }
+.hb .br > span { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+.hb .v { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stmeter { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; font-size: 13px; margin-bottom: 10px; }
+.stmeter .pbar { grid-column: 1 / -1; margin: 0; }
+details.sttable summary { color: var(--muted); font-size: 12px; cursor: pointer; margin-top: 6px; }
+details.sttable table { font-size: 12px; margin-top: 6px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
 .tile .n { font-size: 28px; font-weight: 650; letter-spacing: -0.02em; }
@@ -328,6 +349,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
   <button data-tab="import"><span class="dot" data-fn="import"></span>Bulk import</button>
   <button data-tab="ebooks"><span class="dot" data-fn="ebooks"></span>Ebooks</button>
   <div class="sidehead">System</div>
+  <button data-tab="stats"><span class="dot" style="visibility:hidden"></span>Statistics</button>
   <button data-tab="runs"><span class="dot" data-fn="runs"></span>Runs &amp; jobs</button>
   <button data-tab="log"><span class="dot"></span>Log</button>
   <button data-tab="settings" title="Settings, including Notifications"><span class="dot" data-fn="notifications"></span>Settings</button>
@@ -666,6 +688,16 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
   </section>
 
   <!-- RUNS -->
+  <section id="tab-stats" class="hidden">
+    <div class="card">
+      <div class="actions" style="margin:0">
+        <h2 style="margin:0">Statistics</h2><span class="hint" id="stWhen" style="margin:0 0 0 8px"></span>
+        <span class="grow"></span><button class="btn" id="stRefresh">Refresh</button><span class="msg" id="stMsg"></span>
+      </div>
+      <p class="hint" style="margin:10px 0 0">What's in your Audiobookshelf libraries and your ebook library, and how they're used. Read from Audiobookshelf and Calibre's database (nothing is changed), and kept for 30 minutes. Listening needs an admin API key.</p>
+    </div>
+    <div class="stack" id="stBody"></div>
+  </section>
   <section id="tab-runs" class="hidden">
     <div class="card fnhead" data-fn="runs"><div class="fnrow"><span class="dot"></span><h2 class="fntitle"></h2><span class="fnline hint"></span><span class="grow"></span><button class="btn hidden" data-clear="runs">Clear errors</button></div><div class="fncounts"></div><div class="fnerrs"></div></div>
     <div class="grid">
@@ -1102,7 +1134,7 @@ async function api(path, opts = {}) {
 // ---------------------------------------------------------------- pages
 // a left-hand menu; each page has its own address (#metadata) so a page can be bookmarked or reloaded
 const PAGES = ["overview", "intake", "calendar", "metadata", "folders", "files", "collections", "covers", "suggestions", "wanted",
-  "import", "ebooks", "runs", "log", "settings"];
+  "import", "ebooks", "stats", "runs", "log", "settings"];
 function showPage(t) {
   let sub = null;
   if (t === "missing") t = "suggestions";                                        // the old Missing books page
@@ -1123,6 +1155,7 @@ function showPage(t) {
   if (t === "metadata") loadSugg();
   if (t === "log") loadVerbose();
   if (t === "ebooks") loadEbooks();
+  if (t === "stats") loadStats();
   if (t === "covers") loadArtwork();
   if (t === "log" && $("follow").checked) $("log").scrollTop = $("log").scrollHeight;
   loadOverview();
@@ -1830,6 +1863,111 @@ $("ebDlBody").addEventListener("click", async (e) => {
   loadEbooks();
 });
 setInterval(() => { if (!$("tab-ebooks").classList.contains("hidden") && ebData && ebData.intake) loadEbPending(); }, 15000);
+
+// ---------------------------------------------------------- statistics
+const nf = (n) => n == null ? "–" : Number(n).toLocaleString();
+const pct = (a, b) => b ? Math.round(100 * a / b) + "%" : "–";
+const bytes = (b) => !b ? "–" : b >= 1e12 ? (b / 1e12).toFixed(2) + " TB" : b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : b >= 1e6 ? (b / 1e6).toFixed(0) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB";
+function span(sec) {            // a length of time: days for big totals, hours and minutes for small ones
+  sec = Number(sec) || 0;
+  if (sec >= 86400 * 2) return nf(Math.round(sec / 86400)) + " days";
+  const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+  return h ? `${h} h ${m} min` : `${m} min`;
+}
+const hours = (sec) => nf(Math.round((Number(sec) || 0) / 3600)) + " h";
+const tiles = (rows) => `<div class="sttiles">${rows.map(([n, l, t]) => `<div${t ? ` title="${esc(t)}"` : ""}><div class="n">${n}</div><div class="l">${esc(l)}</div></div>`).join("")}</div>`;
+function hbars(title, rows, fmt) {
+  if (!rows || !rows.length) return "";
+  const max = Math.max(...rows.map((r) => r.n), 1);
+  return `<div><h3>${esc(title)}</h3><div class="hb">${rows.map((r) =>
+    `<div class="nm" title="${esc(r.name)}">${esc(r.name)}</div><div class="br"><span style="width:${(100 * r.n / max).toFixed(1)}%"></span></div><div class="v">${fmt ? fmt(r) : nf(r.n)}</div>`).join("")}</div></div>`;
+}
+function cols(title, rows, key, label, fmt, axis) {     // one series over time: bars, a value on hover, and a table
+  if (!rows || !rows.length) return "";
+  const max = Math.max(...rows.map((r) => r[key]), 1);
+  const total = rows.reduce((a, r) => a + (r[key] || 0), 0);
+  return `<div><h3>${esc(title)}</h3><div class="cols" role="img" aria-label="${esc(title)}">${rows.map((r) =>
+    `<div title="${esc(label(r))}: ${esc(fmt(r[key]))}"><span style="height:${(100 * (r[key] || 0) / max).toFixed(1)}%"></span></div>`).join("")}</div>
+    <div class="colax"><span>${esc(axis(rows[0]))}</span><span>${esc(axis(rows[rows.length - 1]))}</span></div>
+    <details class="sttable"><summary>Table (total ${esc(fmt(total))})</summary><div class="scroll" style="max-height:220px"><table><tbody>${rows.slice().reverse().map((r) =>
+      `<tr><td>${esc(label(r))}</td><td style="text-align:right">${esc(fmt(r[key]))}</td></tr>`).join("")}</tbody></table></div></details></div>`;
+}
+const monthName = (r) => new Date(r.month + "-01T12:00:00").toLocaleDateString(undefined, { month: "short", year: "numeric" });
+const dayName = (r) => new Date(r.day + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+const meter = (label, a, b, note) => `<div class="stmeter"><span>${esc(label)}</span><span class="hint" style="margin:0">${nf(a)} of ${nf(b)} (${pct(a, b)})${note ? " · " + esc(note) : ""}</span><div class="pbar"><span style="width:${b ? (100 * a / b).toFixed(1) : 0}%"></span></div></div>`;
+
+function statsBookLib(l) {
+  const t = l.totals, f = l.files, m = l.metadata;
+  return `<div class="card"><h2>${esc(l.name)}</h2>` + tiles([
+      [nf(t.books), "books"], [nf(t.authors), "authors"], [nf(t.narrators), "narrators"], [nf(t.series), "series"],
+      [nf(t.genres), "genres"], [span(t.duration), "of listening", hours(t.duration)], [bytes(t.size), "on disk"],
+      [span(t.avg_duration), "average book"], [nf(t.audio_files), "audio files"]]) +
+    `<div class="stgrid"><div><h3>Files and details</h3>` +
+      meter("One audio file per book", f.single, t.books, f.multi ? `${nf(f.multi)} have several` : "") +
+      meter("Matched (ASIN)", m.asin, t.books) + meter("With a cover", m.cover, t.books) +
+      `<p class="hint" style="margin:6px 0 0">${nf(m.abridged)} abridged · ${nf(m.explicit)} explicit${f.no_audio ? ` · ${nf(f.no_audio)} without audio` : ""}</p></div>` +
+      cols("Added per month", l.added, "n", monthName, nf, monthName) + `</div>` +
+    `<div class="stgrid">` + hbars("Top authors", l.top_authors) + hbars("Top narrators", l.top_narrators) +
+      hbars("Biggest series (books you have)", l.top_series) + hbars("Genres", l.top_genres) +
+      hbars("Published", l.decades) + hbars("Languages", l.languages) +
+      hbars("Longest books", (l.longest || []).map((x) => ({ name: x.title, n: x.duration })), (r) => span(r.n)) +
+      hbars("Largest books", (l.largest || []).map((x) => ({ name: x.title, n: x.size })), (r) => bytes(r.n)) + `</div></div>`;
+}
+function statsPodcasts(l) {
+  const t = l.totals;
+  return `<div class="card"><h2>${esc(l.name)}</h2>` + tiles([[nf(t.shows), "shows"], [nf(t.episodes), "episodes"],
+    [span(t.duration), "of listening", hours(t.duration)], [bytes(t.size), "on disk"]]) + `</div>`;
+}
+function statsListening(ls) {
+  if (!ls) return `<div class="card"><h2>Listening</h2><p class="hint" style="margin:0">Needs an admin API key for Audiobookshelf (Connections), to read every user's listening.</p></div>`;
+  const ppl = ls.people.map((p) => `<tr><td>${esc(p.name)}</td><td style="text-align:right">${hours(p.total)}</td><td style="text-align:right">${hours(p.last30)}</td><td style="text-align:right">${p.finished == null ? "–" : nf(p.finished)}</td><td>${p.last_seen ? esc(new Date(p.last_seen * 1000).toLocaleDateString()) : "–"}</td></tr>`).join("");
+  return `<div class="card"><h2>Listening</h2>` + tiles([[hours(ls.total), "listened, all time", span(ls.total)],
+      [hours(ls.last30), "in the last 30 days"], [nf(ls.listeners), "listeners"], [nf(ls.users), "users"]]) +
+    `<div class="stgrid">` + cols("Listening per day, last 30 days", ls.days, "seconds", dayName, (v) => span(v), dayName) +
+      hbars("Most listened books", ls.top_books.map((b) => ({ name: b.title, n: b.seconds })), (r) => hours(r.n)) + `</div>` +
+    (ppl ? `<div class="stsub">Listeners</div><div class="scroll" style="max-height:320px"><table><thead><tr><th>User</th><th style="text-align:right">All time</th><th style="text-align:right">Last 30 days</th><th style="text-align:right">Finished</th><th>Last seen</th></tr></thead><tbody>${ppl}</tbody></table></div>` : "") + `</div>`;
+}
+function statsEbooks(e) {
+  const t = e.totals, m = e.metadata;
+  return `<div class="card"><h2>Ebooks</h2>` + tiles([[nf(t.books), "books"], [nf(t.authors), "authors"], [nf(t.series), "series"],
+      [nf(t.publishers), "publishers"], [nf(t.files), "files"], [bytes(t.size), "on disk"]]) +
+    `<div class="stgrid"><div><h3>Details</h3>` + meter("With a cover", m.cover, t.books) + meter("With an ISBN", m.isbn, t.books) +
+      `<p class="hint" style="margin:6px 0 0">${nf(m.rated)} rated${m.avg_rating ? `, ${m.avg_rating} stars on average` : ""}${m.no_files ? ` · ${nf(m.no_files)} without a file` : ""}</p></div>` +
+      hbars("Formats", e.formats, (r) => `${nf(r.n)}`) + `</div>` +
+    `<div class="stgrid">` + cols("Added per month", e.added, "n", monthName, nf, monthName) +
+      hbars("Space per format", e.formats.map((f) => ({ name: f.name, n: f.size })), (r) => bytes(r.n)) +
+      hbars("Top authors", e.top_authors) + hbars("Biggest series", e.top_series) + hbars("Tags", e.top_tags) +
+      hbars("Published", e.decades) + hbars("Languages", e.languages) + `</div></div>`;
+}
+function statsDisks(ds) {
+  if (!ds || !ds.length) return "";
+  return `<div class="card"><h2>Disk space</h2>` + ds.map((d) =>
+    `<div class="stmeter"><span>${esc(d.label)} <span class="hint" style="margin:0">${esc(d.path)}</span></span><span class="hint" style="margin:0">${bytes(d.free)} free of ${bytes(d.total)} (${pct(d.used, d.total)} used)</span><div class="pbar"><span style="width:${(100 * d.used / d.total).toFixed(1)}%"></span></div></div>`).join("") + `</div>`;
+}
+function statsMine(k) {
+  return `<div class="card"><h2>shelfkeeper</h2>` + tiles([[nf(k.merged), "books merged to m4b", k.merge_failed ? `${k.merge_failed} failed` : ""],
+    [nf(k.imports), "imports on record"], [nf(k.ebook_imports), "ebook imports on record"], [nf(k.wanted), "on the wanted list", `${k.wanted_arrived} arrived`],
+    [nf(k.following), "series followed"], [nf(k.collections), "collections managed"]]) + `</div>`;
+}
+let stTimer = null;
+async function loadStats(refresh) {
+  clearTimeout(stTimer);
+  let r;
+  try { r = await api("/api/stats" + (refresh ? "?refresh=1" : "")); } catch (e) { $("stMsg").textContent = e.message; return; }
+  const d = r.data;
+  $("stMsg").textContent = r.building ? (d ? "Updating…" : "Reading your libraries… (a big library takes a minute)") : (r.error ? "Failed: " + r.error : "");
+  $("stRefresh").disabled = r.building;
+  if (r.building && !$("tab-stats").classList.contains("hidden")) stTimer = setTimeout(() => loadStats(), 3000);
+  if (!d) { if (!r.building) $("stBody").innerHTML = ""; return; }
+  $("stWhen").textContent = "updated " + new Date(d.at * 1000).toLocaleString();
+  $("stBody").innerHTML =
+    (d.errors.length ? `<div class="card"><p class="hint" style="margin:0;color:var(--bad)">${d.errors.map(esc).join("<br>")}</p></div>` : "") +
+    d.libraries.filter((l) => l.type === "book").map(statsBookLib).join("") +
+    statsListening(d.listening) +
+    d.libraries.filter((l) => l.type === "podcast").map(statsPodcasts).join("") +
+    (d.ebooks ? statsEbooks(d.ebooks) : "") + statsDisks(d.disks) + statsMine(d.shelfkeeper);
+}
+$("stRefresh").addEventListener("click", () => loadStats(true));
 
 // ---------------------------------------------------------- suggestions
 const hmin = (m) => m ? `${Math.floor(m / 60)}h ${String(Math.round(m % 60)).padStart(2, "0")}m` : "?";

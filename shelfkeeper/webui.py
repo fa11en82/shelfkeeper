@@ -1204,6 +1204,18 @@ def create_app(runner, config_path):
             config={"ok": cfg_err is None, "error": cfg_err, "dry_run": cfg.settings["dry_run"] if cfg else None},
             running=runner.current, next_run=runner.next_run, version=__version__)
 
+    @app.get("/api/stats")
+    def stats_page():
+        """The Statistics page: built in the background and kept 30 minutes (?refresh=1 rebuilds)."""
+        from . import stats
+        try:
+            load(config_path)
+        except ConfigError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        r = stats.get(lambda: load(config_path), lambda: State(state_dir).data,
+                      refresh=request.args.get("refresh") == "1")
+        return jsonify(ok=True, **r)
+
     @app.get("/api/ebooks")
     def ebooks_page():
         """The Ebooks page: the last library check, ebook downloads, and the settings in use."""
