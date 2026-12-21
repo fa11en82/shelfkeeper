@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>shelfkeeper: log in</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<script>
+(function () {
+  const t = localStorage.getItem("shelfkeeper-theme");
+  if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+})();
+</script>
+<style>
+:root { --bg: #f6f5f2; --panel: #ffffff; --ink: #1c1b19; --muted: #6b6860; --line: #e4e1da;
+  --accent: #0f766e; --accent-ink: #ffffff; --bad: #b91c1c; color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; --bg: #141413; --panel: #1d1c1a; --ink: #ecebe7; --muted: #a29f97;
+  --line: #2f2e2a; --accent: #2dd4bf; --accent-ink: #0b1f1d; --bad: #f87171; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; --bg: #141413;
+  --panel: #1d1c1a; --ink: #ecebe7; --muted: #a29f97; --line: #2f2e2a; --accent: #2dd4bf; --accent-ink: #0b1f1d; --bad: #f87171; } }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 20px; }
+.card { width: min(100%, 380px); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 28px; }
+.brand { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.brand h1 { font-size: 22px; margin: 0; font-weight: 650; }
+h2 { font-size: 16px; margin: 0 0 6px; }
+p.lede { color: var(--muted); margin: 0 0 16px; font-size: 14px; }
+label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 4px; }
+input[type=text], input[type=password] { width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; }
+input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.remember { display: flex; align-items: center; gap: 8px; font-weight: 400; margin-top: 14px; }
+button { width: 100%; min-height: 44px; margin-top: 18px; border: 0; border-radius: 8px; background: var(--accent);
+  color: var(--accent-ink); font: 600 15px system-ui, sans-serif; cursor: pointer; }
+button:disabled { opacity: .6; cursor: default; }
+.msg { color: var(--bad); font-size: 14px; min-height: 1.5em; margin: 10px 0 0; }
+.hidden { display: none; }
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="brand"><img src="logo.svg" alt="" width="44" height="44"><h1>shelfkeeper</h1></div>
+
+  <form id="login" class="hidden" autocomplete="on">
+    <label for="lu">Username</label>
+    <input type="text" id="lu" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    <label for="lp">Password</label>
+    <input type="password" id="lp" name="password" autocomplete="current-password" required>
+    <label class="remember"><input type="checkbox" id="lr"> Remember me</label>
+    <button type="submit" id="lb">Log in</button>
+    <p class="msg" id="lm" role="alert"></p>
+  </form>
+
+  <form id="setup" class="hidden" autocomplete="off">
+    <h2>Authentication required</h2>
+    <p class="lede">Create the account that logs in to shelfkeeper. You can change it, or how the login works, later in
+      Settings › General › Security.</p>
+    <label for="su">Username</label>
+    <input type="text" id="su" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    <label for="sp">Password</label>
+    <input type="password" id="sp" autocomplete="new-password" minlength="6" required>
+    <label for="sp2">Confirm password</label>
+    <input type="password" id="sp2" autocomplete="new-password" minlength="6" required>
+    <button type="submit" id="sb">Save and log in</button>
+    <p class="msg" id="sm" role="alert"></p>
+  </form>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const next = () => { const n = new URLSearchParams(location.search).get("next") || "/";
+  return n.startsWith("/") && !n.startsWith("//") ? n : "/"; };
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Shelfkeeper": "1" },
+    body: JSON.stringify(body) });
+  let d = {}; try { d = await r.json(); } catch (e) { /* empty */ }
+  return { ok: r.ok && d.ok !== false, d };
+}
+(async () => {
+  let s = {};
+  try { s = await (await fetch("/api/auth/state")).json(); } catch (e) { /* offline */ }
+  if (s.logged_in) { location.replace(next()); return; }
+  if (s.setup) { $("setup").classList.remove("hidden"); $("su").value = "admin"; $("sp").focus(); }
+  else { $("login").classList.remove("hidden"); $("lu").focus(); }
+})();
+$("login").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("lb").disabled = true; $("lm").textContent = "";
+  const { ok, d } = await post("/api/login", { username: $("lu").value, password: $("lp").value, remember: $("lr").checked });
+  if (ok) { location.replace(next()); return; }
+  $("lm").textContent = d.error || "That didn't work. Try again.";
+  $("lp").value = ""; $("lp").focus(); $("lb").disabled = false;
+});
+$("setup").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("sm").textContent = "";
+  if ($("sp").value !== $("sp2").value) { $("sm").textContent = "The passwords don't match."; return; }
+  $("sb").disabled = true;
+  const { ok, d } = await post("/api/setup", { username: $("su").value, password: $("sp").value });
+  if (ok) { location.replace(next()); return; }
+  $("sm").textContent = d.error || "That didn't work."; $("sb").disabled = false;
+});
+</script>
+</body>
+</html>

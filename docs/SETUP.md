@@ -55,9 +55,9 @@ You need Docker with the Compose plugin (`docker compose version` prints a versi
    curl -fsSLO https://raw.githubusercontent.com/fa11en82/shelfkeeper/main/docker-compose.yml
    mkdir config
    ```
-2. Create `.env` next to `docker-compose.yml`, with your ABS API key and a password for the web UI:
+2. Create `.env` next to `docker-compose.yml`, with your ABS API key:
    ```bash
-   printf 'ABS_TOKEN=%s\nWEBUI_PASSWORD=%s\n' 'paste-the-api-key' 'choose-a-password' > .env
+   printf 'ABS_TOKEN=%s\n' 'paste-the-api-key' > .env
    chmod 600 .env
    ```
 3. Edit `docker-compose.yml`:
@@ -70,7 +70,7 @@ You need Docker with the Compose plugin (`docker compose version` prints a versi
    ```
 
 **Check:** `docker compose logs shelfkeeper` shows `no config found - wrote the example to /config/config.yml`, and
-`http://<docker-host>:8585` asks for a login. Log in as `admin` with your `WEBUI_PASSWORD`.
+`http://<docker-host>:8585` asks you to create the login account (the first time only; then it shows the login page).
 
 ## 3. First dry run
 
@@ -234,7 +234,7 @@ would go:
 - **Back up** the `shelfkeeper` folder: `config/config.yml`, `config/state/` (what it manages, folder-move history,
   original covers) and `.env`. Keep `.env` private: it holds your API keys.
 - **Logs:** the **Log** panel, `config/logs/shelfkeeper.log`, or `docker compose logs -f shelfkeeper`.
-- **Remote access:** don't open port 8585 to the internet. Use a VPN, or a reverse proxy with its own login.
+- **Remote access:** shelfkeeper is best run locally. If you give it web access, it is strongly recommended that you make sure it's protected: a VPN, or a reverse proxy with HTTPS and its own login in front, and shelfkeeper's login kept on. Never open port 8585 to the internet. See [Login and remote access](GUIDE.md#41-login-and-remote-access).
 - **Waiting for review** on the Downloads (intake) page is where intake waits for you. With
   [notifications](GUIDE.md#14-notifications) set, you get a message when something lands there, and when a run
   logs an error.

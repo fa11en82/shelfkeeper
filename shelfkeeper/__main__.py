@@ -103,8 +103,12 @@ def main():
     from . import backups
     threading.Thread(target=backups.forever, args=(config_dir, os.path.abspath(args.config)), daemon=True, name="backups").start()
     port = int(os.environ.get("WEBUI_PORT", "8585"))
-    if not os.environ.get("WEBUI_PASSWORD"):
-        log.warning("WEBUI_PASSWORD is not set - anyone on your network can use the web UI")
+    from .auth import Auth
+    a = Auth(os.path.join(config_dir, "state"))
+    if a.method == "none":
+        log.warning("web UI login is off (Settings > General > Security): anyone who can reach it can use it")
+    elif a.needs_setup():
+        log.warning("web UI: no login account yet - open the web UI to create one")
     log.info("web UI on http://0.0.0.0:%d", port)
     serve(create_app(runner, args.config), host="0.0.0.0", port=port, threads=8)
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.28.0 (2026-12-21)
+
+- **A login like Sonarr's.** The web UI now has a login page with **Remember me** (30 days) and a log-out button, set up in the new **Settings → General → Security**: *Authentication* Forms (login page), Basic (browser pop-up) or None (external, for when a proxy in front already asks for a login), and *Authentication required* Enabled or **Disabled for local addresses** (devices on your own network get in without logging in; through a reverse proxy every forwarded address must be local too, so the internet never counts). The username and password are set there (saving needs your current password); the password is kept only as a salted hash in `config/state/auth.json`, and changing it logs out every other browser. On first start the web UI asks you to create the account, like Sonarr. After 5 failed logins in a row an address has to wait (30 seconds, doubling, at most 15 minutes), and failed logins are logged.
+- **Existing setups keep working:** `WEBUI_USER` and `WEBUI_PASSWORD` stay the account, now with the login page instead of the browser pop-up, until you save the Security settings once, which moves the account into shelfkeeper. New setups don't need them.
+- **Screenshots** of the web UI in the README and on the wiki's home page, taken from a demo library of public-domain classics.
+- **Docs:** a new *Security and remote access* page (wiki, and section 4.1 of the guide). shelfkeeper is best run locally; if you give it web access, it is strongly recommended that you protect it (a VPN, or a reverse proxy with HTTPS and its own login, with shelfkeeper's login kept on).
+
 ## 1.27.0 (2026-12-21)
 
 - **Alerts for files Audiobookshelf can't read.** When Audiobookshelf's scanner can't read an audio file (a damaged download, or a tag its ffmpeg rejects, such as an empty tag or a broken chapter list), it logs an error and leaves the book out of the library without telling anyone. Every run, the 10-minute download check included, now reads Audiobookshelf's log and sends a new notification type, **ABS can't read a file** (`unreadable`), the first time a file is reported, with its path and Audiobookshelf's reason, and a follow-up once Audiobookshelf reads it or the file is gone. It's on for agents without their own `events:` list; tick it for the others in Settings → Notifications (on Discord it can have its own channel, `webhook_unreadable`). Switch it off with *Unreadable-file alerts* in Settings → General (`settings.scan_watch`). It needs an admin API key.

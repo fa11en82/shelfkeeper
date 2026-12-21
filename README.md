@@ -15,6 +15,21 @@ match and keeping it that way as books come and go. Metadata, collections, cover
 Audiobookshelf's own API and tools; it starts in dry-run mode so you can see what it would do first, and covers and
 folder moves can be undone.
 
+### Screenshots
+
+<p align="center"><img src="docs/screenshots/overview.png" alt="The Overview page: Audiobookshelf, config and schedule status, one card per function with its state, and counts of collections managed and covers changed" width="100%"></p>
+
+| | |
+|---|---|
+| <img src="docs/screenshots/collections.png" alt="Collections page: your hand-picked and rule collections, with their kind, book count and sync state" width="100%"> | <img src="docs/screenshots/covers.png" alt="Covers and artwork page: each book's current cover beside the matched image from an artwork folder, with Set cover and Dismiss" width="100%"> |
+| **Collections**: hand-picked and rule collections, kept in sync with Audiobookshelf | **Covers & artwork**: covers matched from your own artwork folders |
+| <img src="docs/screenshots/import.png" alt="Bulk import page: books found in a folder, the author folder each goes to and why, ready to import" width="100%"> | <img src="docs/screenshots/runs.png" alt="Runs and jobs page: current state, run now with chosen steps, and the scheduled jobs" width="100%"> |
+| **Bulk import**: where each book would go, and why, before anything moves | **Runs & jobs**: run all or chosen steps now, see and pause the schedule |
+| <img src="docs/screenshots/overview-dark.png" alt="The Overview page in the dark theme" width="100%"> | <img src="docs/screenshots/login.png" alt="The login page" width="100%"> |
+| **Dark theme**, or match your system | **Login page**, set up in Settings › General › Security |
+
+<sub>Screenshots from a demo library of public-domain classics.</sub>
+
 **Documentation: the [wiki](https://github.com/fa11en82/shelfkeeper/wiki)** has setup, every feature, a full configuration reference and an FAQ.
 
 What it does:
@@ -29,7 +44,7 @@ What it does:
 - **Suggestions**: what to get next, from Audible's catalog: the next books of your series (coming ones included, with a notification when a new one appears), books listeners pair with your recent downloads and favourite genres, and more from the authors you collect.
 - **Wanted list**: search Audible by title, author or series and pick the books you want (or a book's whole series), and watch series and authors so their new books are added to it automatically; each is marked once it's in the library. A **release calendar** (week, month or year, colour-coded like Sonarr's) shows them on their release days, also in your phone's calendar app. shelfkeeper doesn't search indexers or download anything: Prowlarr search was removed in 1.7.0 so it can never break a tracker's rules on AI-written tools ([why](docs/GUIDE.md#173-why-prowlarr-search-was-removed-170)).
 - **Folder correction**: renames book folders into one layout (default `Author/Series/01 - Title`), only for the folders you point it at (the Folders page's **Fix folders**, or `--folder`). Existing author folders are reused whatever their spelling. After moving, it waits for ABS's scan, checks every book is at its new folder, and clears entries ABS left behind as missing. Books it can't file without you (no author, unclear co-author, target folder taken) wait in `_unorganized` and are listed under **Needs review**; when the folder was taken by another copy of the same book, **Compare…** shows both copies (length, bitrate, format) and keeps the one you choose. Every move is logged and can be undone.
-- **Web UI** on port 8585: status, run buttons (all or chosen steps, dry run or live), scheduled jobs you can run now or pause, bulk import, a live log you can filter and search, a config editor that checks the config before saving, downloads waiting for your review, a history of imports, folder moves, unmatched books and managed collections, and a **Settings** page (general settings, notification agents, connections, backups, the config file). The **Dry run** switch at the top turns dry run on or off for everything.
+- **Web UI** on port 8585: status, run buttons (all or chosen steps, dry run or live), scheduled jobs you can run now or pause, bulk import, a live log you can filter and search, a config editor that checks the config before saving, downloads waiting for your review, a history of imports, folder moves, unmatched books and managed collections, and a Sonarr-style login (login page or browser pop-up, Remember me, optional no-login for your own network), a **Settings** page (general settings, login security, notification agents, connections, backups, the config file). The **Dry run** switch at the top turns dry run on or off for everything.
 - **Notifications** to Discord, email, Gotify, LunaSea, ntfy, Pushbullet, Pushover, Slack, Telegram, any webhook (with your own JSON payload) or Apprise, for imports, books that need review, errors, finished runs, new books in your series and files Audiobookshelf can't read (a damaged file or a tag its ffmpeg rejects, which it otherwise leaves out of the library without a word). On Discord each notification type can go to its own channel, and the bot shows the shelfkeeper icon. Set each agent up, test it and pick its notification types in **Settings → Notifications**.
 - **Connections** for other apps: Homepage, Home Assistant, Uptime Kuma or your own scripts, each with its own key and a ready-to-paste example; everything the web UI does, over a small JSON API.
 - **Safe by default**: starts in dry-run mode. Every cover is backed up before it's changed, `--reset-covers` puts them all back, and `--undo-moves` reverses the last folder moves.
@@ -89,6 +104,10 @@ and hands finished ebook downloads to CWA's ingest folder: hardlinked, never hal
 already have, and a book you have with nothing new left for review. CWA stays the only program that writes the library;
 shelfkeeper only reads it. Setup: [guide, section 18](docs/GUIDE.md#18-ebooks-calibre-web-automated).
 
+## Security
+
+**shelfkeeper is best run locally**, on your home network. It can move your library's folders, change metadata and read your Audiobookshelf and download-client keys, so if you give it web access, **it is strongly recommended that you make sure it's protected**: keep its login on (a Sonarr-style login page, set up in Settings → General → Security), put it behind HTTPS, and preferably add a VPN or your proxy's own login in front. Never publish port 8585 to the internet. Details: [Security and remote access](https://github.com/fa11en82/shelfkeeper/wiki/Security).
+
 ## Requirements
 
 **Required:** Audiobookshelf (2.x) and an ABS API key (an admin's for the audio-file tools and conflict review), Docker with Compose, a `/config` folder, and the library folder mounted at the same path ABS uses. ffmpeg is included in the image.
@@ -104,11 +123,11 @@ New to it? **[The setup guide](docs/SETUP.md) walks through everything in order*
    ```bash
    mkdir shelfkeeper && cd shelfkeeper
    curl -fsSLO https://raw.githubusercontent.com/fa11en82/shelfkeeper/main/docker-compose.yml
-   printf 'ABS_TOKEN=your-abs-api-key\nWEBUI_PASSWORD=choose-a-password\n' > .env
+   printf 'ABS_TOKEN=your-abs-api-key\n' > .env
    ```
 3. In `docker-compose.yml`, set `ABS_URL`, `TZ` and `user:`.
 4. Start it: `docker compose up -d`.
-5. Open `http://<docker-host>:8585`, log in as `admin`, set your library name under **Settings → Config file**, and click **Run** with **Dry run** ticked.
+5. Open `http://<docker-host>:8585`, create your login account, set your library name under **Settings → Config file**, and click **Run** with **Dry run** ticked.
 6. When the log looks right, set `dry_run: false`.
 
 **The [wiki](https://github.com/fa11en82/shelfkeeper/wiki) (also in [docs/GUIDE.md](docs/GUIDE.md)) explains each feature in detail**, including:

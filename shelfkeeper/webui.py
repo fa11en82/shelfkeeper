@@ -1,5 +1,4 @@
 """Small web UI: status, run buttons, live log, config editor, history."""
-import hmac
 import json
 import logging
 import os
@@ -9,7 +8,9 @@ import time
 
 import requests
 
-from flask import Flask, Response, jsonify, request, send_file
+import datetime as dt
+
+from flask import Flask, Response, jsonify, redirect, request, send_file, session
 
 from .intake import history as intake_history, resolve as intake_resolve, IntakeError
 from . import wanted
@@ -24,6 +25,7 @@ from .runner import LOG_BUFFER, STEPS
 from .state import State
 from . import health
 from .tokens import CALENDAR_PATH, Tokens
+from .auth import Auth, AuthError, request_is_local, REMEMBER_DAYS
 
 log = logging.getLogger("shelfkeeper.web")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -33,8 +35,39 @@ def create_app(runner, config_path):
     app = Flask(__name__, static_folder=None)
     config_dir = os.path.dirname(os.path.abspath(config_path))
     state_dir = os.path.join(config_dir, "state")
-    user = os.environ.get("WEBUI_USER", "admin")
-    password = os.environ.get("WEBUI_PASSWORD", "")
+    auth_ = Auth(state_dir)
+    app.secret_key = auth_.secret_key()
+    app.config.update(SESSION_COOKIE_NAME="shelfkeeper_session", SESSION_COOKIE_HTTPONLY=True,
+                      SESSION_COOKIE_SAMESITE="Lax", PERMANENT_SESSION_LIFETIME=dt.timedelta(days=REMEMBER_DAYS))
+    # reachable without logging in: the login page and what it needs
+    OPEN = {"/login", "/logo.svg", "/icon.svg", "/api/auth/state", "/api/login", "/api/setup", "/api/logout"}
+
+    def _client():
+        return request.remote_addr or ""
+
+    def _logged_in():
+        return bool(session.get("user")) and session.get("user") == auth_.username and session.get("rev") == auth_.rev
+
+    def _login_needed():
+        """None when the request may go on, else why not: setup | login | basic."""
+        if auth_.method == "none":
+            return None
+        if auth_.needs_setup():
+            return "setup"
+        if auth_.required == "disabled_for_local_addresses" and \
+                request_is_local(request.remote_addr, request.headers.get("X-Forwarded-For")):
+            return None
+        if auth_.method == "basic":
+            a = request.authorization
+            if a is not None and a.type == "basic":
+                if auth_.wait_for(_client()):
+                    return "basic"
+                if auth_.check(a.username, a.password):
+                    auth_.succeeded(_client())
+                    return None
+                auth_.failed(_client())
+            return "basic"
+        return None if _logged_in() else "login"
 
     tokens = Tokens(state_dir)
     errlog = health.install(state_dir)
@@ -65,13 +98,16 @@ def create_app(runner, config_path):
                 return jsonify(error="this API token is read-only"), 403
             request.environ["shelfkeeper.token"] = t["name"]
             return None
-        if password:
-            a = request.authorization
-            ok = a is not None and hmac.compare_digest(a.username or "", user) \
-                and hmac.compare_digest(a.password or "", password)
-            if not ok:
-                return Response("Login required", 401,
-                                {"WWW-Authenticate": 'Basic realm="shelfkeeper"'})
+        if request.path not in OPEN:
+            why = _login_needed()
+            if why == "basic":
+                return Response("Login required", 401, {"WWW-Authenticate": 'Basic realm="shelfkeeper"'})
+            if why:
+                if request.path.startswith("/api/"):
+                    return jsonify(error="log in first" if why == "login" else "create the login account first",
+                                   login=True, setup=why == "setup"), 401
+                nxt = request.full_path.rstrip("?") if request.path != "/" else "/"
+                return redirect("/login" + ("?next=" + requests.utils.quote(nxt, safe="") if nxt != "/" else ""))
         # blocks cross-site form posts: browsers can't add custom headers without CORS
         if request.method != "GET" and request.headers.get("X-Shelfkeeper") != "1":
             return jsonify(error="missing X-Shelfkeeper header"), 400
@@ -85,6 +121,84 @@ def create_app(runner, config_path):
     @app.get("/")
     def index():
         return send_file(os.path.join(HERE, "web", "index.html"))
+
+    # ------------------------------------------------------------- login --
+    @app.get("/login")
+    def login_page():
+        if auth_.method == "basic" and not auth_.needs_setup():
+            return redirect("/")
+        return send_file(os.path.join(HERE, "web", "login.html"))
+
+    @app.get("/api/auth/state")
+    def auth_state():
+        return jsonify(method=auth_.method, setup=auth_.needs_setup(),
+                       logged_in=auth_.method != "basic" and not auth_.needs_setup() and _login_needed() is None,
+                       user=session.get("user") if _logged_in() else None)
+
+    @app.post("/api/login")
+    def login():
+        if auth_.needs_setup():
+            return jsonify(ok=False, error="create the login account first", setup=True), 400
+        wait = auth_.wait_for(_client())
+        if wait:
+            return jsonify(ok=False, error=f"Too many failed logins. Try again in {wait} seconds."), 429
+        b = request.get_json(silent=True) or {}
+        if not auth_.check(str(b.get("username", "")), str(b.get("password", ""))):
+            auth_.failed(_client())
+            log.warning("failed web UI login from %s", _client())
+            return jsonify(ok=False, error="Incorrect username or password."), 401
+        auth_.succeeded(_client())
+        session.clear()
+        session["user"], session["rev"] = auth_.username, auth_.rev
+        session.permanent = bool(b.get("remember"))
+        log.info("web UI login: %s from %s", auth_.username, _client())
+        return jsonify(ok=True)
+
+    @app.post("/api/setup")
+    def setup():
+        if not auth_.needs_setup():
+            return jsonify(ok=False, error="there is a login account already"), 403
+        b = request.get_json(silent=True) or {}
+        try:
+            auth_.save(method="forms", username=str(b.get("username", "")), password=str(b.get("password", "")))
+        except AuthError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        session.clear()
+        session["user"], session["rev"] = auth_.username, auth_.rev
+        log.info("web UI login account created: %s from %s", auth_.username, _client())
+        return jsonify(ok=True)
+
+    @app.post("/api/logout")
+    def logout():
+        session.clear()
+        return jsonify(ok=True)
+
+    @app.get("/api/settings/security")
+    def security_get():
+        return jsonify(auth_.public())
+
+    @app.put("/api/settings/security")
+    def security_put():
+        if request.environ.get("shelfkeeper.token"):
+            return jsonify(ok=False, error="API tokens can't change the login"), 403
+        b = request.get_json(silent=True) or {}
+        if auth_.source != "none" and not auth_.check(auth_.username, str(b.get("current_password", ""))):
+            auth_.failed(_client())
+            return jsonify(ok=False, error="Your current password is wrong."), 403
+        new_user = b.get("username")
+        new_user = str(new_user).strip() if new_user not in (None, "") else None
+        new_pw = str(b["password"]) if b.get("password") else None
+        if auth_.source == "environment" and new_pw is None and (new_user or auth_.username):
+            new_pw = str(b.get("current_password", ""))     # move the environment account into Settings
+        try:
+            auth_.save(method=b.get("method"), required=b.get("required"),
+                       username=new_user if (new_user or new_pw) else None, password=new_pw)
+        except AuthError as e:
+            return jsonify(ok=False, error=str(e)), 400
+        if _logged_in() or session.get("user"):
+            session["user"], session["rev"] = auth_.username, auth_.rev     # this browser stays logged in
+        log.info("web UI security settings saved (method %s, required %s)", auth_.method, auth_.required)
+        return jsonify(ok=True, **auth_.public())
 
     @app.get("/<any('logo.svg', 'icon.svg'):name>")
     def image(name):
@@ -232,7 +346,7 @@ def create_app(runner, config_path):
     # ------------------------------------------------------------ tokens --
     @app.get("/api/tokens")
     def token_list():
-        return jsonify(tokens=tokens.list(), password_set=bool(password))
+        return jsonify(tokens=tokens.list(), password_set=auth_.method != "none" and auth_.source != "none")
 
     @app.post("/api/tokens")
     def token_create():

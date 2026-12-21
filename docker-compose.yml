@@ -10,8 +10,8 @@ services:
       - TZ=Etc/UTC                 # your time zone, e.g. Europe/London
       - ABS_URL=http://IP.ADDRESS:13378   # or http://audiobookshelf:80 on the same Docker network
       - ABS_TOKEN=${ABS_TOKEN}             # put ABS_TOKEN=... in a .env file next to this file
-      - WEBUI_USER=admin
-      - WEBUI_PASSWORD=${WEBUI_PASSWORD}   # put WEBUI_PASSWORD=... in .env too
+      # The web UI login is created on first start (Settings > General > Security). Best run locally:
+      # if you give it web access, protect it (docs/GUIDE.md, 4.1 Login and remote access).
       # For intake (optional), your download client:
       # - CLIENT_URL=http://IP.ADDRESS:8080
       # - CLIENT_API_KEY=${CLIENT_API_KEY} # in .env (or CLIENT_USER / CLIENT_PASSWORD)
