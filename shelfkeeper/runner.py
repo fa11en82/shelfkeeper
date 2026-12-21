@@ -224,7 +224,8 @@ def run_once(args, info=None):
 
             # 3. files: merge multi-file books into one m4b, then write the metadata into the files' tags
             if want("files") and lib_cfg.files:
-                if run_merge(api, library, books, lib_cfg.files.get("merge_m4b"), state, dry) and not dry:
+                if run_merge(api, library, books, lib_cfg.files.get("merge_m4b"), state, dry,
+                             PathMap((lib_cfg.folders or {}).get("path_map"))) and not dry:
                     books = load_books()
                 run_embed(api, library, books, lib_cfg.files.get("embed_metadata"), state, dry,
                           PathMap((lib_cfg.folders or {}).get("path_map")))

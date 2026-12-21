@@ -228,9 +228,12 @@ def _run(cmd, timeout):
         raise ConvertError("ffmpeg: " + (r.stderr.strip().splitlines() or ["failed"])[-1][-300:])
 
 
-def plan(src, audio_files, cc, api=None, asin=None):
-    """Probe and work out chapters and encoding. -> dict (no files written)."""
-    probes = order([probe(f) for f in audio_files], src if os.path.isdir(src) else os.path.dirname(src))
+def plan(src, audio_files, cc, api=None, asin=None, ordered=False):
+    """Probe and work out chapters and encoding. -> dict (no files written). ordered: keep audio_files' order
+    (a library book: the track order Audiobookshelf already plays)."""
+    probes = [probe(f) for f in audio_files]
+    if not ordered:
+        probes = order(probes, src if os.path.isdir(src) else os.path.dirname(src))
     total = sum(p["duration"] for p in probes)
     fch, real = file_chapters(probes)
     aud = None

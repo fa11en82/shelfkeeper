@@ -1,9 +1,10 @@
 """Audio files: merge multi-file books into one m4b, and write the library's
 metadata into the files' own tags.
 
-Uses Audiobookshelf's own tool (the same as "Embed metadata" in an item's Manage
+Embedding uses Audiobookshelf's own tool (the same as "Embed metadata" in an item's Manage
 menu), so ABS does the work with its bundled ffmpeg and, with backup on, keeps a
-copy of every original file in its metadata/cache folder.
+copy of every original file in its metadata/cache folder. Merging uses ABS's Merge into M4B
+(method abs) or shelfkeeper's own ffmpeg (method local, 1.29.0: see _merge_local).
 
 Each book's metadata is fingerprinted. The first run only records the
 fingerprints (unless embed_existing is on), so it doesn't rewrite the whole
@@ -20,6 +21,8 @@ import hashlib
 import json
 import logging
 import os
+import re
+import shutil
 import time
 
 from .api import ABSError
@@ -28,8 +31,8 @@ from .items import ConfigError, matches, validate_filter
 log = logging.getLogger("shelfkeeper.files")
 
 EMBED_KEYS = {"enabled", "filter", "backup", "chapters", "embed_existing", "max_per_run", "skip_hardlinked"}
-MERGE_KEYS = {"enabled", "filter", "min_files", "codec", "bitrate", "channels", "max_per_run",
-              "timeout_minutes", "retry_failed_days"}
+MERGE_KEYS = {"enabled", "filter", "min_files", "codec", "bitrate", "channels", "max_per_run", "method", "originals",
+              "timeout_minutes", "retry_failed_days", "rescan_wait_minutes"}
 FILES_KEYS = {"embed_metadata", "merge_m4b"}
 BATCH = 25
 
@@ -68,6 +71,11 @@ def check_config(fc, where):
             raise ConfigError(f"{where}.merge_m4b.min_files must be 2 or more")
         if int(mc.get("max_per_run", 1)) < 1:
             raise ConfigError(f"{where}.merge_m4b.max_per_run must be 1 or more")
+        if mc.get("method", "abs") not in ("abs", "local"):
+            raise ConfigError(f"{where}.merge_m4b.method must be abs (Audiobookshelf's tool) or local (shelfkeeper's ffmpeg)")
+        o = mc.get("originals", "delete")
+        if not isinstance(o, str) or not (o == "delete" or o.startswith("/")):
+            raise ConfigError(f"{where}.merge_m4b.originals must be delete or a folder path inside the container")
 
 
 def fingerprint(b):
@@ -219,8 +227,9 @@ def _wait_for_rescan(api, item_id, old_duration, timeout, every=10):
         time.sleep(every)
 
 
-def run_merge(api, library, books, mc, state, dry):
-    """Merge books made of several audio files into one m4b with chapters. Returns how many were merged."""
+def run_merge(api, library, books, mc, state, dry, pm=None):
+    """Merge books made of several audio files into one m4b with chapters. Returns how many were merged.
+    method abs: Audiobookshelf's Encode M4B tool; method local: shelfkeeper's own ffmpeg (pm: the library's PathMap)."""
     if mc is None or mc is False:
         return 0
     if mc is True:
@@ -250,10 +259,30 @@ def run_merge(api, library, books, mc, state, dry):
     merged = 0
     opts = {"codec": str(mc.get("codec", "aac")), "bitrate": str(mc.get("bitrate", "128k")),
             "channels": int(mc.get("channels", 2))}
+    local = mc.get("method", "abs") == "local"
+    if local:
+        from . import convert
+        if not convert.available():
+            log.error("[%s] merge m4b: method local needs ffmpeg and ffprobe in the container", name)
+            return 0
+        from .folders import PathMap
+        pm = pm or PathMap(None)
+        roots = [pm.local(f["fullPath"].rstrip("/")) for f in library.get("folders") or []]
     for b in todo[:limit]:
         if dry:
-            log.info("[dry-run] [%s] merge m4b: '%s' (%d files) into one m4b (%s %s)",
-                     name, b.title, b.num_tracks, opts["codec"], opts["bitrate"])
+            log.info("[dry-run] [%s] merge m4b: '%s' (%d files) into one m4b (%s)",
+                     name, b.title, b.num_tracks, "shelfkeeper's ffmpeg" if local else f"{opts['codec']} {opts['bitrate']}")
+            continue
+        if local:
+            ok, err, info = _merge_local(api, b, mc, pm, roots, name)
+            done[b.id] = {"title": b.title, "result": "merged" if ok else "failed", "at": time.time(), "method": "local",
+                          **({"how": info} if ok and info else {}), **({} if ok else {"error": err})}
+            state.save()
+            if ok:
+                merged += 1
+                log.info("[%s] merge m4b: '%s' is now one m4b with chapters (%s)", name, b.title, info)
+            else:
+                log.error("[%s] merge m4b: '%s': %s", name, b.title, err)
             continue
         log.info("[%s] merge m4b: '%s': merging %d files (%s %s); ABS keeps the originals in its cache",
                  name, b.title, b.num_tracks, opts["codec"], opts["bitrate"])
@@ -284,3 +313,92 @@ def run_merge(api, library, books, mc, state, dry):
             log.error("[%s] merge m4b: '%s': %s. The original files are in ABS's metadata/cache/items/%s "
                       "folder until ABS's cache is purged.", name, b.title, err, b.id)
     return merged
+
+
+# ------------------------------------------------------------ local merge --
+UNSAFE = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+
+def _merge_local(api, b, mc, pm, roots, name):
+    """Build the m4b with shelfkeeper's ffmpeg (convert.py: AAC joined without re-encoding, anything else
+    encoded to AAC), check it, put it in the book's folder, remove the original audio files (or move them to
+    `originals`), and let ABS rescan. -> (ok, error, how). Until the new file has been checked nothing in the
+    folder changes; a failure leaves the book as it was."""
+    from . import convert
+    try:
+        item = api.get_item(b.id)
+    except ABSError as e:
+        return False, str(e)[:200], None
+    media = item.get("media") or {}
+    meta = media.get("metadata") or {}
+    afs = sorted(media.get("audioFiles") or [], key=lambda a: a.get("index") or 0)
+    if len(afs) < 2:
+        return False, f"ABS lists {len(afs)} audio file(s) now", None
+    folder = pm.local((item.get("path") or "").rstrip("/"))
+    paths = [pm.local(a["metadata"]["path"]) for a in afs]
+    missing = [p for p in paths if not os.path.isfile(p)]
+    if not os.path.isdir(folder) or missing:
+        return False, (f"can't see {missing[0] if missing else folder} here: mount the library at the same path "
+                       "as in ABS, or set folders.path_map"), None
+    cc = convert.settings({"bitrate": str(mc.get("bitrate", "128k")),
+                           "timeout_minutes": int(mc.get("timeout_minutes", 180))})
+    try:
+        pl = convert.plan(folder, paths, cc, ordered=True)
+    except convert.ConvertError as e:
+        return False, str(e), None
+    # ABS's own chapters when they cover the book (what you see in ABS now, Audible's included)
+    chs = [(float(c.get("start") or 0), c.get("title") or "") for c in media.get("chapters") or []]
+    if len(chs) >= 2 and abs(float((media.get("chapters") or [{}])[-1].get("end") or 0) - pl["total"]) <= max(30.0, pl["total"] * 0.01):
+        pl["chapters"], pl["chapters_from"] = chs, "Audiobookshelf's chapters"
+    tags = {"title": meta.get("title"), "album": meta.get("title"), "artist": meta.get("authorName"),
+            "album_artist": meta.get("authorName"), "composer": meta.get("narratorName"),
+            "date": meta.get("publishedYear"), "comment": re.sub(r"<[^>]+>", " ", meta.get("description") or "")[:4000]}
+    cover = pm.local(media.get("coverPath") or "") if media.get("coverPath") else None
+    if not (cover and os.path.isfile(cover) and cover.lower().endswith(convert.IMAGE_EXT)):
+        cover = convert.find_cover(folder)
+    base = UNSAFE.sub("_", (meta.get("title") or os.path.basename(folder)).strip()).strip(". ")[:150] or "book"
+    final = os.path.join(folder, base + ".m4b")
+    if os.path.exists(final):
+        final = os.path.join(folder, base + " (merged).m4b")
+        if os.path.exists(final):
+            return False, f"{os.path.basename(final)} is in the way", None
+    hidden = os.path.join(folder, "." + base + ".shelfkeeper-merge.m4b")      # ABS skips dot files
+    how = (f"{len(paths)} {'/'.join(pl['codecs'])} files, {'joined without re-encoding' if pl['copy'] else 'encoded to AAC ' + str(pl['kbps']) + 'k'}, "
+           f"{len(pl['chapters'])} chapters from {pl['chapters_from']}")
+    log.info("[%s] merge m4b: '%s': %s", name, b.title, how)
+    try:
+        convert.build(pl, hidden, {k: str(v) for k, v in tags.items() if v}, cover, cc["timeout_minutes"])
+        os.rename(hidden, final)
+    except (convert.ConvertError, OSError) as e:
+        for p in (hidden,):
+            if os.path.exists(p):
+                os.remove(p)
+        return False, f"{e} (the original files are untouched)", None
+    # the new file is checked (its length matches): now the originals go
+    keep = mc.get("originals", "delete")
+    root = next((r for r in sorted(roots, key=len, reverse=True) if folder == r or folder.startswith(r + "/")), None)
+    try:
+        for p in paths:
+            if keep == "delete":
+                os.remove(p)
+            else:
+                dst = os.path.join(keep, os.path.relpath(p, root or os.path.dirname(folder)))
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.move(p, dst)
+        for d, _, _ in sorted(os.walk(folder), key=lambda t: -len(t[0])):     # emptied disc folders
+            if d != folder and not os.listdir(d):
+                os.rmdir(d)
+    except OSError as e:
+        return False, (f"the merged file is in place but removing an original failed: {e}. ABS may list both; "
+                       "remove the leftover original files by hand"), None
+    try:
+        api.scan_item(b.id)
+        after = _wait_for_rescan(api, b.id, b.duration, float(mc.get("rescan_wait_minutes", 10)) * 60)
+    except ABSError as e:
+        return False, f"merged, but ABS's rescan failed: {str(e)[:150]}", None
+    tracks, dur = _audio(after)
+    if tracks != 1:
+        return False, f"merged, but ABS sees {tracks} audio files after its rescan: check the folder", None
+    if b.duration and abs(dur - b.duration) > max(5.0, b.duration * 0.005):
+        return False, f"merged, but ABS reports {dur / 60:.1f} min, the originals were {b.duration / 60:.1f} min", None
+    return True, None, how

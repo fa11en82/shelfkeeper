@@ -158,17 +158,19 @@ libraries:
       #   /audiobooks: /data/audiobooks  # ABS path: container path
 
     # ---------------------------------------------------------- audio files
-    # Uses ABS's own tools (needs an admin API key). merge_m4b turns books made
-    # of many files into one m4b with chapters (ABS keeps the originals in its
-    # cache). embed_metadata writes the library's metadata into the files' tags:
+    # Needs an admin API key. merge_m4b turns books made of many files into one
+    # m4b with chapters: method local uses shelfkeeper's ffmpeg (AAC joined
+    # without re-encoding; needs the library mounted here), method abs ABS's
+    # tool (always re-encodes; ABS keeps the originals in its cache). embed_metadata writes the library's metadata into the files' tags:
     # the first run only notes every book; after that a book is embedded again
     # whenever its metadata changes.
     # files:
     #   merge_m4b:
+    #     method: local                   # local (shelfkeeper's ffmpeg) | abs (ABS's tool, the default)
+    #     originals: delete               # local: delete | a folder to move them to
     #     min_files: 2
-    #     codec: aac                      # aac 128k stereo is ABS's default
-    #     bitrate: 128k
-    #     max_per_run: 1                  # merges re-encode the book: slow
+    #     bitrate: 128k                   # local: at most this (never above the source)
+    #     max_per_run: 1
     #   embed_metadata:
     #     backup: true                    # ABS keeps the originals in its metadata/cache folder
     #     chapters: false                 # also write ABS's chapters into the files

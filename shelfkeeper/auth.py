@@ -11,8 +11,7 @@ Settings > General > Security picks:
 
 The account (one username and password) is kept in config/state/auth.json, the password only as a salted
 scrypt/pbkdf2 hash (werkzeug). Until one exists, WEBUI_USER and WEBUI_PASSWORD from the environment are the
-account (older setups keep working); with neither, the web UI asks you to create one before anything else,
-like Sonarr does on its first start.
+account (older setups keep working); with neither, the web UI asks you to create one before anything else.
 
 Logins that fail are slowed down per address: after 5 in a row, that address waits 30 s, doubling each time
 (at most 15 min). Changing the password ends every other session (each session carries the account's rev).

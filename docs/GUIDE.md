@@ -103,6 +103,8 @@ Repeat until the log shows what you want.
 
 ## 4. The web UI
 
+**Login** (1.28.0): a login page (or the browser's pop-up) set up in **Settings → General → Security**, with *Remember me* and a log-out button in the top bar (4.1).
+
 A menu on the left opens a page per function (1.13.0). Each page has its own address (`/#metadata`), so it can be bookmarked. The **Dry run** switch in the top bar is `settings.dry_run` itself (1.24.1): it applies to everything, the scheduled runs, the download check and every action you start in the web UI (Run, Update, Move, Apply, Undo…). Switching it saves the setting in config.yml straight away (turning it off asks first); **Settings → General** shows the same switch. Bulk import has its own **Dry run** tick that starts as the setting says, to preview or import one batch either way.
 
 **Overview**: the status of everything at a glance.
@@ -164,7 +166,7 @@ Libraries, intake, authors and the other per-library settings stay in **Settings
 
 #### The login (1.28.0)
 
-The web UI logs in the way Sonarr and Radarr do. Set it up in **Settings → General → Security**:
+The web UI asks for a username and password. Set it up in **Settings → General → Security**:
 
 | Setting | Choices |
 |---|---|
@@ -172,7 +174,7 @@ The web UI logs in the way Sonarr and Radarr do. Set it up in **Settings → Gen
 | **Authentication required** | **Enabled**: every request needs the login. **Disabled for local addresses**: devices on your own network (private, loopback and link-local addresses) get in without logging in. |
 | **Username / password** | One account. Saving any change here needs your current password. Changing the password logs out every other browser. |
 
-**The first start** asks you to create the account before anything else, like Sonarr does. Older setups with
+**The first start** asks you to create the account before anything else. Older setups with
 `WEBUI_USER` and `WEBUI_PASSWORD` in the environment keep working: that's the account until you save the Security
 settings once, which moves it into shelfkeeper. After that the environment variables are no longer used.
 
@@ -679,33 +681,59 @@ docker exec shelfkeeper python -m shelfkeeper --resolve-conflict "_unorganized/T
 
 ## 9. Audio files: merge and embed metadata
 
-The `files` step does two things, both with Audiobookshelf's own tools (an item's **Manage** menu), so ABS's bundled ffmpeg does the work. Both need an admin API key. Merging runs first.
+The `files` step does two things: merging (Audiobookshelf's tool, or shelfkeeper's own ffmpeg with `method: local`) and embedding metadata (Audiobookshelf's tool, an item's **Manage** menu). Both need an admin API key. Merging runs first.
 
 ### 9.1 Merge into one m4b
 
-Turns a book made of many audio files (MP3 parts, CD rips) into a single `.m4b` with chapters, cover and metadata: ABS's **Merge into M4B**.
+Turns a book made of many audio files (MP3 parts, CD rips) into a single `.m4b` with chapters, cover and metadata.
+There are two ways to do it (`method`):
+
+- **`local`** (1.29.0, recommended for big libraries): shelfkeeper's own ffmpeg does the work in its container, the
+  same converter intake uses. Books that are already AAC (m4a/m4b parts) are joined **without re-encoding**, in a
+  minute or two however long the book; anything else (MP3...) is encoded to AAC at the source's bitrate, capped at
+  `bitrate`. Audiobookshelf only rescans the result, so it isn't busy and its cache doesn't grow. Needs the library
+  mounted in shelfkeeper's container at the same path as in ABS (or `folders.path_map`).
+- **`abs`** (the default): Audiobookshelf's own **Merge into M4B** tool, with ABS's bundled ffmpeg. It always
+  re-encodes, and ABS keeps every original in its cache (see below).
 
 ```yaml
     files:
       merge_m4b:
+        method: local         # local (shelfkeeper's ffmpeg) | abs (Audiobookshelf's tool, the default)
+        originals: delete     # local only: delete (default) | a folder to move them to, e.g. /originals
         min_files: 2          # books with at least this many audio files
-        codec: aac            # passed to ABS; aac 128k stereo is ABS's default
-        bitrate: 128k
-        channels: 2
-        max_per_run: 1        # each merge re-encodes the whole book and can take a long time
+        bitrate: 128k         # local: the most it encodes at (never above the source); abs: passed to ABS
+        codec: aac            # abs only; aac 128k stereo is ABS's default
+        channels: 2           # abs only
+        max_per_run: 1        # books per run
         timeout_minutes: 180
         rescan_wait_minutes: 10   # how long to wait for ABS's rescan of the merged book before checking it
         retry_failed_days: 7
         # filter: { genre: Fantasy }
 ```
 
-`merge_m4b: true` uses those defaults.
+`merge_m4b: true` uses those defaults. To work through a big library without holding up the rest, give the files
+step its own times (`settings.step_schedules: { files: ["02:40", "06:00"] }`) and raise `max_per_run`.
 
 How it works:
-- **One at a time.** shelfkeeper starts the merge and waits for it to finish, then asks ABS to rescan the book. The run (and the 10-minute intake check) waits meanwhile, so keep `max_per_run` low; the rest follow on later runs.
-- **Checked.** After the merge, ABS must see exactly one audio file, and its length must match the originals (within 0.5%, at least 5 seconds). Otherwise the book is logged as an error (and sent as an `error` notification) and not tried again for `retry_failed_days`.
-- **Originals kept by ABS.** ABS moves the original files into its `metadata/cache/items/<item id>` folder. They stay there until you purge ABS's cache (**Settings → Purge cache**), so check a few merged books before you do.
-- **Disk and CPU.** Encoding is CPU-heavy, and the cache holds a second copy of every merged book.
+- **One at a time.** Each book is merged and checked before the next. The run (and the 10-minute intake check) waits
+  meanwhile, so with many books give the files step its own schedule, at night.
+- **local: nothing changes until the new file is checked.** The m4b is built under a hidden name in the book's folder
+  (Audiobookshelf skips hidden files), its length is compared with the originals, and only then is it put in place
+  and the original audio files removed (`originals: delete`) or moved to the `originals` folder, keeping the
+  author/book folders. Other files in the book's folder (cover, ebook, notes) stay; emptied disc folders (CD1, CD2)
+  go. Tracks keep the order Audiobookshelf plays them in. Chapters are Audiobookshelf's own when they cover the book
+  (Audible's included, if you matched them), otherwise the files' chapters, otherwise one per file. If anything fails,
+  the book is left as it was.
+- **Checked by ABS too.** After the merge, ABS must see exactly one audio file, and its length must match the
+  originals (within 0.5%, at least 5 seconds). Otherwise the book is logged as an error (and sent as an `error`
+  notification) and not tried again for `retry_failed_days`.
+- **Originals with `abs`:** ABS moves them into its `metadata/cache/items/<item id>` folder and keeps them there
+  until you purge ABS's cache (**Settings → Purge cache**). With many books that's a second copy of all of them on
+  the disk ABS's metadata is on: check a few merged books, then purge.
+- **Originals with `local` and `delete`:** they're gone once the new file is checked. If your library is on a share
+  with a recycle bin (Samba's `vfs_recycle`, a NAS recycle bin), the deleted files land there; otherwise use
+  `originals: /some/folder` until you trust it.
 - **Dry run** lists the books it would merge.
 
 ### 9.2 Embed metadata
@@ -845,7 +873,11 @@ Kept in `state/state.json` (`lists`, `ui_rules`, `lists_forgotten`), so they're 
 | `waiting for '...': still syncing (...)` | Normal: it's imported once the sync is complete. |
 | `intake.mam: MyAnonamouse support was removed` | Delete `mam:` under `intake:` (and `MAM_ID` from `.env`); see 7.3. |
 | `can't hardlink into ..., copying instead` | The download and library are on different file systems; `mode: hardlink` copies there. |
-| `WEBUI_PASSWORD is not set` | Anyone on your network can use the web UI. Set it in `.env`. |
+| `web UI login is off` | Settings → General → Security has Authentication: None, so anyone who can reach the web UI can use it. Choose Forms unless a proxy in front asks for a login (4.1). |
+| `web UI: no login account yet` | Open the web UI and create the account. |
+| `Too many failed logins` | 5 wrong passwords in a row from that address: wait the time shown. Forgot the password? Stop the container, delete `config/state/auth.json`, start it and create the account again. |
+| `failed web UI login from <address>` | A wrong username or password. Many of them from an address you don't know: someone is trying to get in (4.1). |
+| `merge m4b: ... can't see ... here` | `method: local` needs the library mounted in shelfkeeper's container at the same path as in ABS, or `folders.path_map`. |
 | A web UI action says `a run is in progress` | Wait for the run to finish and try again. |
 | `embed metadata into '...' failed: ... HTTP 403` | `ABS_TOKEN` isn't an admin's API key. ABS only lets admins use its file tools. |
 | `merge m4b: '...': the merged file is ... min long` | The merge lost audio. Play the book, and if it's wrong, put the originals back from ABS's `metadata/cache/items/<id>` folder. |
