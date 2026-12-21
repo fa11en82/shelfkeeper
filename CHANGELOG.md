@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.30.0 (2026-12-21)
+
+- **Merge several books at once** (`files.merge_m4b.parallel`, with `method: local`). ffmpeg's AAC encoder uses about one CPU core, so merging one book at a time left most of the machine idle. `parallel: 2` merges two books side by side (about twice as fast on a 4-core machine); up to 8. Each book is still built, checked and recorded on its own, and a failed book doesn't stop the others. The default stays 1.
+
 ## 1.29.0 (2026-12-21)
 
 - **Statistics page** (in the menu under System): each Audiobookshelf library's books, authors, narrators, series, genres, length and size, how many books are one file, matched and with a cover, books added per month, top authors, narrators, series and genres, the longest and largest books; listening across every user (per day for the last 30 days, the most listened books, a row per user); podcast libraries; the ebook library (formats and their size, covers, ISBNs, ratings, top authors, series and tags); disk space; and what shelfkeeper has done. Read in the background and kept for 30 minutes. `GET /api/stats` for scripts.

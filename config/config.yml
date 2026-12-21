@@ -171,6 +171,7 @@ libraries:
     #     min_files: 2
     #     bitrate: 128k                   # local: at most this (never above the source)
     #     max_per_run: 1
+    #     parallel: 1                     # local: books merged at once (2 on a 4-core machine)
     #   embed_metadata:
     #     backup: true                    # ABS keeps the originals in its metadata/cache folder
     #     chapters: false                 # also write ABS's chapters into the files

@@ -715,6 +715,7 @@ There are two ways to do it (`method`):
         codec: aac            # abs only; aac 128k stereo is ABS's default
         channels: 2           # abs only
         max_per_run: 1        # books per run
+        parallel: 1           # local only: books merged at once (1-8); 2 on a 4-core machine is about twice as fast
         timeout_minutes: 180
         rescan_wait_minutes: 10   # how long to wait for ABS's rescan of the merged book before checking it
         retry_failed_days: 7
@@ -725,8 +726,11 @@ There are two ways to do it (`method`):
 step its own times (`settings.step_schedules: { files: ["02:40", "06:00"] }`) and raise `max_per_run`.
 
 How it works:
-- **One at a time.** Each book is merged and checked before the next. The run (and the 10-minute intake check) waits
-  meanwhile, so with many books give the files step its own schedule, at night.
+- **One at a time, or a few at once.** With `method: abs` each book is merged and checked before the next. With
+  `method: local`, `parallel` books are merged at once (1.30.0): ffmpeg's AAC encoder uses about one CPU core, so on
+  a 4-core machine `parallel: 2` is about twice as fast and leaves room for everything else. Each book is checked on
+  its own. The run (and the 10-minute intake check) waits meanwhile, so with many books give the files step its own
+  schedule, at night.
 - **local: nothing changes until the new file is checked.** The m4b is built under a hidden name in the book's folder
   (Audiobookshelf skips hidden files), its length is compared with the originals, and only then is it put in place
   and the original audio files removed (`originals: delete`) or moved to the `originals` folder, keeping the

@@ -31,7 +31,7 @@ from .items import ConfigError, matches, validate_filter
 log = logging.getLogger("shelfkeeper.files")
 
 EMBED_KEYS = {"enabled", "filter", "backup", "chapters", "embed_existing", "max_per_run", "skip_hardlinked"}
-MERGE_KEYS = {"enabled", "filter", "min_files", "codec", "bitrate", "channels", "max_per_run", "method", "originals",
+MERGE_KEYS = {"enabled", "filter", "min_files", "codec", "bitrate", "channels", "max_per_run", "method", "originals", "parallel",
               "timeout_minutes", "retry_failed_days", "rescan_wait_minutes"}
 FILES_KEYS = {"embed_metadata", "merge_m4b"}
 BATCH = 25
@@ -73,6 +73,8 @@ def check_config(fc, where):
             raise ConfigError(f"{where}.merge_m4b.max_per_run must be 1 or more")
         if mc.get("method", "abs") not in ("abs", "local"):
             raise ConfigError(f"{where}.merge_m4b.method must be abs (Audiobookshelf's tool) or local (shelfkeeper's ffmpeg)")
+        if not 1 <= int(mc.get("parallel", 1)) <= 8:
+            raise ConfigError(f"{where}.merge_m4b.parallel must be 1 to 8 (books merged at once; method local)")
         o = mc.get("originals", "delete")
         if not isinstance(o, str) or not (o == "delete" or o.startswith("/")):
             raise ConfigError(f"{where}.merge_m4b.originals must be delete or a folder path inside the container")
@@ -268,21 +270,12 @@ def run_merge(api, library, books, mc, state, dry, pm=None):
         from .folders import PathMap
         pm = pm or PathMap(None)
         roots = [pm.local(f["fullPath"].rstrip("/")) for f in library.get("folders") or []]
+    if local and not dry:
+        return merged + _merge_local_batch(api, todo[:limit], mc, pm, roots, name, done, state)
     for b in todo[:limit]:
         if dry:
             log.info("[dry-run] [%s] merge m4b: '%s' (%d files) into one m4b (%s)",
                      name, b.title, b.num_tracks, "shelfkeeper's ffmpeg" if local else f"{opts['codec']} {opts['bitrate']}")
-            continue
-        if local:
-            ok, err, info = _merge_local(api, b, mc, pm, roots, name)
-            done[b.id] = {"title": b.title, "result": "merged" if ok else "failed", "at": time.time(), "method": "local",
-                          **({"how": info} if ok and info else {}), **({} if ok else {"error": err})}
-            state.save()
-            if ok:
-                merged += 1
-                log.info("[%s] merge m4b: '%s' is now one m4b with chapters (%s)", name, b.title, info)
-            else:
-                log.error("[%s] merge m4b: '%s': %s", name, b.title, err)
             continue
         log.info("[%s] merge m4b: '%s': merging %d files (%s %s); ABS keeps the originals in its cache",
                  name, b.title, b.num_tracks, opts["codec"], opts["bitrate"])
@@ -316,6 +309,38 @@ def run_merge(api, library, books, mc, state, dry, pm=None):
 
 
 # ------------------------------------------------------------ local merge --
+def _merge_local_batch(api, books, mc, pm, roots, name, done, state):
+    """Merge `books` with shelfkeeper's ffmpeg, `parallel` at a time (ffmpeg's AAC encoder uses about one CPU
+    core, so two at once on a 4-core machine is about twice as fast). Each book is in its own folder, so they
+    don't touch each other; results are recorded here, one at a time, as each book finishes."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    n = max(1, min(int(mc.get("parallel", 1)), len(books) or 1))
+    if n > 1:
+        log.info("[%s] merge m4b: %d books at a time", name, n)
+
+    def one(b):
+        try:
+            return _merge_local(api, b, mc, pm, roots, name)
+        except Exception as e:                      # noqa: BLE001 (one book's surprise mustn't stop the others)
+            log.exception("[%s] merge m4b: '%s'", name, b.title)
+            return False, f"unexpected error: {e}", None
+    merged = 0
+    with ThreadPoolExecutor(max_workers=n, thread_name_prefix="merge") as pool:
+        futs = {pool.submit(one, b): b for b in books}
+        for f in as_completed(futs):
+            b = futs[f]
+            ok, err, info = f.result()
+            done[b.id] = {"title": b.title, "result": "merged" if ok else "failed", "at": time.time(), "method": "local",
+                          **({"how": info} if ok and info else {}), **({} if ok else {"error": err})}
+            state.save()
+            if ok:
+                merged += 1
+                log.info("[%s] merge m4b: '%s' is now one m4b with chapters (%s)", name, b.title, info)
+            else:
+                log.error("[%s] merge m4b: '%s': %s", name, b.title, err)
+    return merged
+
+
 UNSAFE = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
 
 
