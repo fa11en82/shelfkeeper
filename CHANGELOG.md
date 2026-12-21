@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.0 (2026-12-21)
+
+- **Alerts for files Audiobookshelf can't read.** When Audiobookshelf's scanner can't read an audio file (a damaged download, or a tag its ffmpeg rejects, such as an empty tag or a broken chapter list), it logs an error and leaves the book out of the library without telling anyone. Every run, the 10-minute download check included, now reads Audiobookshelf's log and sends a new notification type, **ABS can't read a file** (`unreadable`), the first time a file is reported, with its path and Audiobookshelf's reason, and a follow-up once Audiobookshelf reads it or the file is gone. It's on for agents without their own `events:` list; tick it for the others in Settings → Notifications (on Discord it can have its own channel, `webhook_unreadable`). Switch it off with *Unreadable-file alerts* in Settings → General (`settings.scan_watch`). It needs an admin API key.
+
 ## 1.26.2 (2026-12-18)
 
 - **Your collections lists universe collections too**, as a third kind (*Universe*, by series) beside hand-picked and rule collections, with their book count and **Delete** (stop keeping it; the collections step removes it from Audiobookshelf). They're still made from the universe section below and filled by their series.

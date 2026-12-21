@@ -743,6 +743,11 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
         <div class="field"><label for="gStart">Run on start</label>
           <div><label class="toggle"><input type="checkbox" id="gStart"><span></span></label>
           <p class="hint">Run once when the container starts.</p></div></div>
+        <div class="field"><label for="gScanWatch">Unreadable-file alerts</label>
+          <div><label class="toggle"><input type="checkbox" id="gScanWatch"><span></span></label>
+          <p class="hint">Tell you when Audiobookshelf can't read a file (a damaged file, or a tag its ffmpeg rejects) and
+          leaves it out of the library, and again once it reads it. Checks ABS's log on every run (needs an admin
+          API key). Notification type: ABS can't read a file.</p></div></div>
         <div class="field"><label for="gTimeout">ABS request timeout</label>
           <div><input type="number" id="gTimeout" min="5" style="width:100px"> seconds</div></div>
         <div class="actions"><button class="btn primary" id="gSave">Save changes</button><span class="msg" id="gMsg"></span></div>
@@ -2948,6 +2953,7 @@ async function loadSettings() {
   syncDry(g.dry_run !== false);
   $("gSched").value = Array.isArray(g.schedule) ? g.schedule.join(", ") : (g.schedule || "");
   $("gStart").checked = g.run_on_start !== false;
+  $("gScanWatch").checked = g.scan_watch !== false;
   $("gTimeout").value = g.request_timeout || "";
   $("abVer").textContent = SET.version; $("abCfg").textContent = SET.config_path;
   renderAgents();
@@ -3033,7 +3039,7 @@ $("agRemove").addEventListener("click", async () => {
 });
 $("gSave").addEventListener("click", async () => {
   const m = $("gMsg");
-  const body = { dry_run: $("gDry").checked, schedule: $("gSched").value, run_on_start: $("gStart").checked };
+  const body = { dry_run: $("gDry").checked, schedule: $("gSched").value, run_on_start: $("gStart").checked, scan_watch: $("gScanWatch").checked };
   if ($("gTimeout").value) body.request_timeout = Number($("gTimeout").value);
   try {
     const r = await api("/api/settings/general", { method: "PUT", body: JSON.stringify(body) });

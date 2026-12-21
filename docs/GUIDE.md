@@ -805,14 +805,27 @@ shelfkeeper can tell you when something happens. The easiest way to set it up is
 | `error` | A run, or the intake check, logged an error. The message holds the first 10 error lines. A config that stops loading is reported too, to the agents of the last config that worked. |
 | `run` | A run finished, with how long it took and its result. Not sent for the 10-minute intake check. |
 | `missing` | A book you don't have appeared in one of your series (see 15). Not sent for what the first check finds. |
+| `unreadable` | Audiobookshelf couldn't read a file (1.27.0): see *Files ABS can't read* below. A second message follows once it can. |
 
-Without `events:`, an agent gets `import`, `review`, `error` and `missing`. (`grab` was for Prowlarr grabs, removed in 1.7.0; it's accepted and ignored.) Dry runs send nothing.
+Without `events:`, an agent gets `import`, `review`, `error`, `missing` and `unreadable`. An agent with its own `events:` list gets `unreadable` only once it's added there (tick it in Settings → Notifications). (`grab` was for Prowlarr grabs, removed in 1.7.0; it's accepted and ignored.) Dry runs send nothing.
+
+**Files ABS can't read** (1.27.0, `settings.scan_watch`, default on; *Unreadable-file alerts* in Settings → General).
+When Audiobookshelf's scanner can't read an audio file (a damaged download, or a tag its ffmpeg rejects, such as an
+empty tag or a broken chapter list), it logs an error and leaves the book out of the library, or the file out of the
+book's tracks, and tells no one. On every run, the 10-minute download check included, shelfkeeper reads Audiobookshelf's
+log of the day and sends an `unreadable` notification the first time a file is reported: its name, library, path and
+Audiobookshelf's reason. It's sent once per file, not on every hourly scan. When a later scan of that library no longer
+reports it and the file is a track of a book in the library, or it's gone from the library folder (moved, renamed or
+deleted), a follow-up says so. A file still unreadable after 30 days is no longer followed. Reading the log needs an
+**admin** API key (the key shelfkeeper uses for everything else); with another key the check logs a warning and stays
+off. The first run after the update only learns what's in the log, without notifying. Files are kept in `state.json`
+under `scan_watch`. Fixing the file is up to you (for example remux it with ffmpeg); shelfkeeper doesn't touch it.
 
 **Agents** (the ones the *arr apps and Seerr offer, plus Apprise). Required settings in bold:
 
 | Agent (`type:`) | Settings | Notes |
 |---|---|---|
-| Discord (`discord`) | **`webhook`**, `username`, `avatar_url`, `embed`, `webhook_import`, `webhook_review`, `webhook_error`, `webhook_run`, `webhook_missing` | `embed: true` sends a coloured card (green import, orange review, red error) instead of text. Without `avatar_url` the bot shows the shelfkeeper icon (1.25.0). `webhook_<type>` sends that notification type to another channel (1.25.0); a type without one uses `webhook` |
+| Discord (`discord`) | **`webhook`**, `username`, `avatar_url`, `embed`, `webhook_import`, `webhook_review`, `webhook_error`, `webhook_run`, `webhook_missing`, `webhook_unreadable` | `embed: true` sends a coloured card (green import, orange review, red error) instead of text. Without `avatar_url` the bot shows the shelfkeeper icon (1.25.0). `webhook_<type>` sends that notification type to another channel (1.25.0); a type without one uses `webhook` |
 | Email (`email`) | **`host`**, `port`, `security` (`starttls` default, `ssl`, `none`), `username`, `password`, **`from`**, `sender_name`, **`to`** (one or more) | Plain text and HTML. Gmail and similar need an app password |
 | Gotify (`gotify`) | **`url`**, **`token`** (an application token), `priority` | Markdown; errors priority 8, the rest 5 |
 | LunaSea (`lunasea`) | **`webhook`** (a device or user webhook), `profile` | |
@@ -950,7 +963,7 @@ A key works only on `/api/` and can't add or remove connections. A **Calendar ap
 | `GET /api/import`, `POST /api/import/scan`, `POST /api/import/run` | Bulk import: the last scan, scan `{"library", "path"}`, import `{"ids", "mode", "dry_run", "convert"}` (`convert`: true = one m4b, as the **Convert to one m4b** box). |
 | `POST /api/notify/test` | Send a test message to every enabled agent; with `{"target": {...}}`, to that one agent only (unsaved, as the Settings page's **Test**). |
 | `GET /api/settings` | The Settings page's data: general settings and notification agents as written in config.yml (`${VAR}` shown as written), the agents' fields, the notification types. |
-| `PUT /api/settings/general` | Save `dry_run`, `schedule` (list or comma-separated), `run_on_start`, `request_timeout` into config.yml. |
+| `PUT /api/settings/general` | Save `dry_run`, `schedule` (list or comma-separated), `run_on_start`, `request_timeout`, `scan_watch` into config.yml. |
 | `PUT /api/settings/notifications` | Save one agent: `{"type": "telegram", "target": {...}}` replaces the first agent of that type (or adds it); `{"type": ..., "remove": true}` removes it. |
 | `GET /api/folders/conflicts/compare?id=` | Compare the two copies of a book whose folder was taken (length, bitrate, codec, files, size) with a suggestion. |
 | `POST /api/folders/conflicts/resolve` | `{"id": ..., "keep": "new" / "old"}`: keep the review copy (replacing the library copy) or the library copy. |

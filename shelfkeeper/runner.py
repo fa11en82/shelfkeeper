@@ -135,6 +135,14 @@ def run_once(args, info=None):
 
     libs = {lib["name"]: lib for lib in api.libraries()}
 
+    # scan watch: files ABS's scanner couldn't read (its log), every run, the download check too
+    if settings.get("scan_watch", True) and not args.undo_moves:
+        from .scanwatch import run_scan_watch
+        run_scan_watch(api, libs, state, dry, notifier,
+                       {n: PathMap((l.folders or {}).get("path_map")) for n, l in cfg.libraries.items()})
+        if not dry:
+            state.save()
+
     if args.undo_moves:
         if undo_moves(state, dry) and not dry:
             for name in cfg.libraries:

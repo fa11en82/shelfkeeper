@@ -4,7 +4,7 @@ import re
 
 import yaml
 
-GENERAL_KEYS = ("dry_run", "schedule", "run_on_start", "request_timeout")
+GENERAL_KEYS = ("dry_run", "schedule", "run_on_start", "request_timeout", "scan_watch")
 
 
 class EditError(Exception):

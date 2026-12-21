@@ -25,6 +25,7 @@ DEFAULT_SETTINGS = {
     "asset_directory": "/config/assets",
     "request_timeout": 60,
     "notifications": [],            # see notify.py and the guide
+    "scan_watch": True,             # tell you when ABS can't read a file (scanwatch.py, needs an admin API key)
     "step_schedules": {},           # step: [HH:MM, ...] (own times) | "manual" (on command only) | "run" (main run)
 }
 SCHEDULABLE_STEPS = ("metadata", "folders", "files", "collections", "covers", "missing", "search", "ebooks")

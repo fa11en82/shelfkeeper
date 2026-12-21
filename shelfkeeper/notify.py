@@ -7,6 +7,7 @@ Each target in settings.notifications picks the events it wants:
   error   a run logged errors (or a download failed to import)
   run     a run finished (a short summary; off unless asked for)
   missing a book you don't have yet appeared in one of your series (libraries.<name>.missing)
+  unreadable  Audiobookshelf can't read a file (its scan left it out), and later when it can (scanwatch.py)
 """
 import json
 import logging
@@ -19,11 +20,11 @@ import requests
 
 log = logging.getLogger("shelfkeeper.notify")
 
-EVENTS = ("import", "review", "error", "run", "missing")
-DEFAULT_EVENTS = ("import", "review", "error", "missing")
+EVENTS = ("import", "review", "error", "run", "missing", "unreadable")
+DEFAULT_EVENTS = ("import", "review", "error", "missing", "unreadable")
 RETIRED_EVENTS = {"grab"}          # Prowlarr grabs (removed in 1.7.0): accepted in old configs, never sent
 TITLES = {"import": "Imported", "review": "Needs review", "error": "Errors", "run": "Run finished",
-          "missing": "New in your series"}
+          "missing": "New in your series", "unreadable": "ABS can't read a file"}
 
 # Every agent and its settings, in the order the web UI shows them. Each field:
 # (key, label, kind, required, help). kind: text | password | number | bool | select:<a>|<b> | list
@@ -38,6 +39,7 @@ AGENTS = {
         ("webhook_error", "Webhook for Errors", "password", False, "empty: the Webhook URL"),
         ("webhook_run", "Webhook for Run finished", "password", False, "empty: the Webhook URL"),
         ("webhook_missing", "Webhook for New in your series", "password", False, "empty: the Webhook URL"),
+        ("webhook_unreadable", "Webhook for ABS can't read a file", "password", False, "empty: the Webhook URL"),
     ]},
     "email": {"label": "Email", "fields": [
         ("host", "SMTP host", "text", True, "e.g. smtp.gmail.com"),
@@ -104,7 +106,7 @@ AGENTS = {
 }
 TYPES = {k: ({f[0] for f in a["fields"] if f[3]}, {f[0] for f in a["fields"] if not f[3]}) for k, a in AGENTS.items()}
 COMMON = {"type", "events", "name", "enabled"}
-COLOURS = {"import": 0x15803D, "review": 0xB45309, "error": 0xB91C1C, "run": 0x0F766E, "missing": 0x2563EB}
+COLOURS = {"import": 0x15803D, "review": 0xB45309, "error": 0xB91C1C, "run": 0x0F766E, "missing": 0x2563EB, "unreadable": 0xB91C1C}
 TIMEOUT = 20
 # Discord's avatar for the bot when avatar_url isn't set: the shelfkeeper icon (Discord needs a PNG on the web)
 DEFAULT_AVATAR = "https://raw.githubusercontent.com/fa11en82/shelfkeeper/main/docs/icon-256.png"
@@ -283,7 +285,7 @@ class Notifier:
     def _gotify(self, t, event, title, lines):
         prio = t.get("priority")
         body = {"title": title, "message": "\n".join(lines),
-                "priority": int(prio) if prio is not None else (8 if event == "error" else 5),
+                "priority": int(prio) if prio is not None else (8 if event in ("error", "unreadable") else 5),
                 "extras": {"client::display": {"contentType": "text/markdown"}}}
         self._check(requests.post(t["url"].rstrip("/") + "/message", json=body,
                                   headers={"X-Gotify-Key": t["token"]}, timeout=TIMEOUT))
@@ -318,10 +320,10 @@ class Notifier:
         body = {"topic": t["topic"], "title": title, "message": "\n".join(lines)[:4000], "markdown": True}
         if t.get("priority") is not None:
             body["priority"] = int(t["priority"])
-        elif event == "error":
+        elif event in ("error", "unreadable"):
             body["priority"] = 4
         tags = t.get("tags") or {"import": ["books"], "review": ["mag"], "error": ["warning"], "run": [],
-                               "missing": ["new"]}.get(event, [])
+                               "missing": ["new"], "unreadable": ["warning"]}.get(event, [])
         if tags:
             body["tags"] = tags if isinstance(tags, list) else [tags]
         headers = {}
@@ -336,7 +338,7 @@ class Notifier:
     def _pushover(self, t, event, title, lines):
         data = {"token": t["app_token"], "user": t["user_key"], "title": title[:250],
                 "message": _html("\n".join(lines))[:1024], "html": 1,
-                "priority": int(t.get("priority", 1 if event == "error" else 0))}
+                "priority": int(t.get("priority", 1 if event in ("error", "unreadable") else 0))}
         for k in ("device", "sound"):
             if t.get(k):
                 data[k] = t[k]
@@ -346,7 +348,7 @@ class Notifier:
         """An Apprise API server (https://github.com/caronc/apprise-api)."""
         base = t["url"].rstrip("/")
         body = {"title": title, "body": "\n".join(lines), "format": "markdown",
-                "type": "failure" if event == "error" else "info"}
+                "type": "failure" if event in ("error", "unreadable") else "info"}
         if t.get("key"):
             url = f"{base}/notify/{t['key']}"
             if t.get("tag"):
