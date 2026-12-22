@@ -21,8 +21,8 @@ folder moves can be undone.
 
 | | |
 |---|---|
-| <img src="docs/screenshots/collections.png" alt="Collections page: your hand-picked and rule collections, with their kind, book count and sync state" width="100%"> | <img src="docs/screenshots/covers.png" alt="Covers and artwork page: each book's current cover beside the matched image from an artwork folder, with Set cover and Dismiss" width="100%"> |
-| **Collections**: hand-picked and rule collections, kept in sync with Audiobookshelf | **Covers & artwork**: covers matched from your own artwork folders |
+| <img src="docs/screenshots/collections.png" alt="Collections page: your hand-picked and rule collections, with their kind, book count and sync state" width="100%"> | <img src="docs/screenshots/covers.png" alt="Covers and artwork page: each book's current cover beside the matched image from an artwork folder, with the pixel size and file size of both, alternates to a cover already in use, and Set cover and Dismiss" width="100%"> |
+| **Collections**: hand-picked and rule collections, kept in sync with Audiobookshelf | **Covers & artwork**: covers matched from your own artwork folders, current and proposed sizes side by side |
 | <img src="docs/screenshots/import.png" alt="Bulk import page: books found in a folder, the author folder each goes to and why, ready to import" width="100%"> | <img src="docs/screenshots/runs.png" alt="Runs and jobs page: current state, run now with chosen steps, and the scheduled jobs" width="100%"> |
 | **Bulk import**: where each book would go, and why, before anything moves | **Runs & jobs**: run all or chosen steps now, see and pause the schedule |
 | <img src="docs/screenshots/overview-light.png" alt="The Overview page in the light theme" width="100%"> | <img src="docs/screenshots/login.png" alt="The login page" width="100%"> |
@@ -94,7 +94,9 @@ Setup, every option and how to try it safely: [guide, section 7](docs/GUIDE.md#7
 Pick covers from your own folders of artwork: a local disk, or a NAS share mounted on the host. **Scan sources** matches
 every image to your audiobooks and ebooks (by ASIN or ISBN in the name, or by title and author, also
 `Author/Title/cover.jpg`), and the **Covers & artwork** page shows each book's cover now next to the proposed one, with
-**Set cover** and **Dismiss**, or match an image to a book by hand. Audiobook covers keep your overlays; ebook covers are
+the pixel size and file size of both, and **Set cover** and **Dismiss**, or match an image to a book by hand. An image that
+already is the cover (even one set by hand in Audiobookshelf) is listed as in use, and a new image for that book shows up
+as an alternate to compare. Audiobook covers keep your overlays; ebook covers are
 changed through CWA, nothing else about the book. Kometa-style overlays (badges, banners) and custom covers by ASIN work as
 before. Guide: [section 11](docs/GUIDE.md#11-covers-artwork-and-overlays).
 
