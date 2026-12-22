@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Pending folder for artwork sources** (`pending:`, with Rename on apply; also on the Covers page). A subfolder for images waiting for a book: they're scanned and matched as usual, and once one is assigned it's renamed to its book (`Author - Title [ASIN]`) and moved up into the source folder. Set cover assigns it, and so does setting it as the cover by hand in Audiobookshelf or CWA: the next scan notices and moves it. The folder is made at the next scan if it's missing.
+
 ## 1.32.1 (2026-12-22)
 
 - **Covers page: current and proposed images line up.** The proposed image's file name moved from under the image to below the book's title and author (Matched artwork and Match by hand), so a long name no longer pushes one image lower than the other.

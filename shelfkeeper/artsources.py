@@ -45,11 +45,21 @@ def check_sources(sources, config_error):
         raise config_error("settings.artwork_sources: a list of {name, path}")
     names = set()
     for i, s in enumerate(sources):
-        if not isinstance(s, dict) or not s.get("path") or set(s) - {"name", "path", "rename"}:
+        if not isinstance(s, dict) or not s.get("path") or set(s) - {"name", "path", "rename", "pending"}:
             raise config_error(f"settings.artwork_sources[{i}]: give path (a folder in the container) and a name "
-                               "(and rename: true to rename images to their book when applied)")
+                               "(and rename: true to rename images to their book when applied, pending: a subfolder "
+                               "for images waiting for a book)")
         if "rename" in s and not isinstance(s["rename"], bool):
             raise config_error(f"settings.artwork_sources[{i}].rename must be true or false")
+        if s.get("pending") is not None:
+            pf = s["pending"]
+            if (not isinstance(pf, str) or not pf.strip() or pf.strip() in (".", "..", DUP_DIR)
+                    or "/" in pf or "\\" in pf):
+                raise config_error(f"settings.artwork_sources[{i}].pending: the name of one subfolder of the source "
+                                   f"(not {DUP_DIR}), for example Pending")
+            if not s.get("rename"):
+                raise config_error(f"settings.artwork_sources[{i}].pending needs rename: true (an assigned image is "
+                                   "renamed to its book as it moves up)")
         n = str(s.get("name") or s["path"])
         if n in names:
             raise config_error(f"settings.artwork_sources: the name '{n}' is used twice")
@@ -57,8 +67,14 @@ def check_sources(sources, config_error):
 
 
 def sources_of(settings):
-    return [{"name": str(s.get("name") or s["path"]), "path": s["path"], "rename": bool(s.get("rename"))}
+    return [{"name": str(s.get("name") or s["path"]), "path": s["path"], "rename": bool(s.get("rename")),
+             "pending": (s.get("pending") or "").strip() or None}
             for s in settings.get("artwork_sources") or []]
+
+
+def in_pending(src, rel):
+    """Is this image (rel in source src, a sources_of entry) in the source's pending folder?"""
+    return bool(src.get("pending")) and rel.replace("\\", "/").split("/", 1)[0] == src["pending"]
 
 
 # ----------------------------------------------------------------- state --
@@ -233,6 +249,7 @@ def scan(api, cfg, state_dir):
         for s in sources], "images": images, "targets": targets, "matches": matches, "errors": errors}
     with _lock:
         _save(state_dir, SCAN_FILE, result)
+    _assign_pending(cfg, state_dir, result, sources)
     log.info("artwork: %d images in %d source(s), %d match(es) for %d audiobooks and %d ebooks (%.1fs)%s",
              len(images), len(sources), len(matches), sum(1 for t in targets if t["kind"] == "audio"),
              sum(1 for t in targets if t["kind"] == "ebook"), result["seconds"],
@@ -306,6 +323,46 @@ def _compare(api, cfg, sources, images, targets, matches):
         list(ex.map(cover, {m["target"] for m in matches}))
     for m in matches:
         m["same"] = same_picture(by_key[m["img"]].get("facts"), targets[m["target"]].get("cover"))
+
+
+def _assign_pending(cfg, state_dir, scan_data, sources):
+    """Images in a source's pending folder that already are a book's cover (set by hand in Audiobookshelf or
+    CWA, say) are assigned: renamed to the book and moved up into the source folder, as Set cover does.
+    Also makes the pending folder when it's missing. Not in dry run."""
+    srcs = {s["name"]: s for s in sources if s.get("pending") and s.get("rename")}
+    if not srcs:
+        return
+    dry = cfg.settings.get("dry_run")
+    for s in srcs.values():
+        if not dry and os.path.isdir(s["path"]):
+            try:
+                os.makedirs(os.path.join(s["path"], s["pending"]), exist_ok=True)
+            except OSError as e:
+                log.warning("artwork: couldn't make the pending folder in '%s' (%s)", s["name"], e)
+    ast = load_state(state_dir)
+    done = set()
+    for m in list(scan_data["matches"]):
+        src, rel = m["img"].split("/", 1)
+        s = srcs.get(src)
+        if not s or m.get("same") not in ("exact", "same") or not in_pending(s, rel) or m["img"] in done:
+            continue
+        t = scan_data["targets"][m["target"]]
+        done.add(m["img"])
+        if dry:
+            log.info("artwork: [dry-run] would assign %s to '%s' (it already is its cover)", rel, t["title"])
+            continue
+        try:
+            with open(source_path(cfg.settings, src, rel), "rb") as f:
+                data = f.read()
+        except (OSError, ValueError) as e:
+            log.warning("artwork: pending image %s: %s", rel, e)
+            continue
+        new = _rename_applied(cfg, state_dir, scan_data, ast, src, rel, t, data)
+        if new != rel:
+            log.info("artwork: %s is '%s's cover: assigned as %s", rel, t["title"], new)
+    if done and not dry:
+        with _lock:
+            _save(state_dir, STATE_FILE, ast)
 
 
 def _size(f):
@@ -467,7 +524,8 @@ def _sha(path):
 
 
 def _rename_applied(cfg, state_dir, scan_data, ast, src, rel, t, data):
-    """With rename on for the source: give the applied image its book's name, in the same folder, and set aside
+    """With rename on for the source: give the applied image its book's name, in the same folder (an image in
+    the source's pending folder moves up into the source folder itself), and set aside
     exact copies of it (same bytes, any name) in the source's _duplicates folder. -> the image's rel now.
     A read-only folder or any other failure only logs: the cover is set either way."""
     s = next((x for x in sources_of(cfg.settings) if x["name"] == src), None)
@@ -479,7 +537,8 @@ def _rename_applied(cfg, state_dir, scan_data, ast, src, rel, t, data):
         sha = hashlib.sha256(data).hexdigest()
         ext = os.path.splitext(path)[1].lower()
         base = book_file_name(t)
-        dest = os.path.join(os.path.dirname(path), base + ext)
+        folder = root if in_pending(s, os.path.relpath(path, root)) else os.path.dirname(path)
+        dest = os.path.join(folder, base + ext)
         moved = {}                                                  # old rel -> new rel (None: set aside)
 
         def set_aside(p):
@@ -501,11 +560,11 @@ def _rename_applied(cfg, state_dir, scan_data, ast, src, rel, t, data):
             else:
                 n = 2
                 while os.path.exists(dest):
-                    dest = os.path.join(os.path.dirname(path), f"{base} ({n}){ext}")
+                    dest = os.path.join(folder, f"{base} ({n}){ext}")
                     n += 1
                 os.rename(path, dest)
                 moved[os.path.relpath(path, root)] = os.path.relpath(dest, root)
-                log.info("artwork: %s renamed to %s", os.path.relpath(path, root), os.path.basename(dest))
+                log.info("artwork: %s renamed to %s", os.path.relpath(path, root), os.path.relpath(dest, root))
                 path = dest
         new_rel = os.path.relpath(path, root)
         # other exact copies of this image in the same source (same size first, then the bytes)
