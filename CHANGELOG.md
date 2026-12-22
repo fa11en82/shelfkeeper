@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.31.0 (2026-12-21)
+
+- **Rename artwork to its book when applied** (per artwork source: **Rename on apply** on the Covers & artwork page, or `rename: true`). When you set an image as an audiobook's cover, by hand or from the matches, the image in the source folder is renamed to `Author - Title [ASIN]` (`Author - Title` without an ASIN), so the next scan matches it exactly. Exact copies of it (same bytes, any name, including one already under that name) are moved to the source's `_duplicates` folder, which scans skip, so the same artwork isn't offered twice; a different image already under the name is kept and the new one gets ` (2)`. Nothing is deleted. Needs the folder mounted read-write; on a read-only one the cover is still set and the log says so.
+
 ## 1.30.0 (2026-12-21)
 
 - **Merge several books at once** (`files.merge_m4b.parallel`, with `method: local`). ffmpeg's AAC encoder uses about one CPU core, so merging one book at a time left most of the machine idle. `parallel: 2` merges two books side by side (about twice as fast on a 4-core machine); up to 8. Each book is still built, checked and recorded on its own, and a failed book doesn't stop the others. The default stays 1.

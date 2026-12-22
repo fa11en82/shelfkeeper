@@ -16,6 +16,7 @@ settings:
   asset_directory: /config/assets   # custom covers: assets/<Library name>/<ASIN or "Author - Title">.jpg
   # artwork_sources:                 # folders of cover images to choose from on the Covers & artwork page
   #   - { name: NAS posters, path: /artwork }    # mount it in docker-compose.yml first
+  #   - { name: My art, path: /art, rename: true }  # rename images to their book when applied (read-write mount)
   # notifications:                  # optional; easiest in the web UI: Settings > Notifications. Types: discord
   #                                 #   email gotify lunasea ntfy pushbullet pushover slack telegram webhook apprise
   #   - type: discord

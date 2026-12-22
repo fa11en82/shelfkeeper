@@ -1687,7 +1687,7 @@ def create_app(runner, config_path):
             path = str((s_ or {}).get("path") or "").strip()
             if path:
                 srcs.append({"name": str(s_.get("name") or "").strip() or os.path.basename(path.rstrip("/")) or path,
-                             "path": path})
+                             "path": path, **({"rename": True} if s_.get("rename") else {})})
         text = set_setting(_read_text(), "artwork_sources", srcs, remove=not srcs)
         return _write_text(text, "artwork sources")
 

@@ -607,8 +607,8 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
       <div class="card">
         <h2>Artwork sources</h2>
         <p class="hint" style="margin-top:0">Folders of cover images to choose from, for your audiobooks and your ebooks. A folder has to be mounted in the container first (in <code>docker-compose.yml</code>, for example <code>- /mnt/nas/artwork:/artwork:ro</code>); a folder on another computer or NAS is mounted on the host (NFS or SMB), then passed in the same way. Nothing is applied on its own: you choose below.</p>
-        <div class="scroll"><table><thead><tr><th>Name</th><th>Folder in the container</th><th>Images</th><th></th></tr></thead><tbody id="awSrcBody"></tbody></table></div>
-        <div class="actions"><input type="text" id="awSrcName" placeholder="Name (e.g. NAS posters)" style="max-width:220px"><input type="text" id="awSrcPath" placeholder="/artwork" style="max-width:260px"><button class="btn" id="awSrcAdd">Add source</button>
+        <div class="scroll"><table><thead><tr><th>Name</th><th>Folder in the container</th><th>Images</th><th title="When you set an image as an audiobook's cover, rename it to the book (Author - Title [ASIN]) and set exact copies aside in _duplicates">Rename on apply</th><th></th></tr></thead><tbody id="awSrcBody"></tbody></table></div>
+        <div class="actions"><input type="text" id="awSrcName" placeholder="Name (e.g. NAS posters)" style="max-width:220px"><input type="text" id="awSrcPath" placeholder="/artwork" style="max-width:260px"><label class="hint" style="margin:0;display:flex;align-items:center;gap:6px" title="When you set an image as an audiobook's cover, rename it to the book (Author - Title [ASIN]) and set exact copies aside in _duplicates. The folder must be mounted read-write."><input type="checkbox" id="awSrcRename"> Rename on apply</label><button class="btn" id="awSrcAdd">Add source</button>
           <span class="grow"></span><button class="btn primary" id="awScan">Scan sources</button></div>
         <p class="hint" id="awScanLine"></p>
       </div>
@@ -1608,9 +1608,9 @@ async function loadArtwork() {
   let d;
   try { d = await api("/api/artwork"); } catch (e) { return; }
   aw = d;
-  $("awSrcBody").innerHTML = (d.sources.length ? "" : `<tr><td colspan="4" class="empty">No sources yet: add a folder below</td></tr>`) + d.sources.map((s, i) =>
+  $("awSrcBody").innerHTML = (d.sources.length ? "" : `<tr><td colspan="5" class="empty">No sources yet: add a folder below</td></tr>`) + d.sources.map((s, i) =>
     `<tr><td>${esc(s.name)}</td><td class="path">${esc(s.path)}${s.visible ? "" : ` <span class="pill bad">not visible in the container</span>`}</td>` +
-    `<td>${s.images ?? "–"}</td><td><button class="btn" data-awdel="${i}">Remove</button></td></tr>`).join("");
+    `<td>${s.images ?? "–"}</td><td><input type="checkbox" data-awren="${i}"${s.rename ? " checked" : ""} aria-label="Rename on apply"></td><td><button class="btn" data-awdel="${i}">Remove</button></td></tr>`).join("");
   $("awScanLine").innerHTML = d.scanned ? `Last scan ${when(d.at)} (${d.seconds} s): ${d.images} image(s), ${d.matches.length} match(es), ${d.unmatched_total} image(s) with no match.` +
     (d.errors.length ? `<br><span style="color:var(--bad)">${d.errors.map(esc).join("<br>")}</span>` : "") +
     (d.dry_run ? " <b>Dry run is on</b>: setting a cover only logs what would change." : "")
@@ -1683,15 +1683,19 @@ async function awSaveSources(list) {
 $("awSrcAdd").addEventListener("click", async () => {
   const path = $("awSrcPath").value.trim();
   if (!path) { $("awSrcPath").focus(); return; }
-  const list = (aw ? aw.sources : []).map((s) => ({ name: s.name, path: s.path }));
-  list.push({ name: $("awSrcName").value.trim(), path });
-  if (await awSaveSources(list)) { $("awSrcName").value = ""; $("awSrcPath").value = ""; }
+  const list = (aw ? aw.sources : []).map((s) => ({ name: s.name, path: s.path, rename: !!s.rename }));
+  list.push({ name: $("awSrcName").value.trim(), path, rename: $("awSrcRename").checked });
+  if (await awSaveSources(list)) { $("awSrcName").value = ""; $("awSrcPath").value = ""; $("awSrcRename").checked = false; }
+});
+$("awSrcBody").addEventListener("change", (e) => {
+  const c = e.target.closest("[data-awren]"); if (!c) return;
+  awSaveSources(aw.sources.map((x, i) => ({ name: x.name, path: x.path, rename: i === +c.dataset.awren ? c.checked : !!x.rename })));
 });
 $("awSrcBody").addEventListener("click", (e) => {
   const b = e.target.closest("[data-awdel]"); if (!b) return;
   const s = aw.sources[+b.dataset.awdel];
   if (!confirm(`Remove the source '${s.name}'? Its images stay where they are.`)) return;
-  awSaveSources(aw.sources.filter((_, i) => i !== +b.dataset.awdel).map((x) => ({ name: x.name, path: x.path })));
+  awSaveSources(aw.sources.filter((_, i) => i !== +b.dataset.awdel).map((x) => ({ name: x.name, path: x.path, rename: !!x.rename })));
 });
 $("awScan").addEventListener("click", async () => {
   const d = await api("/api/artwork/scan", { method: "POST" });

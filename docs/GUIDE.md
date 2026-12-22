@@ -802,7 +802,7 @@ The **Covers & artwork** page lets you pick covers from folders of images, for t
 
 ```yaml
     volumes:
-      - /mnt/nas/artwork:/artwork:ro     # read-only is enough
+      - /mnt/nas/artwork:/artwork:ro     # read-only is enough (read-write for Rename on apply)
 ```
 
 A folder on another computer or NAS is mounted on the host (NFS or SMB, for example in `/etc/fstab`) and then passed in the same way. Then add it on the page (**Add source**: a name and the folder as the container sees it), or in the config:
@@ -833,6 +833,21 @@ ebooks:
   cwa_username: shelfkeeper         # a CWA user with Edit (and Upload) permission
   cwa_password: "${CWA_PASSWORD}"
   # cwa_verify_ssl: false           # only for a self-signed certificate
+```
+
+**Rename on apply** (1.31.0, per source, off by default): when you set an image as an audiobook's cover, the image in the source folder is renamed to its book, so the folder stays tidy and the next scan matches it exactly:
+- The name is `Author - Title [ASIN].ext` (`Author - Title.ext` for a book without an ASIN), in the same folder.
+- If the folder already has an image of that name: the same picture (identical bytes) stays and the one you applied is set aside; a different picture keeps its name and yours becomes `Author - Title [ASIN] (2).ext`.
+- Exact copies of the applied image elsewhere in the source (any name, same bytes) are set aside too, so the same artwork isn't offered twice.
+- Set aside means moved to the source's `_duplicates` folder, keeping their subfolders; scans skip it, and you can empty it when you like. Nothing is deleted.
+- Ebook covers don't rename anything (the image keeps the name its audiobook gave it). Dry run renames nothing.
+
+Turn it on with the **Rename on apply** box when adding a source or in the sources table, or with `rename: true` in the config. The folder must be mounted read-write (no `:ro`); on a read-only folder the cover is still set and the log says it couldn't rename.
+
+```yaml
+settings:
+  artwork_sources:
+    - { name: NAS posters, path: /artwork, rename: true }
 ```
 
 **Covers set here** lists what you set from the page; **Remove** puts back the cover from before (the audiobook's image leaves the asset folder and its original returns, with overlays; the ebook's earlier cover is sent back through CWA).
@@ -1112,7 +1127,7 @@ A key works only on `/api/` and can't add or remove connections. A **Calendar ap
 | `POST /api/artwork/dismiss` | `{"pairs": [...], "undo": false}`. |
 | `GET /api/artwork/books?q=`, `GET /api/artwork/images?q=` | Search the books and the source images of the last scan. |
 | `GET /api/artwork/image?src=&rel=&w=` | A source image (a thumbnail `w` pixels wide; `full=1` for the file). `GET /api/artwork/cover/audio/<item id>`, `/cover/ebook/<book id>`: the cover now. |
-| `PUT /api/artwork/sources` | `{"sources": [{"name", "path"}]}`: set `settings.artwork_sources`. |
+| `PUT /api/artwork/sources` | `{"sources": [{"name", "path", "rename"}]}`: set `settings.artwork_sources` (`rename`: rename images to their book when applied, 1.31.0). |
 | `POST /api/ebooks/resolve` | An ebook download waiting for review: `{"hash", "action"}` with `keep`, `retry` or `ignore`. |
 
 ## 17. The wanted list and watching series and authors

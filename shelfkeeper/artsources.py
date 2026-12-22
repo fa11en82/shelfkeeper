@@ -33,6 +33,7 @@ GENERIC = {"cover", "poster", "folder", "front", "book", "artwork", "default", "
 ASIN_RE = re.compile(r"(?<![A-Z0-9])(B0[0-9A-Z]{8})(?![A-Z0-9])")
 ISBN_RE = re.compile(r"(?<!\d)(97[89]\d{10}|\d{9}[\dX])(?![\dX])")
 SCAN_FILE = "artwork-scan.json"
+DUP_DIR = "_duplicates"           # exact copies set aside by rename (rename: true)
 STATE_FILE = "artwork.json"
 _lock = threading.Lock()
 
@@ -44,8 +45,11 @@ def check_sources(sources, config_error):
         raise config_error("settings.artwork_sources: a list of {name, path}")
     names = set()
     for i, s in enumerate(sources):
-        if not isinstance(s, dict) or not s.get("path") or set(s) - {"name", "path"}:
-            raise config_error(f"settings.artwork_sources[{i}]: give path (a folder in the container) and a name")
+        if not isinstance(s, dict) or not s.get("path") or set(s) - {"name", "path", "rename"}:
+            raise config_error(f"settings.artwork_sources[{i}]: give path (a folder in the container) and a name "
+                               "(and rename: true to rename images to their book when applied)")
+        if "rename" in s and not isinstance(s["rename"], bool):
+            raise config_error(f"settings.artwork_sources[{i}].rename must be true or false")
         n = str(s.get("name") or s["path"])
         if n in names:
             raise config_error(f"settings.artwork_sources: the name '{n}' is used twice")
@@ -53,7 +57,8 @@ def check_sources(sources, config_error):
 
 
 def sources_of(settings):
-    return [{"name": str(s.get("name") or s["path"]), "path": s["path"]} for s in settings.get("artwork_sources") or []]
+    return [{"name": str(s.get("name") or s["path"]), "path": s["path"], "rename": bool(s.get("rename"))}
+            for s in settings.get("artwork_sources") or []]
 
 
 # ----------------------------------------------------------------- state --
@@ -123,7 +128,7 @@ def image_info(rel, index=None):
 def walk_images(path):
     out = []
     for d, dirs, files in os.walk(path):
-        dirs[:] = sorted(x for x in dirs if not x.startswith((".", "@", "#")))
+        dirs[:] = sorted(x for x in dirs if not x.startswith((".", "@", "#")) and x != DUP_DIR)
         for fn in sorted(files):
             if fn.startswith(".") or os.path.splitext(fn)[1].lower() not in IMAGE_EXTS:
                 continue
@@ -350,6 +355,8 @@ def apply(api, cfg, state, pairs, dry):
                 if cwa is None and not dry:
                     cwa = _cwa(cfg)
                 rec = _apply_ebook(cfg, state, t, data, ext, dry, cwa)
+            if not dry and t["kind"] == "audio":
+                p = {**p, "rel": _rename_applied(cfg, state.dir, scan_data, ast, p["src"], p["rel"], t, data)}
             if not dry:
                 prev = ast["applied"].get(tkey(t)) or {}
                 ast["applied"][tkey(t)] = {"src": p["src"], "rel": p["rel"], "sha": hashlib.sha256(data).hexdigest(),
@@ -364,6 +371,114 @@ def apply(api, cfg, state, pairs, dry):
         with _lock:
             _save(state.dir, STATE_FILE, ast)
     return done, failed
+
+
+# ---------------------------------------------------------------- rename --
+FILE_UNSAFE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def book_file_name(t):
+    """'Author - Title [ASIN]' (without the ASIN when the book has none): a name the scan matches by ASIN, or by
+    title and author."""
+    author = (t.get("authors") or [""])[0]
+    name = f"{author} - {t['title']}" if author else t["title"]
+    if t.get("asin"):
+        name += f" [{t['asin']}]"
+    return FILE_UNSAFE.sub("", name).strip().rstrip(".")[:200] or "cover"
+
+
+def _sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _rename_applied(cfg, state_dir, scan_data, ast, src, rel, t, data):
+    """With rename on for the source: give the applied image its book's name, in the same folder, and set aside
+    exact copies of it (same bytes, any name) in the source's _duplicates folder. -> the image's rel now.
+    A read-only folder or any other failure only logs: the cover is set either way."""
+    s = next((x for x in sources_of(cfg.settings) if x["name"] == src), None)
+    if not s or not s.get("rename"):
+        return rel
+    root = os.path.realpath(s["path"])
+    try:
+        path = source_path(cfg.settings, src, rel)
+        sha = hashlib.sha256(data).hexdigest()
+        ext = os.path.splitext(path)[1].lower()
+        base = book_file_name(t)
+        dest = os.path.join(os.path.dirname(path), base + ext)
+        moved = {}                                                  # old rel -> new rel (None: set aside)
+
+        def set_aside(p):
+            r = os.path.relpath(p, root)
+            d = os.path.join(root, DUP_DIR, r)
+            os.makedirs(os.path.dirname(d), exist_ok=True)
+            n = 2
+            while os.path.exists(d):
+                d = os.path.join(root, DUP_DIR, os.path.splitext(r)[0] + f" ({n})" + os.path.splitext(r)[1])
+                n += 1
+            shutil.move(p, d)
+            moved[r] = None
+            log.info("artwork: %s: exact copy set aside in %s/", r, DUP_DIR)
+
+        if os.path.realpath(dest) != path:
+            if os.path.exists(dest) and _sha(dest) == sha:
+                set_aside(path)                                     # the named one is already there: keep it
+                path = dest
+            else:
+                n = 2
+                while os.path.exists(dest):
+                    dest = os.path.join(os.path.dirname(path), f"{base} ({n}){ext}")
+                    n += 1
+                os.rename(path, dest)
+                moved[os.path.relpath(path, root)] = os.path.relpath(dest, root)
+                log.info("artwork: %s renamed to %s", os.path.relpath(path, root), os.path.basename(dest))
+                path = dest
+        new_rel = os.path.relpath(path, root)
+        # other exact copies of this image in the same source (same size first, then the bytes)
+        for im in scan_data.get("images", []):
+            if im.get("src") != src or im["rel"] in moved or im["rel"] == new_rel or im.get("size") != len(data):
+                continue
+            p = os.path.join(root, im["rel"])
+            if os.path.isfile(p) and _sha(p) == sha:
+                set_aside(p)
+    except (OSError, ValueError) as e:
+        log.warning("artwork: couldn't rename %s in '%s' (%s); the cover is set. Is the folder mounted read-only?",
+                    rel, src, e)
+        return rel
+    _remember_moves(state_dir, scan_data, ast, src, moved, new_rel)
+    return new_rel
+
+
+def _remember_moves(state_dir, scan_data, ast, src, moved, new_rel):
+    """Keep the last scan and the applied covers pointing at the files' new names, without a new scan."""
+    if not moved:
+        return
+    old_keys = {ikey(src, r): (ikey(src, n) if n else ikey(src, new_rel)) for r, n in moved.items()}
+    keep = []
+    for im in scan_data.get("images", []):
+        k = ikey(im["src"], im["rel"])
+        if k in old_keys:
+            if moved.get(im["rel"]) is None:
+                continue                                            # set aside: no longer in the source
+            im["rel"] = moved[im["rel"]]
+        keep.append(im)
+    scan_data["images"] = keep
+    seen, ms = set(), []
+    for m in scan_data.get("matches", []):
+        m["img"] = old_keys.get(m["img"], m["img"])
+        if (m["img"], m["target"]) not in seen:
+            seen.add((m["img"], m["target"]))
+            ms.append(m)
+    scan_data["matches"] = ms
+    for v in ast["applied"].values():
+        k = ikey(v.get("src"), v.get("rel")) if v.get("src") else None
+        if k in old_keys:
+            v["rel"] = old_keys[k].split("/", 1)[1]
+    with _lock:
+        _save(state_dir, SCAN_FILE, scan_data)
 
 
 def remove(api, cfg, state, keys, dry):
