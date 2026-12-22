@@ -25,8 +25,8 @@ folder moves can be undone.
 | **Collections**: hand-picked and rule collections, kept in sync with Audiobookshelf | **Covers & artwork**: covers matched from your own artwork folders |
 | <img src="docs/screenshots/import.png" alt="Bulk import page: books found in a folder, the author folder each goes to and why, ready to import" width="100%"> | <img src="docs/screenshots/runs.png" alt="Runs and jobs page: current state, run now with chosen steps, and the scheduled jobs" width="100%"> |
 | **Bulk import**: where each book would go, and why, before anything moves | **Runs & jobs**: run all or chosen steps now, see and pause the schedule |
-| <img src="docs/screenshots/overview-dark.png" alt="The Overview page in the dark theme" width="100%"> | <img src="docs/screenshots/login.png" alt="The login page" width="100%"> |
-| **Dark theme**, or match your system | **Login page**, set up in Settings › General › Security |
+| <img src="docs/screenshots/overview-light.png" alt="The Overview page in the light theme" width="100%"> | <img src="docs/screenshots/login.png" alt="The login page" width="100%"> |
+| **Light theme**, or match your system | **Login page**, set up in Settings › General › Security |
 | <img src="docs/screenshots/statistics.png" alt="Statistics page: an audiobook library's books, authors, narrators, series, length and size, how many books are one file, matched and with a cover, books added per month and top authors" width="100%"> | <img src="docs/screenshots/statistics-listening.png" alt="Statistics page: listening per day for the last 30 days, the most listened books, a row per listener, and the ebook library's totals" width="100%"> |
 | **Statistics**: your audiobook libraries, at a glance | **Listening** across your users, and the ebook library |
 
