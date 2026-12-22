@@ -819,9 +819,14 @@ settings:
 1. An ASIN (`B0…`) or ISBN in the file or folder name: that book, in every library that has it. One image can match the audiobook and the ebook of the same book.
 2. Otherwise the title and author: `Author - Title.jpg`, `Title - Author.jpg`, `Author - Series 02 - Title.jpg`, or `Title.jpg` (only when one book has that title). A generic file name (`cover.jpg`, `poster.png`, `folder.jpg`) is named by its folders: `Author/Title/cover.jpg`. Years and tags in brackets (`(2019)`, `[HQ]`) are ignored.
 
-**Matched artwork** shows each match with the cover now and the proposed image (click it for full size), how it matched, and **Set cover** or **Dismiss**. Filter by audiobooks or ebooks, by title, and by state (to review, set, dismissed); **Select all shown** and **Set selected covers** do many at once.
+**Matched artwork** shows each match with the cover now and the proposed image (click it for full size), how it matched, and **Set cover** or **Dismiss**. Under each image are its pixel size and file size (`1500×1500 · 687 KB`), with the larger pixel size in green, so you can see whether the proposed image is a better copy. Filter by audiobooks or ebooks, by title, and by state (to review, in use, set, dismissed); **Select all shown** and **Set selected covers** do many at once.
 
-**Match by hand**: pick an image on the left (those nothing matched come first; search by file name for any other) and a book on the right (search by title, author, ASIN or ISBN), then **Set cover**.
+The scan also compares each matched image with the book's current cover:
+- **In use**: the image already is the cover: the same file, or the same picture saved again at the same size (for example a cover you uploaded in Audiobookshelf or CWA yourself). It isn't offered for review.
+- **The same picture at another size**: offered for review, marked *the same picture as now, at another size*: usually a larger copy of the cover you have.
+- **Alternate**: another image matches a book whose cover already is one of the source's images. It's offered for review, marked *alternate to* the image in use, so a new or better image added to the folder later shows up for you to compare.
+
+**Match by hand**: pick an image on the left (those nothing matched come first; search by file name for any other) and a book on the right (search by title, author, ASIN or ISBN), then **Set cover** (both sizes are shown here too).
 
 **What Set cover does:**
 - **Audiobook**: the image is copied into the asset folder (`assets/<Library>/` if that folder exists, otherwise `assets/`), named by the book's ASIN, or its item id if it has none, and the cover is updated at once, with your overlays. From then on the covers step keeps it, like any custom cover. An asset of the same name that was already there is set aside in `state/artwork-replaced/`, not deleted.

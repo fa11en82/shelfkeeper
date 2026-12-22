@@ -227,6 +227,7 @@ def scan(api, cfg, state_dir):
             images.append(row)
     for t in targets:
         t.pop("_i", None)
+    _compare(api, cfg, sources, images, targets, matches)
     result = {"at": time.time(), "seconds": round(time.time() - t0, 1), "sources": [
         {**s, "visible": os.path.isdir(s["path"]), "images": sum(1 for x in images if x["src"] == s["name"])}
         for s in sources], "images": images, "targets": targets, "matches": matches, "errors": errors}
@@ -239,6 +240,76 @@ def scan(api, cfg, state_dir):
     for e in errors:
         log.warning("artwork: %s", e)
     return result
+
+
+# --------------------------------------------------------------- compare --
+def img_facts(data):
+    """Pixel size, bytes, sha256 and a small picture hash of an image (None for what isn't one)."""
+    from PIL import Image
+    try:
+        im = Image.open(io.BytesIO(data))
+        w, h = im.size
+        im.draft("L", (64, 64))
+        g = im.convert("L").resize((17, 16))
+        px = list(g.getdata())
+        dh = 0
+        for r in range(16):
+            for c in range(16):
+                dh = (dh << 1) | (px[r * 17 + c] > px[r * 17 + c + 1])
+    except Exception:  # noqa: BLE001 - a damaged or odd file just has no facts
+        return None
+    return {"w": w, "h": h, "bytes": len(data), "sha": hashlib.sha256(data).hexdigest(), "dh": f"{dh:064x}"}
+
+
+def same_picture(a, b):
+    """'exact' (the same file), 'same' (the same picture at the same size, saved again), 'similar' (the same
+    picture at another size) or None."""
+    if not a or not b:
+        return None
+    if a["sha"] == b["sha"]:
+        return "exact"
+    if bin(int(a["dh"], 16) ^ int(b["dh"], 16)).count("1") > 6:
+        return None
+    return "same" if (a["w"], a["h"]) == (b["w"], b["h"]) else "similar"
+
+
+def _compare(api, cfg, sources, images, targets, matches):
+    """Note the pixel size and file size of every matched image and of its book's current cover, and whether
+    the image already is that cover (set in Audiobookshelf or CWA by hand, say)."""
+    from concurrent.futures import ThreadPoolExecutor
+    roots = {s["name"]: s["path"] for s in sources}
+    by_key = {ikey(i["src"], i["rel"]): i for i in images}
+
+    def image(k):
+        i = by_key[k]
+        try:
+            with open(os.path.join(roots[i["src"]], i["rel"]), "rb") as f:
+                i["facts"] = img_facts(f.read())
+        except OSError:
+            i["facts"] = None
+
+    def cover(n):
+        t = targets[n]
+        data = None
+        try:
+            if t["kind"] == "audio":
+                data = api.get_cover_raw(t["id"]) if t["has_cover"] else None
+            elif t["has_cover"]:
+                with open(ebook_cover_path(cfg, t["path"]), "rb") as f:
+                    data = f.read()
+        except Exception as e:  # noqa: BLE001 - no comparison for this one book
+            log.debug("artwork: current cover of '%s': %s", t["title"], e)
+        t["cover"] = img_facts(data) if data else None
+
+    with ThreadPoolExecutor(8) as ex:
+        list(ex.map(image, {m["img"] for m in matches}))
+        list(ex.map(cover, {m["target"] for m in matches}))
+    for m in matches:
+        m["same"] = same_picture(by_key[m["img"]].get("facts"), targets[m["target"]].get("cover"))
+
+
+def _size(f):
+    return {"w": f["w"], "h": f["h"], "bytes": f["bytes"]} if f else None
 
 
 # ----------------------------------------------------------------- paths --
@@ -553,6 +624,11 @@ def view(state_dir, settings):
                 "applied": len(ast["applied"])}
     targets = sc["targets"]
     dismissed = set(ast["dismissed"])
+    facts = {ikey(i["src"], i["rel"]): i.get("facts") for i in sc["images"]}
+    in_use = {}                                   # book -> the source image that already is its cover
+    for m in sc["matches"]:
+        if m.get("same") in ("exact", "same"):
+            in_use.setdefault(m["target"], m["img"].split("/", 1)[1])
     rows = []
     for m in sc["matches"]:
         t = targets[m["target"]]
@@ -563,8 +639,11 @@ def view(state_dir, settings):
                      "id": t["id"], "title": t["title"], "authors": t["authors"], "has_cover": t["has_cover"],
                      "path": t.get("path"),
                      "status": "applied" if a and a.get("src") == src and a.get("rel") == rel else
+                               "current" if m.get("same") in ("exact", "same") else
                                "dismissed" if f"{m['img']}|{k}" in dismissed else "new",
-                     "other_applied": bool(a and (a.get("src"), a.get("rel")) != (src, rel))})
+                     "other_applied": bool(a and (a.get("src"), a.get("rel")) != (src, rel)),
+                     "same": m.get("same"), "now_size": _size(t.get("cover")), "img_size": _size(facts.get(m["img"])),
+                     "in_use": in_use.get(m["target"]) if in_use.get(m["target"]) != rel else None})
     known = {s["name"] for s in srcs}
     return {"scanned": True, "at": sc["at"], "seconds": sc["seconds"], "errors": sc.get("errors", []),
             "sources": [{**s, "visible": os.path.isdir(s["path"]),

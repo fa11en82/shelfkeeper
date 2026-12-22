@@ -1620,6 +1620,9 @@ def create_app(runner, config_path):
             return jsonify(ok=False, error=str(e)), 404
         if not data:
             return jsonify(ok=False, error="no cover"), 404
+        if request.args.get("info"):
+            f = artsources.img_facts(data) or {}
+            return jsonify(ok=True, width=f.get("w"), height=f.get("h"), size=len(data))
         return _img(data, request.args.get("w", 320))
 
     @app.get("/api/artwork/books")
