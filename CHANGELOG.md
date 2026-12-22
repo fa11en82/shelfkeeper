@@ -1,18 +1,18 @@
 # Changelog
 
-## 1.33.1 (2026-12-22)
+## 1.33.1 (2026-12-21)
 
 - **Covers page: the book's title is above its images** (Matched artwork and Match by hand), so it's clear at a glance which book an image is for. Titles take two lines at most (the full title on hover), so the images still line up across a row.
 
-## 1.33.0 (2026-12-22)
+## 1.33.0 (2026-12-21)
 
 - **Pending folder for artwork sources** (`pending:`, with Rename on apply; also on the Covers page). A subfolder for images waiting for a book: they're scanned and matched as usual, and once one is assigned it's renamed to its book (`Author - Title [ASIN]`) and moved up into the source folder. Set cover assigns it, and so does setting it as the cover by hand in Audiobookshelf or CWA: the next scan notices and moves it. The folder is made at the next scan if it's missing.
 
-## 1.32.1 (2026-12-22)
+## 1.32.1 (2026-12-21)
 
 - **Covers page: current and proposed images line up.** The proposed image's file name moved from under the image to below the book's title and author (Matched artwork and Match by hand), so a long name no longer pushes one image lower than the other.
 
-## 1.32.0 (2026-12-22)
+## 1.32.0 (2026-12-21)
 
 - **Compare the cover you have with the proposed one.** Matched artwork shows the pixel size and file size of both the current cover and the proposed image, the larger marked in green (Match by hand too). The scan compares each matched image with the book's cover: one that already is the cover (the same file, or the same picture saved again, such as a cover uploaded in Audiobookshelf or CWA by hand) goes under the new **In use** filter instead of To review; the same picture at another size, and any other image for a book whose cover is already from the source (an **alternate**), are offered for review with a note, so a better image added later can be compared side by side.
 
