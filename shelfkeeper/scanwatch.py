@@ -6,7 +6,11 @@ telling anyone. Every run (the download check too) reads ABS's log of the day (G
 admin API key) and sends an "unreadable" notification the first time a file is reported. Once ABS reads it
 (the file is a track of a book in the library) or it's gone from the library folder, a follow-up says so.
 
-State (state.json "scan_watch"): the last log entry read, and the files still open.
+Files that aren't there any more aren't unreadable (1.34.0): ABS logs "No such file or directory" for the
+original files of a book shelfkeeper just merged, or for a file moved or renamed while it was scanning. Those
+are left out, and so is every original file the merge took out of a folder (recorded in "ignore" for 2 days).
+
+State (state.json "scan_watch"): the last log entry read, the files still open, and the files to ignore.
 """
 import logging
 import os
@@ -24,6 +28,26 @@ ITEM_RE = re.compile(r'^\[LibraryScanner\] Failed while scanning (?:"[^"]*" at )
 START_RE = re.compile(r'^\[LibraryScanner\] Starting library scan (\S+) for (.+?)\s*$')
 DONE_RE = re.compile(r'^\[LibraryScanner\] Library scan "(\S+)" completed in')
 KEEP_DAYS = 30          # a file still unreadable after this long is dropped from state (it was reported)
+IGNORE_DAYS = 2         # files shelfkeeper took out of a folder (merge originals) are ignored this long
+GONE = "No such file or directory"
+
+
+def ignore_paths(state, paths):
+    """Files shelfkeeper itself removed or moved (ABS's paths): if ABS logs them as unreadable, that's not news."""
+    sw = state.data.setdefault("scan_watch", {"last": "", "open": {}, "scans": {}})
+    ign = sw.setdefault("ignore", {})
+    now = time.strftime("%Y-%m-%d %H:%M:%S")
+    for p in paths:
+        ign[p] = now
+        sw.get("open", {}).pop(p, None)
+
+
+def _gone(path, name, root, path_maps):
+    """True when the file isn't there but its library folder is (so it was moved, renamed or deleted)."""
+    pm = (path_maps or {}).get(name)
+    here = pm.local(path) if pm else path
+    root_here = pm.local(root) if (pm and root) else root
+    return bool(root_here) and os.path.isdir(root_here) and not os.path.exists(here)
 
 
 def _library_of(path, folders):
@@ -48,6 +72,10 @@ def run_scan_watch(api, libs, state, dry, notifier, path_maps=None):
     sw = state.data.setdefault("scan_watch", {"last": "", "open": {}, "scans": {}})
     sw.setdefault("open", {})
     sw.setdefault("scans", {})
+    ign = sw.setdefault("ignore", {})
+    old = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - IGNORE_DAYS * 86400))
+    for p in [p for p, t in ign.items() if t < old]:
+        ign.pop(p)
     try:
         new = _read_log(api, sw)
     except ABSError as e:
@@ -61,6 +89,7 @@ def run_scan_watch(api, libs, state, dry, notifier, path_maps=None):
                       for f in lib.get("folders") or []), key=lambda p: -len(p[0]))
     opened = []
     starts = {}
+    skipped = 0
     for e in new:
         msg, ts = (e.get("message") or "").strip(), e.get("timestamp", "")
         m = START_RE.match(msg)
@@ -81,6 +110,10 @@ def run_scan_watch(api, libs, state, dry, notifier, path_maps=None):
                 continue
             reason, path = "the scan of this book failed", m.group(1)
         name, _root = _library_of(path, folders)
+        if path in ign or (GONE in reason and _gone(path, name, _root, path_maps)):
+            sw["open"].pop(path, None)       # shelfkeeper's own merge, or a file moved away: not unreadable
+            skipped += 1
+            continue
         rec = sw["open"].get(path)
         if rec:
             rec["last"] = ts
@@ -90,6 +123,14 @@ def run_scan_watch(api, libs, state, dry, notifier, path_maps=None):
         opened.append((path, rec))
     if new:
         sw["last"] = new[-1].get("timestamp", sw.get("last", ""))
+    if skipped:
+        log.info("scan watch: %d report(s) of files that are gone (merged or moved) left out", skipped)
+    stale = [p for p, r in sw["open"].items()
+             if p in ign or (GONE in (r.get("reason") or "") and _gone(p, r.get("library"), _library_of(p, folders)[1], path_maps))]
+    for p in stale:                          # reported before 1.34.0: drop them quietly
+        sw["open"].pop(p)
+    if stale:
+        log.info("scan watch: %d open report(s) of files that are gone (merged or moved) dropped", len(stale))
 
     if opened and first:
         log.info("scan watch: started; %d file(s) ABS couldn't read earlier today (not notified)", len(opened))

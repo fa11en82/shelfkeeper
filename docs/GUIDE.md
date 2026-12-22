@@ -743,6 +743,10 @@ How it works:
 - **Checked by ABS too.** After the merge, ABS must see exactly one audio file, and its length must match the
   originals (within 0.5%, at least 5 seconds). Otherwise the book is logged as an error (and sent as an `error`
   notification) and not tried again for `retry_failed_days`.
+- **Merge watch list** (1.34.0). A book whose merge failed goes on the merge watch list (Statistics → shelfkeeper:
+  book, when, how many tries, why). Every run looks at the list first: a book that ABS now shows as one audio file was
+  merged after all (usually ABS's rescan was still running when the merge was checked) and is cleared from the list;
+  the others are tried again before any new book once `retry_failed_days` has passed.
 - **Originals with `abs`:** ABS moves them into its `metadata/cache/items/<item id>` folder and keeps them there
   until you purge ABS's cache (**Settings → Purge cache**). With many books that's a second copy of all of them on
   the disk ABS's metadata is on: check a few merged books, then purge.
@@ -961,7 +965,10 @@ reports it and the file is a track of a book in the library, or it's gone from t
 deleted), a follow-up says so. A file still unreadable after 30 days is no longer followed. Reading the log needs an
 **admin** API key (the key shelfkeeper uses for everything else); with another key the check logs a warning and stays
 off. The first run after the update only learns what's in the log, without notifying. Files are kept in `state.json`
-under `scan_watch`. Fixing the file is up to you (for example remux it with ffmpeg); shelfkeeper doesn't touch it.
+under `scan_watch`. Fixing the file is up to you (for example remux it with ffmpeg); shelfkeeper doesn't touch it. Files that aren't there any more aren't reported (1.34.0): the original files of a book
+shelfkeeper merged (ABS may log them as "No such file or directory" while it rescans), and any file ABS reports
+that way whose library folder is there but the file isn't (moved or renamed). Reports like that from before the
+update are dropped quietly.
 
 **Agents** (the ones the *arr apps and Seerr offer, plus Apprise). Required settings in bold:
 

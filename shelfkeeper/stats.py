@@ -15,6 +15,7 @@ import time
 from collections import Counter, defaultdict
 
 from .api import ABS, ABSError
+from .files import merge_watch
 
 log = logging.getLogger("shelfkeeper.stats")
 
@@ -308,6 +309,7 @@ def build(cfg, state_data):
         "merge_failed": sum(1 for v in merged.values() if v.get("result") == "failed"),
         "wanted": len(wanted), "wanted_arrived": sum(1 for v in wanted.values() if v.get("imported_at")),
         "following": len(per_lib("follow")), "collections": len(per_lib("collections")),
+        "merge_watch": merge_watch(sd),
     }
     return out
 

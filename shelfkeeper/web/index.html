@@ -1976,7 +1976,13 @@ function statsDisks(ds) {
 function statsMine(k) {
   return `<div class="card"><h2>shelfkeeper</h2>` + tiles([[nf(k.merged), "books merged to m4b", k.merge_failed ? `${k.merge_failed} failed` : ""],
     [nf(k.imports), "imports on record"], [nf(k.ebook_imports), "ebook imports on record"], [nf(k.wanted), "on the wanted list", `${k.wanted_arrived} arrived`],
-    [nf(k.following), "series followed"], [nf(k.collections), "collections managed"]]) + `</div>`;
+    [nf(k.following), "series followed"], [nf(k.collections), "collections managed"]]) + statsMergeWatch(k.merge_watch) + `</div>`;
+}
+function statsMergeWatch(w) {
+  if (!w || !w.length) return `<p class="hint" style="margin:10px 0 0">Merge watch list: empty (every merge worked).</p>`;
+  return `<h3 style="margin:14px 0 4px">Merge watch list</h3><p class="hint" style="margin:0 0 6px">Books whose m4b merge failed. Each run looks at them first: one that's a single file now is cleared, the others are tried again before new books.</p>` +
+    `<table><tr><th>Book</th><th>Failed</th><th>Tries</th><th>Why</th></tr>` +
+    w.map((r) => `<tr><td>${esc(r.title)}</td><td>${new Date(r.at * 1000).toLocaleString()}</td><td>${r.tries}</td><td>${esc(r.error)}</td></tr>`).join("") + `</table>`;
 }
 let stTimer = null;
 async function loadStats(refresh) {
