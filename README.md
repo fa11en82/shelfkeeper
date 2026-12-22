@@ -180,6 +180,11 @@ docs/SETUP.md         setup, step by step
 docs/GUIDE.md         every feature and option
 ```
 
+## Questions and feedback
+
+Found a bug or have an idea? [Open an issue](https://github.com/fa11en82/shelfkeeper/issues). For questions, or just to
+say hi, find me on Discord: [fa11en82](https://discord.com/users/495083764758872064).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
