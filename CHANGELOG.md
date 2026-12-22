@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Covers page: the book's title is above its images** (Matched artwork and Match by hand), so it's clear at a glance which book an image is for. Titles take two lines at most (the full title on hover), so the images still line up across a row.
+
 ## 1.33.0 (2026-12-22)
 
 - **Pending folder for artwork sources** (`pending:`, with Rename on apply; also on the Covers page). A subfolder for images waiting for a book: they're scanned and matched as usual, and once one is assigned it's renamed to its book (`Author - Title [ASIN]`) and moved up into the source folder. Set cover assigns it, and so does setting it as the cover by hand in Audiobookshelf or CWA: the next scan notices and moves it. The folder is made at the next scan if it's missing.

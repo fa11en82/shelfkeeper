@@ -199,7 +199,7 @@ input[type=password], input[type=number] { font: inherit; color: var(--ink); bac
 .aw .pair .sz b { color: var(--ok); font-weight: 600; }
 .aw .pair .arrow { color: var(--muted); font-size: 18px; flex: none; }
 .aw .awfile { margin: 0; font-family: var(--mono); font-size: 11px; overflow-wrap: anywhere; }
-.aw .t { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.aw .t { font-weight: 600; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; min-height: 2.6em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .aw .act { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .aw .act .btn { padding: 2px 10px; font-size: 13px; }
 .awpick { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; max-height: 420px; overflow: auto; }
@@ -1644,10 +1644,11 @@ function awCard(r) {
   const k = awPairKey(r), ebookOff = r.kind === "ebook" && !aw.cwa_ready;
   const cur = r.has_cover ? `<img loading="lazy" src="${awCoverUrl(r.kind, r.id)}" alt="">` : `<div class="noimg"></div>`;
   return `<div class="aw${awSel.has(k) ? " sel" : ""}" data-k="${esc(k)}">` +
+    `<div class="t" title="${esc(r.title)}">${esc(r.title)}</div>` +
     `<div class="pair"><figure>${cur}<figcaption>now</figcaption>${awSize(r.now_size, r.img_size)}</figure><span class="arrow">→</span>` +
     `<figure><a href="${awFullUrl(r.src, r.rel)}" target="_blank" rel="noopener"><img loading="lazy" src="${awImgUrl(r.src, r.rel)}" alt=""></a>` +
     `<figcaption>proposed</figcaption>${awSize(r.img_size, r.now_size)}</figure></div>` +
-    `<div class="t">${esc(r.title)}</div><div class="hint" style="margin:0">${esc(r.authors.join(", "))} · ${awKindWord(r)} · by ${esc(r.how)}` +
+    `<div class="hint" style="margin:0">${esc(r.authors.join(", "))} · ${awKindWord(r)} · by ${esc(r.how)}` +
     `${r.other_applied ? " · another image is set" : ""}${r.same && r.status !== "current" ? " · " + AW_SAME[r.same] : ""}` +
     `${r.in_use ? ` · alternate to <span title="${esc(r.in_use)}">${esc(r.in_use.split("/").pop())}</span> (in use)` : ""}</div>` +
     `<div class="hint awfile" title="${esc(r.src + " / " + r.rel)}">${esc(r.rel.split("/").pop())}</div>` +
@@ -1769,10 +1770,10 @@ let awBooksCache = [];
 function awManualRender() {
   if (!awPickImg || !awPickBook) { $("awManual").innerHTML = ""; return; }
   const b = awPickBook, ebookOff = b.kind === "ebook" && !aw.cwa_ready;
-  $("awManual").innerHTML = `<div class="aw" style="max-width:420px"><div class="pair"><figure>` +
+  $("awManual").innerHTML = `<div class="aw" style="max-width:420px"><div class="t" title="${esc(b.title)}">${esc(b.title)}</div><div class="pair"><figure>` +
     (b.has_cover ? `<img src="${awCoverUrl(b.kind, b.id)}" alt="">` : `<div class="noimg"></div>`) + `<figcaption>now</figcaption><div id="awManNow"></div></figure><span class="arrow">→</span>` +
     `<figure><img src="${awImgUrl(awPickImg.src, awPickImg.rel)}" alt=""><figcaption>proposed</figcaption><div id="awManImg"></div></figure></div>` +
-    `<div class="t">${esc(b.title)}</div><div class="hint" style="margin:0">${esc(b.authors.join(", "))} · ${b.kind === "audio" ? "audiobook · " + esc(b.library) : "ebook"}</div>` +
+    `<div class="hint" style="margin:0">${esc(b.authors.join(", "))} · ${b.kind === "audio" ? "audiobook · " + esc(b.library) : "ebook"}</div>` +
     `<div class="hint awfile" title="${esc(awPickImg.src + " / " + awPickImg.rel)}">${esc(awPickImg.rel.split("/").pop())}</div>` +
     `<div class="act"><button class="btn primary" id="awManualSet"${ebookOff ? " disabled" : ""}>Set cover</button></div></div>`;
   $("awManualSet").addEventListener("click", () => awApply([{ src: awPickImg.src, rel: awPickImg.rel, target: b.target }]));
