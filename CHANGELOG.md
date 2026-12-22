@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.32.0 (2026-12-22)
 
 - **Compare the cover you have with the proposed one.** Matched artwork shows the pixel size and file size of both the current cover and the proposed image, the larger marked in green (Match by hand too). The scan compares each matched image with the book's cover: one that already is the cover (the same file, or the same picture saved again, such as a cover uploaded in Audiobookshelf or CWA by hand) goes under the new **In use** filter instead of To review; the same picture at another size, and any other image for a book whose cover is already from the source (an **alternate**), are offered for review with a note, so a better image added later can be compared side by side.
 
