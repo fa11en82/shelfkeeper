@@ -140,6 +140,8 @@ Below it: **Waiting for review**, the downloads intake left for you (see 7.6), a
 - **Ebooks** (with `ebooks:` set up): books, authors, series, publishers, files and size; formats and the space each takes; covers, ISBNs and ratings; books added per month; top authors, series and tags; publication decades and languages.
 - **Disk space** of the disks the libraries are on (two folders on one disk show as one row), and what shelfkeeper has done: books merged, imports, the wanted list, followed series and managed collections.
 
+<p align="center"><img src="screenshots/statistics.png" alt="The Statistics page: an audiobook library" width="48%"> <img src="screenshots/statistics-listening.png" alt="The Statistics page: listening and ebooks" width="48%"></p>
+
 The numbers are read in the background (a big library takes a few seconds) and kept for 30 minutes; **Refresh** reads them again. Each bar shows its value when you point at it, and each chart over time has a **Table** under it.
 
 **Runs & jobs**
