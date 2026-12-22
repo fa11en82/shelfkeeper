@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.33.1 (2026-12-22)
 
 - **Covers page: the book's title is above its images** (Matched artwork and Match by hand), so it's clear at a glance which book an image is for. Titles take two lines at most (the full title on hover), so the images still line up across a row.
 
