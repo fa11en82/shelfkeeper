@@ -72,8 +72,10 @@ def main():
     verbose.start(config_dir, forced=args.debug)
     log.info("shelfkeeper %s", __version__)
 
+    first_start = False
     if not os.path.exists(args.config) and os.path.exists(EXAMPLE_CONFIG):
         shutil.copy(EXAMPLE_CONFIG, args.config)
+        first_start = True
         log.info("no config found - wrote the example to %s (dry_run is on)", args.config)
 
     if args.conflicts or args.resolve_conflict:
@@ -90,7 +92,7 @@ def main():
     if args.run or args.reset_covers or args.undo_moves:
         sys.exit(0 if safe_run(args) != "config error" else 2)
 
-    runner = Runner(args.config)
+    runner = Runner(args.config, first_start=first_start)
     threading.Thread(target=runner.intake_forever, daemon=True, name="intake").start()
     if not args.web:
         runner.schedule_forever()

@@ -124,8 +124,8 @@ class Auth:
                 if password is None:                 # renaming keeps the password
                     if not d.get("hash"):
                         raise AuthError("set a password too")
-                elif len(password) < 6:
-                    raise AuthError("use a password of at least 6 characters")
+                elif len(password) < 8:
+                    raise AuthError("use a password of at least 8 characters")
                 else:
                     d["hash"] = generate_password_hash(password)
                     d["rev"] = d.get("rev", 0) + 1   # other sessions end

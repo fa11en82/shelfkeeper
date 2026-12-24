@@ -19,7 +19,11 @@ env:
   DOCKERHUB_USER: ${{ vars.DOCKERHUB_USERNAME || github.repository_owner }}
 
 jobs:
+  smoke:
+    uses: ./.github/workflows/smoke-test.yml     # the release is published only if the smoke test passes
+
   publish:
+    needs: smoke
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

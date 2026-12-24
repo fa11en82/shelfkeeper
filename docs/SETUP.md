@@ -69,7 +69,8 @@ You need Docker with the Compose plugin (`docker compose version` prints a versi
    docker compose up -d
    ```
 
-**Check:** `docker compose logs shelfkeeper` shows `no config found - wrote the example to /config/config.yml`, and
+**Check:** `docker compose logs shelfkeeper` shows `no config found - wrote the example to /config/config.yml` (nothing runs
+until you've set it up in step 3), and
 `http://<docker-host>:8585` asks you to create the login account (the first time only; then it shows the login page).
 
 ## 3. First dry run

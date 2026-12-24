@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.34.1 (2026-12-24)
+
+- **Clearer Audiobookshelf errors.** Instead of raw connection messages, the log says what to check: `can't reach Audiobookshelf at ...` (the address), `Audiobookshelf refused the API key` (the token), `didn't allow this` (the user's access) or `didn't answer within N seconds` (the timeout).
+- **No run on the very first start.** When shelfkeeper has just written the example config, it waits for you to set it up and click **Run**, instead of starting a run that can only fail. Later starts follow `run_on_start` as before.
+- **Login passwords need at least 8 characters** (was 6) when you create or change one. Existing passwords keep working.
+- Releases are published only after the smoke test passes (a fresh-install start, the login account and the example config).
+
 ## 1.34.0 (2026-12-22)
 
 - **Merge watch list.** A book whose m4b merge failed goes on a watch list, shown on the Statistics page (book, when, tries, why). Every run looks at it first: a book that Audiobookshelf now shows as one audio file was merged after all and is cleared; the others are tried again before new books once `retry_failed_days` has passed.

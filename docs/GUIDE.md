@@ -231,7 +231,7 @@ Whichever you choose:
 ## 5. Going live
 
 1. In the config, set `dry_run: false` and save.
-2. Scheduled runs (`settings.schedule`, default `03:00`) now make real changes. With `run_on_start: true`, a run also happens when the container starts.
+2. Scheduled runs (`settings.schedule`, default `03:00`) now make real changes. With `run_on_start: true`, a run also happens when the container starts (except the very first start, when the example config has just been written: then nothing runs until you click **Run**).
 
    To run a step on times of its own instead of in the main run, list it under `step_schedules`, for example the missing-books check at another hour:
    ```yaml
@@ -915,7 +915,10 @@ Kept in `state/state.json` (`lists`, `ui_rules`, `lists_forgotten`), so they're 
 |---|---|
 | `config error: ...` | The config has a mistake. **Validate** under **Settings → Config file** shows where. |
 | `library 'X' not found in Audiobookshelf (have: ...)` | The name under `libraries:` must match ABS exactly, including capitals. |
-| `Audiobookshelf error: ... HTTP 401` | Wrong or expired `ABS_TOKEN`. |
+| `Audiobookshelf refused the API key (... HTTP 401)` | Wrong or expired `ABS_TOKEN`. |
+| `can't reach Audiobookshelf at ...` | `ABS_URL` is wrong, ABS isn't running, or the container can't reach it (on the same Docker network, use `http://audiobookshelf:80`). |
+| `Audiobookshelf didn't allow this (... HTTP 403)` | The API key's user can't see that library, or the change needs an admin account. |
+| `Audiobookshelf at ... didn't answer within N seconds` | ABS is busy (for example scanning). Raise `settings.request_timeout`. |
 | `can't see '...' inside the container` | Folder correction: the library isn't mounted at the path ABS uses. Fix the volume or `folders.path_map`. |
 | `can't move ...: source and target are on different filesystems` | Folder correction only renames within one disk. Change the template so books stay on their disk. |
 | `intake: library folder '...' isn't visible in the container` | Mount the library, or set `intake.library_path`. |

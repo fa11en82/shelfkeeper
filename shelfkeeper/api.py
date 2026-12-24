@@ -25,10 +25,22 @@ class ABS:
         url = self.base + path
         try:
             r = self.s.request(method, url, timeout=self.timeout, **kw)
+        except requests.Timeout as e:
+            raise ABSError(f"Audiobookshelf at {self.base} didn't answer within {self.timeout} seconds "
+                           f"({method} {path}); if it's busy, raise settings.request_timeout") from e
+        except requests.ConnectionError as e:
+            raise ABSError(f"can't reach Audiobookshelf at {self.base} ({method} {path}): check abs.url / ABS_URL "
+                           f"and that Audiobookshelf is running and reachable from shelfkeeper's container") from e
         except requests.RequestException as e:
-            raise ABSError(f"{method} {path} failed: {e}") from e
+            raise ABSError(f"{method} {path} failed: {type(e).__name__}: {str(e)[:200]}") from e
         if ok404 and r.status_code == 404:
             return None
+        if r.status_code == 401:
+            raise ABSError(f"Audiobookshelf refused the API key ({method} {path} -> HTTP 401): check abs.token / "
+                           f"ABS_TOKEN (Audiobookshelf: Settings > API Keys; older versions: Settings > Users > your user > API Token)")
+        if r.status_code == 403:
+            raise ABSError(f"Audiobookshelf didn't allow this ({method} {path} -> HTTP 403): the API key's user needs "
+                           f"access to that library, or an admin account for library-wide changes")
         if r.status_code >= 400:
             raise ABSError(f"{method} {path} -> HTTP {r.status_code}: {r.text[:300]}")
         return r

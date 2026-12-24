@@ -1,14 +1,15 @@
 # Smoke test: builds the image and starts it the way a new user would (empty /config, no Audiobookshelf), then
 # checks the basics: the example config is written, the web UI answers, the login account can be created, the
-# shipped example config validates, and nothing crashed. Runs on every push and pull request, and on release tags.
+# shipped example config validates, and nothing crashed. Runs on every push and pull request; on a release tag
+# docker-publish.yml runs it first (workflow_call) and publishes only if it passes.
 name: smoke test
 on:
   push:
     branches: [main]
-    tags: ["v*.*.*"]
     paths-ignore: ["**.md", "docs/**"]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 jobs:
   smoke:

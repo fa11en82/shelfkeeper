@@ -389,8 +389,9 @@ def job_list(cfg):
 
 
 class Runner:
-    def __init__(self, config_path):
+    def __init__(self, config_path, first_start=False):
         self.config_path = config_path
+        self.first_start = first_start   # the example config was just written: no start-up run (1.34.1)
         self._lock = threading.Lock()
         self.current = None
         self.last = None
@@ -514,7 +515,10 @@ class Runner:
 
     def schedule_forever(self):
         try:
-            if load(self.config_path).settings["run_on_start"] and "run" not in self.paused:
+            if self.first_start:
+                log.info("first start: no run yet. Set up the config (web UI: Settings > Config file, then Validate and "
+                         "Save), then click Run on Runs & jobs; scheduled runs start from the next scheduled time")
+            elif load(self.config_path).settings["run_on_start"] and "run" not in self.paused:
                 main = next(j for j in self._load_jobs() if j["id"] == "run")
                 self.run_now("scheduled (start)", job="run",
                              only=None if main["steps"] == list(STEPS) else main["steps"])
