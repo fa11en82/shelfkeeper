@@ -3,6 +3,7 @@
 ## 1.35.0 (2026-12-27)
 
 - **Follow books without a number.** A followed series adds only numbered books, so new books Audible lists without one were missed, and a series with no numbers at all (such as a shared universe) never added anything. Those are now added too, for every followed series, once they have a release date. To get only the numbered books of a series, untick **Books without a number too** for it under **Series you follow** on the Wanted page.
+- **No more other editions of books you have.** A followed series no longer puts a book on the wanted list when you own that number of the series, or the same book under a longer or shorter title (`Dark Journey` and `Dark Journey: Legends (Unabridged)`).
 - **Following hundreds of series is gentle on Audible.** The search step pauses between lookups, checks up to 400 followed series per run (the longest unchecked first; the rest on the next run), and stops early when Audible doesn't answer.
 
 ## 1.34.1 (2026-12-24)

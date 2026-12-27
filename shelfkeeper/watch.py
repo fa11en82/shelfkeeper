@@ -21,7 +21,7 @@ import requests
 from . import wanted
 from .intake import AUDIBLE_HOSTS, ROLE_RE, norm_person, norm_text
 from .items import ConfigError
-from .series import SEQ_RE, Catalog, pick_series
+from .series import SEQ_RE, Catalog, _seq_num, _series_key, pick_series
 
 log = logging.getLogger("shelfkeeper.watch")
 
@@ -219,6 +219,67 @@ def follow_rows(state_data):
     return sorted(rows, key=lambda r: r["title"].lower())
 
 
+BRACKETS_RE = re.compile(r"\s*[\[(][^\])]*[\])]")
+
+
+def _short_titles(title, series=()):
+    """A title without its (edition) and subtitle: 'Dark Journey: Star Wars Legends (The New Jedi Order)' ->
+    'dark journey'. The part before the colon is left out when it's only the name of the series."""
+    t = BRACKETS_RE.sub("", title or "").strip()
+    out = {norm_text(t)}
+    if ":" in t:
+        head, tail = (x.strip() for x in t.split(":", 1))
+        names = {_series_key(x) for x in series}
+        if _series_key(head) in names or any(n.startswith(_series_key(head) + " ") for n in names):
+            out |= {norm_text(tail), norm_text(tail.rsplit(":", 1)[-1])}    # 'Dune: Hunters of Dune', 'Star Wars: The New Jedi Order: Traitor'
+        else:
+            out.add(norm_text(head))
+    return out - {""}
+
+
+def _owned_editions(books):
+    """{short title: folded authors} of the library."""
+    out = {}
+    for b in books:
+        for t in _short_titles(b.title, [s.name for s in b.series]):
+            out.setdefault(t, set()).update(norm_person(a) for a in b.authors)
+    return out
+
+
+def _owned_numbers(books, kids, title):
+    """{number: the titles you have for it} of a followed series: the library's series with the same name, or with other names when the
+    books they share have the same numbers. '1-3' counts as 1, 2 and 3."""
+    num = {k["asin"]: _seq_num(k["sequence"]) for k in kids if SEQ_RE.match(k["sequence"])}
+    groups = {}
+    for b in books:
+        for s in b.series:
+            if s.name:
+                groups.setdefault(s.name, []).append((b.asin, str(s.sequence or "").strip(), b.title))
+    have = {}
+    for name, members in groups.items():
+        shared = [(num[a], _seq_num(q)) for a, q, _ in members if a in num and SEQ_RE.match(q)]
+        if _series_key(name) != _series_key(title) and not (shared and all(x == y for x, y in shared)):
+            continue
+        for _, q, t in members:
+            m = re.fullmatch(r"(\d+)\s*[-–]\s*(\d+)", q)
+            if m and 0 <= int(m[2]) - int(m[1]) < 60:
+                for x in range(int(m[1]), int(m[2]) + 1):
+                    have.setdefault(_seq_num(str(x)), []).append(t)
+            elif SEQ_RE.match(q):
+                have.setdefault(_seq_num(q), []).append(t)
+    return have
+
+
+def _same_number(p, seq, numbers):
+    """You have this number of the series. A dated book must share a word of its title too: a new book sometimes gets
+    a number the library uses for another one."""
+    mine = numbers.get(_seq_num(seq)) if seq else None
+    if not mine or p["release_date"] >= "2100":
+        return bool(mine)
+    words = lambda t: {w for w in norm_text(BRACKETS_RE.sub("", t)).split() if len(w) > 3}
+    return any(words(p["title"]) & words(t) for t in mine)
+
+
 def run_follow(library, books, state, dry, region="us", lang="english", notifier=None, now=None):
     """Put the new books of followed series on the wanted list. Returns how many were added."""
     lib = library["name"]
@@ -226,6 +287,7 @@ def run_follow(library, books, state, dry, region="us", lang="english", notifier
     today = time.strftime("%Y-%m-%d", time.localtime(now))
     cat = WatchCatalog(region)
     asins, titles = wanted._owned(books)
+    editions = _owned_editions(books)
     added, lines = 0, []
     due = sorted(((sa, f) for sa, f in follows(state.data, lib).items() if now - f.get("checked", 0) >= FOLLOW_REFRESH_S),
                  key=lambda x: x[1].get("checked", 0))
@@ -249,6 +311,7 @@ def run_follow(library, books, state, dry, region="us", lang="english", notifier
             continue
         failed = 0
         seen_seq = set()
+        numbers = _owned_numbers(books, kids, f["title"])
         for k in sorted(kids, key=lambda k: float(k["sequence"] or "inf")):
             p = info.get(k["asin"])
             if not p or (lang and p["language"] and p["language"] != lang) or (k["sequence"] or norm_text(p["title"])) in seen_seq:
@@ -262,8 +325,11 @@ def run_follow(library, books, state, dry, region="us", lang="english", notifier
             book = {"asin": k["asin"], "title": p["title"], "authors": p["authors"], "series": f["title"],
                     "sequence": k["sequence"], "release_date": rd}
             where = f"{f['title']} #{k['sequence']}" if k["sequence"] else f["title"]
-            if wanted.have(book, asins, titles):
+            if wanted.have(book, asins, titles) or _same_number(p, k["sequence"], numbers):
                 continue
+            by = {norm_person(x) for x in p["authors"]}
+            if any(editions.get(t, set()) & by for t in _short_titles(p["title"], [f["title"]])):
+                continue                                     # another edition of a book you have
             if dry:
                 if wanted.key_for(book) not in wanted.entries(state, lib):
                     log.info("[dry-run] [%s] follow: would want '%s' (%s, out %s)", lib, p["title"], where, rd)
