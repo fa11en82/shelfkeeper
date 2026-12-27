@@ -1,5 +1,6 @@
 # Builds the image and publishes it to Docker Hub and GitHub Container Registry.
 # Runs when a version tag (v1.2.3) is pushed, or by hand from the Actions tab.
+# A push to the develop branch publishes the image as "develop" only: latest and the version tags are releases.
 #
 # Needs, under Settings > Secrets and variables > Actions:
 #   secret   DOCKERHUB_TOKEN     a Docker Hub personal access token with Read & Write access
@@ -9,6 +10,7 @@ name: Publish Docker image
 on:
   push:
     tags: ["v*.*.*"]
+    branches: [develop]
   workflow_dispatch:
 
 permissions:

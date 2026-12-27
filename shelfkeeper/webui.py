@@ -846,7 +846,8 @@ def create_app(runner, config_path):
         if not lib:
             return jsonify(ok=False, error="no library"), 400
         return _edit_wanted(lambda state: {"follow": follow(state, lib, str(body.get("asin") or ""),
-                                                            str(body.get("title") or ""), str(body.get("source") or "web"))})
+                                                            str(body.get("title") or ""), str(body.get("source") or "web"),
+                                                            body.get("unnumbered"))})
 
     @app.get("/api/logging")
     def logging_get():

@@ -2730,6 +2730,15 @@ $("fBody").addEventListener("click", async (e) => {
   if (!d.ok) { alert(d.error); b.disabled = false; return; }
   loadWanted();
 });
+$("fBody").addEventListener("change", async (e) => {
+  const c = e.target.closest("input[data-unnum]");
+  if (!c) return;
+  const f = followRows[Number(c.dataset.unnum)];
+  c.disabled = true;
+  const d = await api("/api/follow", { method: "POST", body: JSON.stringify({ library: f.library, asin: f.asin, title: f.title, unnumbered: c.checked }) });
+  if (!d.ok) alert(d.error);
+  loadWanted();
+});
 const W_STATUS = { wanted: ["run", "wanted"], waiting: ["dry", "not out yet"],
   imported: ["ok", "in the library"], skipped: ["", "skipped"] };
 async function loadWanted() {
@@ -2738,7 +2747,8 @@ async function loadWanted() {
   wantedRows = d.wanted;
   followRows = d.follow || [];
   $("fBody").innerHTML = followRows.length || (d.watched || []).length ? followRows.map((f, i) =>
-    `<tr><td><b style="font-weight:600">${esc(f.title)}</b><div class="hint" style="margin:0">${esc(f.library)} · from ${esc(f.source)}</div></td>` +
+    `<tr><td><b style="font-weight:600">${esc(f.title)}</b><div class="hint" style="margin:0">${esc(f.library)} · from ${esc(f.source)}</div>` +
+    `<label class="hint" style="margin:0" title="Also want new books Audible lists in this series without a number"><input type="checkbox" data-unnum="${i}"${f.unnumbered === false ? "" : " checked"}> Books without a number too</label></td>` +
     `<td>${esc(f.since)}</td><td>${f.checked ? when(f.checked) : "not yet"}</td>` +
     `<td style="text-align:right"><button class="btn" data-unfollow="${i}">Stop following</button></td></tr>`).join("") +
     (d.watched || []).map((w) => `<tr><td>${esc(w.series)}<div class="hint" style="margin:0">${esc(w.library)} · config <code>watch:</code></div></td>` +

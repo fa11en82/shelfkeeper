@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.35.0 (2026-12-27)
+
+- **Follow books without a number.** A followed series adds only numbered books, so new books Audible lists without one were missed, and a series with no numbers at all (such as a shared universe) never added anything. Those are now added too, for every followed series, once they have a release date. To get only the numbered books of a series, untick **Books without a number too** for it under **Series you follow** on the Wanted page.
+- **Following hundreds of series is gentle on Audible.** The search step pauses between lookups, checks up to 400 followed series per run (the longest unchecked first; the rest on the next run), and stops early when Audible doesn't answer.
+
 ## 1.34.1 (2026-12-24)
 
 - **Clearer Audiobookshelf errors.** Instead of raw connection messages, the log says what to check: `can't reach Audiobookshelf at ...` (the address), `Audiobookshelf refused the API key` (the token), `didn't allow this` (the user's access) or `didn't answer within N seconds` (the timeout).

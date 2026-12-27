@@ -187,18 +187,26 @@ def run_watch(library, books, wc, missing_cfg, state, dry, notifier=None):
 # state.json under follow -> library -> series ASIN: {title, since, source, checked}.
 
 FOLLOW_REFRESH_S = 3 * 86400
+FOLLOW_MAX_PER_RUN = 400        # series looked up per run, longest unchecked first
+FOLLOW_PAUSE_S = 0.5            # between catalog calls: Audible answers 503 for a while when asked too fast
+FOLLOW_GIVE_UP = 3              # failed series in a row: leave the rest for the next run
 
 
 def follows(state_data, lib):
     return (state_data.get("follow") or {}).get(lib) or {}
 
 
-def follow(state, lib, asin, title, source="web"):
+def follow(state, lib, asin, title, source="web", unnumbered=None):
+    """Follow a series. unnumbered: also want its books without a number, on unless turned off
+    for the series (None = leave as it is)."""
     if not ASIN_RE.fullmatch(str(asin or "")):
         raise ValueError("not an Audible series id")
     f = state.data.setdefault("follow", {}).setdefault(lib, {})
     if asin not in f:
         f[asin] = {"title": str(title or asin), "since": time.strftime("%Y-%m-%d"), "source": source, "added": time.time()}
+    if unnumbered is not None and bool(unnumbered) != f[asin].get("unnumbered", True):
+        f[asin]["unnumbered"] = bool(unnumbered)
+        f[asin].pop("checked", None)                         # looked up again on the next run
     return f[asin]
 
 
@@ -219,38 +227,53 @@ def run_follow(library, books, state, dry, region="us", lang="english", notifier
     cat = WatchCatalog(region)
     asins, titles = wanted._owned(books)
     added, lines = 0, []
-    for sa, f in list(follows(state.data, lib).items()):
-        if now - f.get("checked", 0) < FOLLOW_REFRESH_S:
-            continue
+    due = sorted(((sa, f) for sa, f in follows(state.data, lib).items() if now - f.get("checked", 0) >= FOLLOW_REFRESH_S),
+                 key=lambda x: x[1].get("checked", 0))
+    if len(due) > FOLLOW_MAX_PER_RUN:
+        log.info("[%s] follow: checking %d series (%d more next run)", lib, FOLLOW_MAX_PER_RUN, len(due) - FOLLOW_MAX_PER_RUN)
+    failed = 0
+    for n, (sa, f) in enumerate(due[:FOLLOW_MAX_PER_RUN]):
+        if n:
+            time.sleep(FOLLOW_PAUSE_S)
         try:
-            kids = [k for k in cat.series_books(sa) if SEQ_RE.match(k["sequence"])]
+            kids = [k for k in cat.series_books(sa)
+                    if SEQ_RE.match(k["sequence"]) or (f.get("unnumbered", True) and not k["sequence"].strip())]
+            time.sleep(FOLLOW_PAUSE_S if kids else 0)
             info = cat.products([k["asin"] for k in kids]) if kids else {}
         except (requests.RequestException, ValueError) as e:
             log.warning("[%s] follow: Audible lookup for series '%s' failed (tried again next time): %s", lib, f["title"], e)
+            failed += 1
+            if failed >= FOLLOW_GIVE_UP:
+                log.warning("[%s] follow: Audible isn't answering; the other series are checked next run", lib)
+                break
             continue
+        failed = 0
         seen_seq = set()
-        for k in sorted(kids, key=lambda k: float(k["sequence"])):
+        for k in sorted(kids, key=lambda k: float(k["sequence"] or "inf")):
             p = info.get(k["asin"])
-            if not p or (lang and p["language"] and p["language"] != lang) or k["sequence"] in seen_seq:
+            if not p or (lang and p["language"] and p["language"] != lang) or (k["sequence"] or norm_text(p["title"])) in seen_seq:
                 continue
-            seen_seq.add(k["sequence"])
+            seen_seq.add(k["sequence"] or norm_text(p["title"]))
             rd = p["release_date"] or ""
             if not rd or rd < f["since"]:
                 continue                                     # out before you followed it: not a new release
+            if not k["sequence"] and rd >= "2100":
+                continue                                     # Audible's undated placeholder, often an old book: wait for a date
             book = {"asin": k["asin"], "title": p["title"], "authors": p["authors"], "series": f["title"],
                     "sequence": k["sequence"], "release_date": rd}
+            where = f"{f['title']} #{k['sequence']}" if k["sequence"] else f["title"]
             if wanted.have(book, asins, titles):
                 continue
             if dry:
                 if wanted.key_for(book) not in wanted.entries(state, lib):
-                    log.info("[dry-run] [%s] follow: would want '%s' (%s #%s, out %s)", lib, p["title"], f["title"], k["sequence"], rd)
+                    log.info("[dry-run] [%s] follow: would want '%s' (%s, out %s)", lib, p["title"], where, rd)
                 continue
             _, _, new = wanted.add(state, lib, book, f"follow: {f['title']}")
             if new:
                 added += 1
-                log.info("[%s] follow: wanted '%s' (%s #%s)%s", lib, p["title"], f["title"], k["sequence"],
+                log.info("[%s] follow: wanted '%s' (%s)%s", lib, p["title"], where,
                          f", out {rd}" if rd > today else "")
-                lines.append(f"📚 **{p['title']}** ({f['title']} #{k['sequence']})"
+                lines.append(f"📚 **{p['title']}** ({where})"
                              + (", announced, no date yet" if rd >= "2100" else f", out {rd}" if rd > today else ""))
         if not dry:
             f["checked"] = now
