@@ -9,6 +9,7 @@ admin API key) and sends an "unreadable" notification the first time a file is r
 Files that aren't there any more aren't unreadable (1.34.0): ABS logs "No such file or directory" for the
 original files of a book shelfkeeper just merged, or for a file moved or renamed while it was scanning. Those
 are left out, and so is every original file the merge took out of a folder (recorded in "ignore" for 2 days).
+The same goes for a podcast episode ABS deleted itself to keep only the newest ones (1.35.2).
 
 State (state.json "scan_watch"): the last log entry read, the files still open, and the files to ignore.
 """
@@ -43,11 +44,14 @@ def ignore_paths(state, paths):
 
 
 def _gone(path, name, root, path_maps):
-    """True when the file isn't there but its library folder is (so it was moved, renamed or deleted)."""
+    """True when the file was moved, renamed or deleted: it isn't there, or its library folder can't be seen from
+    here (a podcast library that isn't mounted in shelfkeeper), so ABS's own "no such file" has to do."""
     pm = (path_maps or {}).get(name)
     here = pm.local(path) if pm else path
     root_here = pm.local(root) if (pm and root) else root
-    return bool(root_here) and os.path.isdir(root_here) and not os.path.exists(here)
+    if not root_here or not os.path.isdir(root_here):
+        return True
+    return not os.path.exists(here)
 
 
 def _library_of(path, folders):

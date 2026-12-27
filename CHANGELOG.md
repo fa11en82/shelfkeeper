@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.35.2 (2026-12-27)
+
+- **No more false `ABS can't read` alerts for podcasts.** When Audiobookshelf deletes an old podcast episode to make room for a new one, its scan can log that file as missing. shelfkeeper left such files out only if it could see the podcast folder itself. Now it leaves them out either way. Damaged files are still reported.
+
 ## 1.35.1 (2026-12-27)
 
 - **Finished downloads on a network share are no longer missed.** Sometimes a server keeps an old view of a shared folder and doesn't see a download that has just arrived, so it stayed at `not in the download folder yet` for a long time. shelfkeeper now lists the folder again before it says that, which makes the new files show up. This works for audiobooks and ebooks.
