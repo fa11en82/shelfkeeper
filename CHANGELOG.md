@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.35.1 (2026-12-27)
+
+- **Finished downloads on a network share are no longer missed.** Sometimes a server keeps an old view of a shared folder and doesn't see a download that has just arrived, so it stayed at `not in the download folder yet` for a long time. shelfkeeper now lists the folder again before it says that, which makes the new files show up. This works for audiobooks and ebooks.
+
 ## 1.35.0 (2026-12-27)
 
 - **Follow books without a number.** A followed series adds only numbered books, so new books Audible lists without one were missed, and a series with no numbers at all (such as a shared universe) never added anything. Those are now added too, for every followed series, once they have a release date. To get only the numbered books of a series, untick **Books without a number too** for it under **Series you follow** on the Wanted page.

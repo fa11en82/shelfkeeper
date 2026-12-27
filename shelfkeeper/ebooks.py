@@ -29,7 +29,7 @@ from collections import Counter, defaultdict
 
 from . import clients
 from .clients import IntakeError
-from .folders import PathMap
+from .folders import PathMap, path_exists
 from .notify import Notifier
 
 log = logging.getLogger("shelfkeeper.ebooks")
@@ -391,7 +391,7 @@ def ebook_files(local, formats):
 
 
 def ready(local, item, settle):
-    if not os.path.exists(local):
+    if not path_exists(local):
         return False, "not in the download folder yet"
     size, newest = 0, 0.0
     for f in _walk(local):

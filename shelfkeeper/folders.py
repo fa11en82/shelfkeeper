@@ -101,6 +101,29 @@ class PathMap:
         return abs_path
 
 
+def path_exists(path):
+    """os.path.exists, but not fooled by a stale network share. An NFS or SMB client can keep answering "no such
+    file" for hours when a folder appeared just after it was last looked for. Listing the folder above it makes the
+    client look again, so when a path seems missing, list down to it from the nearest folder that is there."""
+    if os.path.exists(path):
+        return True
+    top, below = os.path.normpath(path), []
+    while not os.path.isdir(top):
+        parent, name = os.path.split(top)
+        if parent == top or not name:
+            return False
+        below.append(name)
+        top = parent
+    for name in reversed(below):
+        try:
+            if name not in os.listdir(top):
+                return False
+        except OSError:
+            return False
+        top = os.path.join(top, name)
+    return os.path.exists(path)
+
+
 def _prune_empty(d, stop):
     stop = os.path.normpath(stop)
     d = os.path.normpath(d)

@@ -43,7 +43,7 @@ import requests
 
 from . import clients, convert
 from .clients import IntakeError
-from .folders import PathMap
+from .folders import PathMap, path_exists
 from .notify import Notifier, TITLES
 
 log = logging.getLogger("shelfkeeper.intake")
@@ -693,7 +693,7 @@ def _walk_files(path):
 
 def _ready(local, t, settle):
     """(ready, reason)."""
-    if not os.path.exists(local):
+    if not path_exists(local):
         return False, "not in the download folder yet"
     size, newest = 0, 0.0
     for f in _walk_files(local):
