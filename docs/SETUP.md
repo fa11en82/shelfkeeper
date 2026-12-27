@@ -1,7 +1,32 @@
 # shelfkeeper setup
 
 One path from nothing to a running shelfkeeper, in order, with a check after each step so you know it worked before
-you move on. Nothing in Audiobookshelf or on disk changes until step 7.
+you move on. Nothing in Audiobookshelf or on disk changes until step 7, so you can't break anything by trying.
+
+**Good to know before you start**
+- You need [Audiobookshelf](https://www.audiobookshelf.org) working, with at least one library.
+- You type commands in a terminal on the machine that runs Docker. Never done that? Read [these basics](https://github.com/fa11en82/helpful-scripts/blob/main/BASICS.md) first.
+- Every grey box has a **copy button** in its top right corner. The line above a box says whether it's a command to run or text to
+  paste into a file.
+- `<abs-host>` and other words between `< >` are places for your own values. Leave out the `<` and `>`.
+
+**Words used here**
+
+| Word | Meaning |
+|---|---|
+| **ABS** | Audiobookshelf |
+| **Host** | The computer or server that Docker runs on |
+| **Container** | An app that runs in its own box in Docker. It only sees the folders you give it |
+| **`docker-compose.yml`** | The text file that lists your containers and their settings. Spaces at the start of a line matter |
+| **Volume** | A folder you give to a container, written `folder on the host:folder in the container` |
+| **`.env`** | A text file for passwords and keys, next to `docker-compose.yml` |
+| **API key** | A long password that lets one program use another. Keep it secret |
+| **Web UI** | The pages of an app that you open in your browser |
+| **Dry run** | It shows what it would do and changes nothing |
+| **Intake** | shelfkeeper picks up finished downloads and files them in your library |
+| **Download client** | The program that downloads, such as qBittorrent or SABnzbd |
+| **Seedbox** | A rented server that does the downloading for you |
+| **Hardlink** | The same file in two folders without using the space twice. Both folders must be on the same disk |
 
 The [guide](GUIDE.md) explains every feature and option in detail; this page links to it where you need more.
 
@@ -32,8 +57,14 @@ Fill this in first. Every later step uses it.
 | Library name | ABS: **Settings → Libraries**, exactly as written, capitals included | `Audiobooks` |
 | Library folder, as ABS sees it | ABS: **Settings → Libraries → (library) → Folders** | `/audiobooks` |
 | Library folder, on the host | The left side of that volume in ABS's `docker-compose.yml` | `/srv/media/audiobooks` |
-| User and group ID | Run `id` on the host as the user that owns the library | `1000:1000` |
+| User and group ID | The two numbers from the `id` command below: `uid` and `gid` | `1000:1000` |
 | Time zone | [List of tz names](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) | `Europe/London` |
+
+For the user and group ID, run this on the host as the user that owns the library:
+```bash
+id
+```
+It prints something like `uid=1000(sam) gid=1000(sam)`. You need the numbers, written as `1000:1000`.
 
 For intake, also:
 
@@ -47,7 +78,11 @@ For intake, also:
 
 ## 2. Install shelfkeeper
 
-You need Docker with the Compose plugin (`docker compose version` prints a version).
+You need Docker with the Compose plugin. This prints a version number if you have it:
+```bash
+docker compose version
+```
+If it says `command not found`, [install Docker](https://docs.docker.com/engine/install/) first.
 
 1. Make a folder, download the compose file, and create the config folder yourself so it belongs to you, not root:
    ```bash
@@ -55,12 +90,19 @@ You need Docker with the Compose plugin (`docker compose version` prints a versi
    curl -fsSLO https://raw.githubusercontent.com/fa11en82/shelfkeeper/main/docker-compose.yml
    mkdir config
    ```
-2. Create `.env` next to `docker-compose.yml`, with your ABS API key:
+2. Create `.env` next to `docker-compose.yml`, with your ABS API key in place of `paste-the-api-key`:
    ```bash
    printf 'ABS_TOKEN=%s\n' 'paste-the-api-key' > .env
+   ```
+   Make it readable only by you:
+   ```bash
    chmod 600 .env
    ```
-3. Edit `docker-compose.yml`:
+3. Open `docker-compose.yml` in an editor (save with **Ctrl+S**, close with **Ctrl+X**):
+   ```bash
+   nano docker-compose.yml
+   ```
+   and change:
    - `user:` → your user and group ID, for example `"1000:1000"`;
    - `TZ=` → your time zone;
    - `ABS_URL=` → the ABS address. If shelfkeeper joins ABS's Docker network, `http://audiobookshelf:80` works too.
@@ -69,7 +111,11 @@ You need Docker with the Compose plugin (`docker compose version` prints a versi
    docker compose up -d
    ```
 
-**Check:** `docker compose logs shelfkeeper` shows `no config found - wrote the example to /config/config.yml` (nothing runs
+**Check:** look at its messages:
+```bash
+docker compose logs shelfkeeper
+```
+They show `no config found - wrote the example to /config/config.yml` (nothing runs
 until you've set it up in step 3), and
 `http://<docker-host>:8585` asks you to create the login account (the first time only; then it shows the login page).
 
@@ -103,11 +149,20 @@ locations with its own paths.
    Using intake? Its default, `mode: hardlink`, only works inside a single mount (otherwise it copies). Mount one parent folder
    that holds both the library and the downloads (for example `- /srv/media:/srv/media`) and use those paths
    everywhere, including in ABS.
-2. Apply it: `docker compose up -d`.
-3. Check that the `user:` you set can write there: `ls -ln /srv/media/audiobooks` shows that user and group ID as
-   the owner (or the folders are group-writable for that group).
+2. Apply it:
+   ```bash
+   docker compose up -d
+   ```
+3. Check that the `user:` you set can write there (use your own folder):
+   ```bash
+   ls -ln /srv/media/audiobooks
+   ```
+   The third and fourth columns should be your user and group ID (or the folders are group-writable for that group).
 
-**Check:** `docker compose exec shelfkeeper ls /audiobooks` lists your author folders.
+**Check:** this lists your author folders:
+```bash
+docker compose exec shelfkeeper ls /audiobooks
+```
 
 Folder correction itself (the layout template and undo): [guide, section 8](GUIDE.md#8-folder-correction).
 
@@ -131,10 +186,13 @@ right after them; the rest of the setup is the same.
    ```
    Older qBittorrent: put `CLIENT_USER=...` and `CLIENT_PASSWORD=...` in `.env` instead, and use `username:` /
    `password:` in step 6.
-4. In `docker-compose.yml`, uncomment `CLIENT_URL=` (set it to the qBittorrent address) and `CLIENT_API_KEY=`.
+4. In `docker-compose.yml`, uncomment (remove the `#` in front of) `CLIENT_URL=` (set it to the qBittorrent address) and `CLIENT_API_KEY=`.
 
-**Check:** from the shelfkeeper host, `curl -s <qBittorrent address>/api/v2/app/version -H "Authorization: Bearer <key>"`
-prints a version number. `Forbidden` means a wrong key, or the WebUI only accepts its own subnet.
+**Check:** run this on the shelfkeeper host, with your own address and key:
+```bash
+curl -s http://192.0.2.10:8080/api/v2/app/version -H "Authorization: Bearer paste-the-key"
+```
+It prints a version number. `Forbidden` means a wrong key, or the WebUI only accepts its own subnet.
 
 #### Other download clients
 
@@ -173,9 +231,15 @@ With Syncthing:
 Intake waits until the sync is complete: the full size has arrived, no Syncthing temporary files are left, and
 nothing changed for `settle_minutes`. Other sync tools (Resilio, rsync, rclone) work the same way.
 
-Apply it: `docker compose up -d`.
+Apply it:
+```bash
+docker compose up -d
+```
 
-**Check:** `docker compose exec shelfkeeper ls /downloads/audiobooks` lists the downloads in that category.
+**Check:** this lists the downloads in that category:
+```bash
+docker compose exec shelfkeeper ls /downloads/audiobooks
+```
 
 ## 6. Turn on intake
 
@@ -231,10 +295,16 @@ would go:
 
 ## 8. Keep it running
 
-- **Update:** `docker compose pull && docker compose up -d`. Your `config/` folder is kept.
+- **Update**, in the folder with `docker-compose.yml`. Your `config/` folder is kept:
+  ```bash
+  docker compose pull && docker compose up -d
+  ```
 - **Back up** the `shelfkeeper` folder: `config/config.yml`, `config/state/` (what it manages, folder-move history,
   original covers) and `.env`. Keep `.env` private: it holds your API keys.
-- **Logs:** the **Log** panel, `config/logs/shelfkeeper.log`, or `docker compose logs -f shelfkeeper`.
+- **Logs:** the **Log** panel, the file `config/logs/shelfkeeper.log`, or this (Ctrl+C to stop looking):
+  ```bash
+  docker compose logs -f shelfkeeper
+  ```
 - **Remote access:** shelfkeeper is best run locally. If you give it web access, it is strongly recommended that you make sure it's protected: a VPN, or a reverse proxy with HTTPS and its own login in front, and shelfkeeper's login kept on. Never open port 8585 to the internet. See [Login and remote access](GUIDE.md#41-login-and-remote-access).
 - **Waiting for review** on the Downloads (intake) page is where intake waits for you. With
   [notifications](GUIDE.md#14-notifications) set, you get a message when something lands there, and when a run
