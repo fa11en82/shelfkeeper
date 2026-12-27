@@ -237,13 +237,34 @@ def _short_titles(title, series=()):
     return out - {""}
 
 
+def _whole_title(title, series=()):
+    """The title without its (edition), and without a subtitle that's only the series: 'Outbound Flight: Star Wars Legends'."""
+    t = BRACKETS_RE.sub("", title or "").strip()
+    head, _, tail = t.rpartition(":")
+    if head and _series_key(tail) in {_series_key(x) for x in series}:
+        t = head
+    return norm_text(t)
+
+
 def _owned_editions(books):
-    """{short title: folded authors} of the library."""
-    out = {}
+    """({whole title: folded authors}, {any short title: folded authors}) of the library."""
+    whole, short = {}, {}
     for b in books:
+        by = {norm_person(a) for a in b.authors}
+        whole.setdefault(_whole_title(b.title, [s.name for s in b.series]), set()).update(by)
         for t in _short_titles(b.title, [s.name for s in b.series]):
-            out.setdefault(t, set()).update(norm_person(a) for a in b.authors)
-    return out
+            short.setdefault(t, set()).update(by)
+    return whole, short
+
+
+def _other_edition(p, series, editions):
+    """The library has this book by the same author under a longer or shorter title. One of the two titles must
+    match whole: 'Four: The Transfer' isn't 'Four: The Loot'."""
+    whole, short = editions
+    by = {norm_person(a) for a in p["authors"]}
+    if short.get(_whole_title(p["title"], [series]), set()) & by:
+        return True
+    return any(whole.get(t, set()) & by for t in _short_titles(p["title"], [series]))
 
 
 def _owned_numbers(books, kids, title):
@@ -327,8 +348,7 @@ def run_follow(library, books, state, dry, region="us", lang="english", notifier
             where = f"{f['title']} #{k['sequence']}" if k["sequence"] else f["title"]
             if wanted.have(book, asins, titles) or _same_number(p, k["sequence"], numbers):
                 continue
-            by = {norm_person(x) for x in p["authors"]}
-            if any(editions.get(t, set()) & by for t in _short_titles(p["title"], [f["title"]])):
+            if _other_edition(p, f["title"], editions):
                 continue                                     # another edition of a book you have
             if dry:
                 if wanted.key_for(book) not in wanted.entries(state, lib):
