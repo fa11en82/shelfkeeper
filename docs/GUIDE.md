@@ -997,7 +997,7 @@ Kept in `state/state.json` (`lists`, `ui_rules`, `lists_forgotten`), so they're 
 | `intake: library folder '...' isn't visible in the container` | Mount the library, or set `intake.library_path`. |
 | `intake: <client> unreachable` / `refused the request (HTTP 401/403 ...)` | Check `client.url` and the API key or username and password. The client's own reason is shown in brackets (SABnzbd: `Hostname verification failed` → see 7.2). |
 | `intake: qBittorrent login failed` | Wrong username or password, or too many failed logins (qBittorrent then blocks the address for a while). |
-| `waiting for '...': not in the download folder yet` | The sync hasn't started yet, or `path_map` is wrong: check the path in the log. |
+| `waiting for '...': not in the download folder yet` | The sync hasn't started yet, or `path_map` is wrong: check the path in the log. On a network share, new files can show up late; shelfkeeper looks again on every check (1.35.1). |
 | `waiting for '...': still syncing (...)` | Normal: it's imported once the sync is complete. |
 | `intake.mam: MyAnonamouse support was removed` | Delete `mam:` under `intake:` (and `MAM_ID` from `.env`); see 7.3. |
 | `can't hardlink into ..., copying instead` | The download and library are on different file systems; `mode: hardlink` copies there. |
@@ -1045,8 +1045,9 @@ deleted), a follow-up says so. A file still unreadable after 30 days is no longe
 off. The first run after the update only learns what's in the log, without notifying. Files are kept in `state.json`
 under `scan_watch`. Fixing the file is up to you (for example remux it with ffmpeg); shelfkeeper doesn't touch it. Files that aren't there any more aren't reported (1.34.0): the original files of a book
 shelfkeeper merged (ABS may log them as "No such file or directory" while it rescans), and any file ABS reports
-that way whose library folder is there but the file isn't (moved or renamed). Reports like that from before the
-update are dropped quietly.
+that way that isn't there (moved, renamed or deleted). That includes old podcast episodes Audiobookshelf deletes itself
+to keep only the newest ones, even when shelfkeeper can't see the podcast folder (1.35.2). Reports like that from before
+the update are dropped quietly.
 
 **Agents** (the ones the *arr apps and Seerr offer, plus Apprise). Required settings in bold:
 
