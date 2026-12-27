@@ -1,6 +1,8 @@
 # shelfkeeper guide
 
-How each feature works and every option. Setting up for the first time? Follow the [setup guide](SETUP.md) first: it goes through everything in order. The [README](../README.md) has the short version.
+How each feature works and every option. **Setting up for the first time? Follow the [setup guide](SETUP.md) first**: it goes through everything in order. The [README](../README.md) has the short version.
+
+**How to read this guide.** You don't have to read it from start to finish: look up the part you want to use. Each section starts with **In short**, in plain words; the details below it are for when you need them. A number such as *1.24.0* in brackets is the version that added something. Boxes with settings (`metadata:`, `intake:` and so on) go in the config file, which you edit in your browser under **Settings → Config file**; keep the spaces at the start of each line as in the example. Every grey box has a **copy button** in its top right corner.
 
 **Contents**
 
@@ -60,6 +62,29 @@ Not used and not needed: Prowlarr and indexers (removed in 1.7.0, see 17.3), and
 
 Nothing is changed until you switch off dry-run mode (step 5).
 
+#### Words used in this guide
+
+| Word | Meaning |
+|---|---|
+| **ABS** | Audiobookshelf, the server your audiobooks are in |
+| **Config** (`config.yml`) | The text file with your settings. Lines that start with `#` are notes or examples that are switched off |
+| **Dry run** | It shows what it would do and changes nothing. **Live** is the opposite |
+| **Step** | One part of a run: intake, metadata, folders, files, collections, covers, missing or search |
+| **Metadata** | The details of a book: title, author, narrator, series, year, description |
+| **Match** | Look a book up in a catalog and take over its details |
+| **ASIN**, **ISBN** | The number that identifies a book at Audible/Amazon (ASIN), or a printed book or ebook (ISBN) |
+| **m4b** | An audiobook file: the whole book in one file, with chapters |
+| **Container**, **host** | shelfkeeper runs in its own box in Docker (the container) on your computer or server (the host) |
+| **Mount**, **volume** | A folder of the host that the container may use. You list it in `docker-compose.yml` as `folder on the host:folder in the container` |
+| **Path** | Where a folder or file is, such as `/srv/media/audiobooks` |
+| **Hardlink** | A second name for the same file. It takes no extra space, and both names must be on the same disk |
+| **Category**, **label** | How a download client sorts its downloads |
+| **Seeding** | A torrent that is finished and keeps sharing with others |
+| **API**, **API key**, **token** | How programs talk to each other, and the long password they use |
+| **State** (`config/state/`) | Where shelfkeeper remembers what it did. You normally don't touch it |
+
+Never typed commands on a server? Start with [these basics](https://github.com/fa11en82/helpful-scripts/blob/main/BASICS.md).
+
 ## 2. Install
 
 1. On the Docker host, make a folder and download the compose file:
@@ -82,7 +107,10 @@ Nothing is changed until you switch off dry-run mode (step 5).
    ```bash
    docker compose up -d
    ```
-   To update later: `docker compose pull && docker compose up -d`. Your `config/` folder is kept.
+   To update later (your `config/` folder is kept):
+   ```bash
+   docker compose pull && docker compose up -d
+   ```
 5. Open `http://<docker-host>:8585`. The first time, it asks you to create the login account (username and password); after that it shows the login page (4.1).
 
 > **shelfkeeper is best run locally**, on your home network. If you give it web access, it is strongly recommended that you make sure it's protected: see [4.1 Login and remote access](#41-login-and-remote-access).
@@ -90,6 +118,8 @@ Nothing is changed until you switch off dry-run mode (step 5).
 On first start, shelfkeeper writes an example `config/config.yml` with `dry_run: true`.
 
 ## 3. First run (dry run)
+
+> **In short:** tell shelfkeeper the name of your library, click **Run**, and read what it would do. It can't change anything yet.
 
 1. Go to **Settings → Config file** (the Config tab before 1.21.0).
 2. Under `libraries:`, change `Audiobooks` to the exact name of your library in ABS. Add more libraries the same way if you have them.
@@ -102,6 +132,8 @@ On first start, shelfkeeper writes an example `config/config.yml` with `dry_run:
 Repeat until the log shows what you want.
 
 ## 4. The web UI
+
+> **In short:** you control shelfkeeper from your browser, at port 8585. **Overview** shows whether all is well: green is good, red needs a look, grey isn't set up.
 
 **Login** (1.28.0): a login page (or the browser's pop-up) set up in **Settings → General → Security**, with *Remember me* and a log-out button in the top bar (4.1).
 
@@ -230,6 +262,8 @@ Whichever you choose:
 
 ## 5. Going live
 
+> **In short:** until now it only showed what it would do. Switch **Dry run** off and it does it, every night at 03:00.
+
 1. In the config, set `dry_run: false` and save.
 2. Scheduled runs (`settings.schedule`, default `03:00`) now make real changes. With `run_on_start: true`, a run also happens when the container starts (except the very first start, when the example config has just been written: then nothing runs until you click **Run**).
 
@@ -250,6 +284,8 @@ Each run goes through the steps in this order: **intake → metadata → folders
 
 ## 6. Metadata
 
+> **In short:** fixes the details of your books (title, author, genres, year and more). It only touches the books you point it at.
+
 ```yaml
 metadata:
   match:
@@ -267,7 +303,11 @@ metadata:
 2. Click **Preview** and read the log: which books would be matched, and through which provider.
 3. Click **Update**. Each run does at most `max_per_run` books; click again for the next batch.
 
-From the command line: `docker compose run --rm shelfkeeper --run --book "Frank Herbert/Dune"` (add `--dry-run` to preview). Over the API: `POST /api/run` with `{"action": "run", "books": ["..."]}`; `GET /api/metadata/needs-match` lists the books missing details.
+From the command line (add `--dry-run` at the end to preview):
+```bash
+docker compose run --rm shelfkeeper --run --book "Frank Herbert/Dune"
+```
+Over the API: `POST /api/run` with `{"action": "run", "books": ["..."]}`; `GET /api/metadata/needs-match` lists the books missing details.
 
 New books that intake files or you import aren't matched on their own any more: click **Missing details** now and then to pick them up (they lack an ASIN), or set `scope: library`.
 
@@ -375,6 +415,8 @@ What each rule does, in the order they're applied:
 To see what the rules would change, click **Author fixes** in the **Fix metadata** box (Metadata page): it fills in every book whose author list would change, or that the rules would move to another folder (books that stay where they are with the same authors aren't listed). **Preview** shows the new author lists; the same paths in **Fix folders** preview the moves. `GET /api/authors/changes` gives the same list. A full library scan suits this because it's read-only; nothing changes until you click **Update** or **Move**.
 
 ## 7. Intake: importing downloads
+
+> **In short:** when a download is finished, shelfkeeper puts the book in the right folder of your library. You give your audiobook downloads one category in your download client, and it watches that category.
 
 Intake watches one category in your download client, or a watch folder. When a download in it is finished and complete on disk, intake copies the book into your library, in the right author folder, then tells ABS to scan.
 
@@ -634,6 +676,8 @@ Imports show on the **History** tab with the intake ones, and are sent as `impor
 
 ## 8. Folder correction
 
+> **In short:** renames book folders so that they all follow one pattern, such as `Author/Series/01 - Title`. It only touches the folders you list, and you can undo it.
+
 Renames book folders into one layout, by default `Author/Series/01 - Title`. **It only touches the folders you point it at**: renaming books already in your library changes paths that other tools (players, backups, scripts) may rely on, so nothing is renamed on a schedule or across the whole library unless you choose that.
 
 1. Mount the library into shelfkeeper with **the same host folder and the same container path** as in your ABS container. If the paths differ, set `folders.path_map` (`ABS path: container path`).
@@ -641,7 +685,11 @@ Renames book folders into one layout, by default `Author/Series/01 - Title`. **I
 3. Click **Preview** and read the `move A -> B` lines in the log. Remove any folder you want left alone.
 4. Click **Move**. Each run moves at most `max_moves_per_run` folders; click again for the next batch.
 
-From the command line: `docker compose run --rm shelfkeeper --run --folder "Wicked [B002V8N45C]" --folder "Star Wars Saga"` (add `--dry-run` to preview). Over the API: `POST /api/run` with `{"action": "run", "folders": ["..."]}`.
+From the command line (add `--dry-run` at the end to preview):
+```bash
+docker compose run --rm shelfkeeper --run --folder "Wicked [B002V8N45C]" --folder "Star Wars Saga"
+```
+Over the API: `POST /api/run` with `{"action": "run", "folders": ["..."]}`.
 
 To check **every** book instead, as before 1.4.0, set `folders.scope: library`. It then runs on command (the **Folders** job, or `--only folders`), or on a schedule with `settings.step_schedules: { folders: run }` (see 5).
 
@@ -683,14 +731,21 @@ Listening progress belongs to an ABS entry, so it goes with the copy that's remo
 
 From the command line:
 
+List them, with the comparison and a suggestion:
 ```bash
-docker exec shelfkeeper python -m shelfkeeper --conflicts       # list them, with the comparison and a suggestion
+docker exec shelfkeeper python -m shelfkeeper --conflicts
+```
+
+Settle one, keeping the copy in the review folder:
+```bash
 docker exec shelfkeeper python -m shelfkeeper --resolve-conflict "_unorganized/The Reckoning [B07D7JMB27]" --keep new
 ```
 
 `--keep new` keeps the copy in the review folder, `--keep old` keeps the library copy. The path can be the review-folder path or the library folder it wanted; `--dry-run` shows what would happen.
 
 ## 9. Audio files: merge and embed metadata
+
+> **In short:** joins a book of many files into one file with chapters, and writes the book's details into the audio files. Both are off until you add them to the config.
 
 The `files` step does two things: merging (Audiobookshelf's tool, or shelfkeeper's own ffmpeg with `method: local`) and embedding metadata (Audiobookshelf's tool, an item's **Manage** menu). Both need an admin API key. Merging runs first.
 
@@ -782,6 +837,8 @@ How it works:
 
 ## 10. Collections
 
+> **In short:** a collection is a group of books in Audiobookshelf. You describe which books belong in it, and shelfkeeper keeps it up to date. You can do this in the browser ([10.2](#102-your-collections-made-in-the-web-ui-1240)) or in the config.
+
 - **`collections:`**: one collection per rule, built from a `filter` and a `sort`, with optional `limit`, `description` and `minimum_items`.
 - **`dynamic_collections:`**: one collection per author, series, narrator, decade, genre and so on, for groups with at least `min_items` books.
 - **`sync_mode: sync`** (default) makes the collection exactly match its filter; **`append`** only adds books, and a book it added that you remove in Audiobookshelf stays out (1.26.0).
@@ -790,6 +847,8 @@ How it works:
 Filters, sort keys and template variables are listed at the end of `config/config.yml`. New in 1.26.0: `finished` (true/false, listening progress of the API token's Audiobookshelf user), `series_number`, `series_number_min`, `series_number_max` and `added_after` (a date).
 
 ## 11. Covers, artwork and overlays
+
+> **In short:** use your own cover images, and draw small labels on covers (an overlay), such as the number in the series. The original covers are kept.
 
 **Custom covers**: put images in `config/assets/<Library name>/` (or `config/assets/`), named by ASIN, ISBN, ABS item id, `Author - Title` or `Title`. Overlays are drawn on custom covers too. The covers step applies them on its own. To choose covers yourself from a folder of artwork, for audiobooks and ebooks, use the artwork sources on the **Covers & artwork** page (11.1).
 
@@ -878,12 +937,24 @@ Dry run is followed: with it on, Set cover and Remove only log what they would d
 
 ## 12. Undo and recovery
 
+> **In short:** covers and folder moves can be put back with one click.
+
 | To | Do |
 |---|---|
-| Reverse the last folder moves | Folders page: **Undo last folder moves** (live mode), or `docker compose run --rm shelfkeeper --undo-moves`. Repeat to go further back. |
-| Put every original cover back | Covers page: **Restore original covers**, or `--reset-covers` |
+| Reverse the last folder moves | Folders page: **Undo last folder moves** (live mode), or the first command below. Repeat to go further back. |
+| Put every original cover back | Covers page: **Restore original covers**, or the second command below |
 | Re-check a download intake already handled | Needs review: **Check again**; for other downloads, remove its entry from `intake` in `config/state/state.json` while the container is stopped |
 | Go back to the previous config | `config/config.yml.bak` |
+
+Reverse the last folder moves:
+```bash
+docker compose run --rm shelfkeeper --undo-moves
+```
+
+Put every original cover back:
+```bash
+docker compose run --rm shelfkeeper --reset-covers
+```
 
 Back up the whole `config/` folder. It holds your rules, the state and the cover originals.
 
@@ -910,6 +981,8 @@ The **Your collections** card on the **Collections** page keeps collections with
 Kept in `state/state.json` (`lists`, `ui_rules`, `lists_forgotten`), so they're in the backups.
 
 ## 13. Troubleshooting
+
+> **In short:** find the message from the log in the left column. Click **Log** in the menu to see the log; pick **Errors only** to find problems faster.
 
 | Log message | Cause and fix |
 |---|---|
@@ -942,6 +1015,8 @@ Kept in `state/state.json` (`lists`, `ui_rules`, `lists_forgotten`), so they're 
 | `notification to <target> failed: HTTP 401/403` | Wrong token or key for that target. `ConnectionError`: the URL isn't reachable from the container. |
 
 ## 14. Notifications
+
+> **In short:** get a message on your phone or in Discord when a book is added, when something needs you, or when something goes wrong.
 
 shelfkeeper can tell you when something happens. The easiest way to set it up is **Settings → Notifications** in the web UI: pick an agent, switch on **Enable agent**, fill in its settings, tick the **Notification types**, click **Test**, then **Save changes**. It's saved under `settings.notifications` in config.yml, where you can also write it by hand.
 
@@ -1039,9 +1114,15 @@ settings:
 - Keep tokens and passwords in `.env` and write `${VAR}`, like the ABS token; the Settings page shows `${VAR}` as it is, never the value. Failed sends are logged without the URL, because it usually holds a token.
 - Discord, ntfy, Gotify and Apprise get Markdown; Pushover, Telegram and email get HTML; Slack gets its own bold; LunaSea, Pushbullet and webhooks get plain text.
 
-Logs are in `config/logs/shelfkeeper.log`, and in `docker compose logs -f shelfkeeper`. For more detail, tick **Verbose** on the Log page (1.20.0): debug lines (every catalog request and decision, shown grey) go to the log and its files until you untick it, or for 24 hours at most; it lasts over a restart (`config/state/logging.json`). **Without debug lines** in the level menu hides them again. A command-line run takes `--debug` instead.
+Logs are on the **Log** page, in `config/logs/shelfkeeper.log`, and here (Ctrl+C to stop looking):
+```bash
+docker compose logs -f shelfkeeper
+```
+For more detail, tick **Verbose** on the Log page (1.20.0): debug lines (every catalog request and decision, shown grey) go to the log and its files until you untick it, or for 24 hours at most; it lasts over a restart (`config/state/logging.json`). **Without debug lines** in the level menu hides them again. A command-line run takes `--debug` instead.
 
 ## 15. Suggestions and missing books in your series
+
+> **In short:** shows which books of your series you don't have, and other books you may like.
 
 The **Suggestions** page (1.19.0; it replaces the Missing books page, and `/#missing` still opens it) suggests what to get next, from Audible's public catalog. Pick the library at the top if you have more than one. Every suggestion has **Want** (onto the wanted list, source `suggestion`) and **Dismiss** (never suggested again; **Show N dismissed again** brings them back). Books you have or have on the wanted list are never suggested; nor are other languages, podcasts or abridged editions.
 
@@ -1077,6 +1158,8 @@ How it works:
 
 ## 16. API for scripts
 
+> **In short:** for connecting other apps, such as a dashboard, and for people who write scripts. You can skip this section otherwise.
+
 Everything the web UI does goes through a small JSON API under `/api/`, so scripts, cron jobs, dashboards and home automation can use it too.
 
 1. Open **Settings → Connections**, pick the app (**Homepage**, **Home Assistant**, **Uptime Kuma**, **Calendar app**, or **Script or other app**), give it a name and click **Add connection**. **Read-only** is ticked for dashboards and monitors; untick it for a script that starts runs. Copy the key: it's shown once. Only a hash of it is kept (`config/state/tokens.json`).
@@ -1084,8 +1167,14 @@ Everything the web UI does goes through a small JSON API under `/api/`, so scrip
    - **Calendar app** (1.18.0): the page shows a subscription address for the release calendar, with the key in it (17.4).
    - Homepage, Home Assistant and Uptime Kuma read `GET /api/summary`: `status` (ok, running or problem), `problems` and `problem_list`, `abs`, `mode` (dry run or live), `version`, `running`, and the counts `downloads_to_review`, `match_suggestions`, `unmatched`, `review_folder`, `wanted`, `not_out_yet`, `series_with_missing_books`.
 2. Send it as a bearer token:
+
+   Read the status:
    ```bash
    curl -H "Authorization: Bearer sk_..." http://shelfkeeper:8585/api/status
+   ```
+
+   Start a run:
+   ```bash
    curl -X POST -H "Authorization: Bearer sk_..." -H "Content-Type: application/json" \
         -d '{"only": ["missing"], "dry_run": false}' http://shelfkeeper:8585/api/run
    ```
@@ -1159,6 +1248,8 @@ A key works only on `/api/` and can't add or remove connections. A **Calendar ap
 | `POST /api/ebooks/resolve` | An ebook download waiting for review: `{"hash", "action"}` with `keep`, `retry` or `ignore`. |
 
 ## 17. The wanted list and watching series and authors
+
+> **In short:** a list of books you want. Follow a series and its new books are added by themselves. shelfkeeper doesn't download them.
 
 The **Wanted** page lists the books you want, so you can get them however you like. shelfkeeper doesn't search for or download them (see 17.3 for why). Books get on the list from the page's **Find a book** search (below), with **Want** on the Suggestions page, or with `want_missing: true` (every missing book). Watched series and authors (17.2) add theirs too.
 
@@ -1250,6 +1341,8 @@ The **Calendar** page, under Downloads in the menu, shows every book on the want
 ---
 
 ## 18. Ebooks (Calibre-Web Automated)
+
+> **In short:** checks an ebook library for problems, and passes finished ebook downloads on to it. Skip this if you only have audiobooks.
 
 shelfkeeper can look after an ebook library too: a **Calibre library run by [Calibre-Web Automated](https://github.com/crocodilestick/Calibre-Web-Automated) (CWA)**. Audiobookshelf isn't involved, so this is its own section of the config, `ebooks:`, beside `libraries:`.
 

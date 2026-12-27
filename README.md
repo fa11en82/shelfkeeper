@@ -4,6 +4,12 @@
 
 **shelfkeeper keeps an Audiobookshelf library tidy, complete and growing on its own.**
 
+[Audiobookshelf](https://www.audiobookshelf.org) (ABS for short) is a free server for your own audiobooks: they sit on your
+computer at home, and you listen on your phone. shelfkeeper runs next to it and looks after the library.
+
+**New here?** Follow the [setup guide](docs/SETUP.md) from top to bottom. It explains each step and tells you what you should see.
+Never used Docker or typed commands on a server? Start with [these basics](https://github.com/fa11en82/helpful-scripts/blob/main/BASICS.md).
+
 Audiobookshelf is great at playing audiobooks, but the housekeeping is left to you: matching books that came in without
 metadata, fixing messy genres and author spellings, keeping folders in one layout, building collections, filing new
 downloads in the right place, and noticing when the next book in a series is out. On a big library that's hours of
@@ -34,7 +40,22 @@ folder moves can be undone.
 
 **Documentation: the [wiki](https://github.com/fa11en82/shelfkeeper/wiki)** has setup, every feature, a full configuration reference and an FAQ.
 
-What it does:
+What it does, in short:
+
+| Part | In plain words |
+|---|---|
+| **Collections** | Groups books for you, such as "Recently added" or one group per series |
+| **Artwork** | Uses your own covers, and can draw small labels on them |
+| **Metadata** | Fixes titles, authors, genres and other details of a book |
+| **Intake** | Puts a finished download in the right folder of your library |
+| **Audio files** | Joins a book of many files into one file with chapters |
+| **Wanted list** | Keeps a list of books you want, and watches for new ones in your series |
+| **Folder correction** | Renames book folders so they all follow one pattern |
+| **Dry run** | Shows what it would do and changes nothing. It starts this way, so you can look around safely |
+
+You don't have to use all of it: each part stays off until you turn it on.
+
+### The details
 
 - **Collections**: rule-based (`Recently Added`, `Quick Listens`, genre + year, and so on) and automatic (one collection per series, author, narrator, decade, genre, and so on). Collections are kept in sync, sorted, and deleted when you remove them from the config. Or keep them in the web UI: your Audiobookshelf collections are imported to edit there, you can make hand-picked and rule collections, and add books from the Wanted list and Suggestions (ones you don't have yet join when they arrive). Rules are built from groups that match all, any or none of their conditions, with groups inside groups (like qui's), and can use listening progress (finished or not), a book's number in its series and the day it was added, e.g. a To-Be-Read collection of every new download that's a standalone or the first of its series. A hand-picked collection can be turned into a rule collection, keeping the same Audiobookshelf collection.
 - **Artwork**: custom covers from an asset folder, plus Kometa-style overlays (series number, NEW, runtime, ABRIDGED banners, or your own PNG badges) drawn on the covers.
@@ -123,14 +144,20 @@ shelfkeeper only reads it. Setup: [guide, section 18](docs/GUIDE.md#18-ebooks-ca
 New to it? **[The setup guide](docs/SETUP.md) walks through everything in order**, with a check after each step, including intake with a seedbox. The short version:
 
 1. In Audiobookshelf, create an API key: **Settings → API Keys**.
-2. On the Docker host:
+2. On the machine that runs Docker, one box at a time:
    ```bash
    mkdir shelfkeeper && cd shelfkeeper
    curl -fsSLO https://raw.githubusercontent.com/fa11en82/shelfkeeper/main/docker-compose.yml
+   ```
+   Save your API key in a file called `.env` (put your own key in before you press Enter):
+   ```bash
    printf 'ABS_TOKEN=your-abs-api-key\n' > .env
    ```
 3. In `docker-compose.yml`, set `ABS_URL`, `TZ` and `user:`.
-4. Start it: `docker compose up -d`.
+4. Start it:
+   ```bash
+   docker compose up -d
+   ```
 5. Open `http://<docker-host>:8585`, create your login account, set your library name under **Settings → Config file**, and click **Run** with **Dry run** ticked.
 6. When the log looks right, set `dry_run: false`.
 
@@ -146,20 +173,59 @@ Published for amd64 and arm64:
 - Docker Hub: [`fa11en82/shelfkeeper`](https://hub.docker.com/r/fa11en82/shelfkeeper)
 - GitHub Container Registry: `ghcr.io/fa11en82/shelfkeeper`
 
-Tags: `latest`, the version (`1.26.0`) and `major.minor` (`1.26`). What changed in each version: [CHANGELOG](CHANGELOG.md). Update with `docker compose pull && docker compose up -d`.
+Tags: `latest`, the version (`1.26.0`) and `major.minor` (`1.26`). What changed in each version: [CHANGELOG](CHANGELOG.md). 
 
-To build it yourself instead, clone the repo, swap `image:` for `build: .` in `docker-compose.yml`, and run `docker compose up -d --build`.
+Update to the newest version:
+```bash
+docker compose pull && docker compose up -d
+```
+
+For developers: to build it yourself instead, clone the repo, swap `image:` for `build: .` in `docker-compose.yml`, and run:
+```bash
+docker compose up -d --build
+```
 
 ## Commands
 
+You can do all of this in the web UI, so you may never need these. Run them in the folder that holds `docker-compose.yml`.
+
+Run once now:
 ```bash
-docker compose run --rm shelfkeeper --run                     # run once now
-docker compose run --rm shelfkeeper --run --dry-run           # preview only
-docker compose run --rm shelfkeeper --run --only intake       # or metadata / folders / files / collections / covers / missing (repeatable)
+docker compose run --rm shelfkeeper --run
+```
+
+Preview only:
+```bash
+docker compose run --rm shelfkeeper --run --dry-run
+```
+
+One step only: intake, metadata / folders / files / collections / covers / missing (repeatable):
+```bash
+docker compose run --rm shelfkeeper --run --only intake
+```
+
+One library only:
+```bash
 docker compose run --rm shelfkeeper --run --library "Audiobooks"
-docker compose run --rm shelfkeeper --reset-covers            # restore every original cover
-docker compose run --rm shelfkeeper --run --book "Frank Herbert/Dune"   # update one book's metadata (--dry-run to preview)
-docker compose run --rm shelfkeeper --undo-moves              # move back the last run's folder moves
+```
+
+Restore every original cover:
+```bash
+docker compose run --rm shelfkeeper --reset-covers
+```
+
+Update one book's metadata (--dry-run to preview):
+```bash
+docker compose run --rm shelfkeeper --run --book "Frank Herbert/Dune"
+```
+
+Move back the last run's folder moves:
+```bash
+docker compose run --rm shelfkeeper --undo-moves
+```
+
+Follow the log (Ctrl+C to stop looking):
+```bash
 docker compose logs -f shelfkeeper
 ```
 
