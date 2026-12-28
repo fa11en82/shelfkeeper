@@ -526,6 +526,9 @@ def identify(path, name, style, ic, aud=None):
             special = rules.special_folder(authors)
             if special:
                 return style.clean(special), src, authors, series, details
+            lead = rules.pair_lead(authors)
+            if lead:                                        # authors.primary: the lead's own folder, never a shared one
+                return style.folder_for([lead])[0], src, authors, series, details
     # an author folder that already exists wins, whichever trusted source names it
     for src, authors in found.items():
         if authors and style.find(authors):

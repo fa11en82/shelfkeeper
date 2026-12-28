@@ -236,6 +236,12 @@ class AuthorRules:
             return self.anthology[1]
         return None
 
+    def pair_lead(self, names):
+        """The author a primary pair puts in the lead for this author list, else None."""
+        names = self.strip(names)
+        lead = self._primary_lead([_key(role_of(n)[0]) for n in names])
+        return None if lead is None else role_of(names[lead])[0]
+
     def folder_author(self, names):
         """What {author} is in a folder template for a book with these authors; None when the lead
         is unclear (the book goes to the review folder)."""

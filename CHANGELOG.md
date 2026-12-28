@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.39.2 (2026-12-27)
+
+- **A `primary` pair decides the folder of a new book too.** With `Terry Maggert: J.N. Chaney`, a new download or bulk import by both now goes in J.N. Chaney's folder. Until now the pair only set the order of the authors, and the book could get a folder named for both. **Fix folders** already did it right.
+
 ## 1.39.1 (2026-12-27)
 
 - **A book is never put inside another book's folder.** When the first book of a series has the same name as the series, its folder looked like the series folder, and the second book was planned inside it. Audiobookshelf would then show the two as one book. A folder with audio files right in it now counts as a book, and the new book gets its own folder next to it. This goes for downloads and for the bulk import.
