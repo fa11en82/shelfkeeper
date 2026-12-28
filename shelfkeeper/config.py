@@ -24,6 +24,7 @@ DEFAULT_SETTINGS = {
     "delete_below_minimum": True,         # delete our collections that fall under minimum_items
     "asset_directory": "/config/assets",
     "request_timeout": 60,
+    "artwork_filter_url": None,     # a service of your own that may change an image found online before it's saved
     "notifications": [],            # see notify.py and the guide
     "scan_watch": True,             # tell you when ABS can't read a file (scanwatch.py, needs an admin API key)
     "step_schedules": {},           # step: [HH:MM, ...] (own times) | "manual" (on command only) | "run" (main run)

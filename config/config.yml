@@ -48,6 +48,8 @@ libraries:
     #     /downloads/audiobooks: /downloads/audiobooks
     #   # library_path: /audiobooks       # default: the library's first folder in ABS
     #   interval_minutes: 10              # how often to check (scheduled runs check too)
+    #   match: true                       # find the right Audible edition by length; fills in ASIN and chapter names
+    #   ask_artwork: false                # true: wait on the Downloads page until you add artwork or choose none
     #   settle_minutes: 5                 # files must be unchanged this long (sync tools still writing)
     #   mode: hardlink                    # hardlink (default: keeps seeding, no extra space; copies when the
     #                                     #   download and library aren't in one mount) | copy | move (stops seeding)

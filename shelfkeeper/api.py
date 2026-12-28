@@ -184,6 +184,12 @@ class ABS:
             return
         self._req("PATCH", f"/api/items/{item_id}/media", json=body)
 
+    def set_chapters(self, item_id, label, chapters):
+        """chapters: [{id, start, end, title}]. Only the book's entry in ABS changes, not its audio files."""
+        if self._write(f"set {len(chapters)} chapter names of '{label}'"):
+            return
+        self._req("POST", f"/api/items/{item_id}/chapters", json={"chapters": chapters})
+
     # ---- audio file tools (need an admin API key) ----------------------
     def embed_metadata(self, item_ids, backup=True, chapters=False):
         """Queue ABS's "Embed metadata" for these books. ABS writes the files in the background."""

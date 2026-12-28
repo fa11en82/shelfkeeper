@@ -66,6 +66,8 @@ DEFAULTS = {
                                      #   | download (the download's own name, as before 1.9.6)
     "audible_region": "us",          # Audible catalog used to confirm authors and series; null = off
     "max_per_run": 20,
+    "match": True,                   # check volume, length and other regions before trusting Audible (editions.py)
+    "ask_artwork": False,            # wait for your choice of custom artwork before importing (finish.py)
     "replace": {":": "꞉", "?": "_", "*": "_", '"': "'", "<": "_", ">": "_", "|": "_", "\\": "-", "/": "-"},
 }
 INTAKE_KEYS = set(DEFAULTS) | {"client", "qbittorrent", "path_map", "library_path", "discord_webhook", "mam", "after_import",
@@ -109,6 +111,9 @@ def check_config(ic, where, config_error):
     if ic.get("audible_region") not in (None, *AUDIBLE_HOSTS):
         raise config_error(f"{where}.audible_region must be one of {sorted(AUDIBLE_HOSTS)} or null")
     convert.check_config(ic.get("convert"), f"{where}.convert", config_error)
+    from . import editions, finish                                   # late: they import this module
+    editions.check_config(ic.get("match"), f"{where}.match", config_error)
+    finish.check_ask(ic.get("ask_artwork"), f"{where}.ask_artwork", config_error)
     if ic.get("mam") is not None:
         raise config_error(f"{where}.mam: MyAnonamouse support was removed in shelfkeeper 1.6.0 - MAM's rule 1.7 "
                            "doesn't allow AI-written tools to use its site or API. Delete the mam setting "
@@ -144,9 +149,10 @@ class Audible:
             return None
         authors = [ROLE_RE.sub("", a.get("name", "")).strip() for a in p.get("authors") or []]
         series = [s.get("title") for s in p.get("series") or [] if s.get("title")]
+        seq = next((s.get("sequence") for s in p.get("series") or [] if s.get("title")), None)
         return {"asin": p.get("asin"), "title": p["title"], "authors": [a for a in authors if a],
                 "narrators": [n.get("name") for n in p.get("narrators") or [] if n.get("name")],
-                "series": series[0] if series else None, "runtime": p.get("runtime_length_min"),
+                "series": series[0] if series else None, "sequence": seq, "runtime": p.get("runtime_length_min"),
                 "language": (p.get("language") or "").lower()}
 
     def by_asin(self, asin):
@@ -156,8 +162,8 @@ class Audible:
         except (requests.RequestException, ValueError):
             return None
 
-    def search(self, title, author=None):
-        params = {"title": title, "num_results": 10, "response_groups": self.groups}
+    def search(self, title, author=None, num=10):
+        params = {"title": title, "num_results": num, "response_groups": self.groups}
         if author:
             params["author"] = author
         try:
@@ -456,6 +462,8 @@ def audible_match(aud, titles, authors=(), asins=()):
     """The Audible product for this book, or None. With known authors, it must share one."""
     if aud is None:
         return None
+    if hasattr(aud, "match"):                              # editions.Finder: volume, length and region are checked too
+        return aud.match([t for t in titles if t], list(authors), [a for a in asins if a])
     for asin in [a for a in asins if a]:
         p = aud.by_asin(asin)
         if p and (not authors or _overlap(p["authors"], authors)):
@@ -484,6 +492,8 @@ def identify(path, name, style, ic, aud=None):
     titles += [album] + title_candidates(name)
     known = next((v for v in found.values() if v), [])
     a = audible_match(aud, titles, known, asins)
+    if a and not known and not (getattr(aud, "result", None) or {"sure": True})["sure"]:
+        a = None                                       # nobody to confirm the author with, and the length doesn't fit
     if a and a["authors"]:
         found = {"Audible": a["authors"], **found}
         series = a["series"] or series
@@ -821,7 +831,13 @@ def run_intake(api, library, lib_folders, ic, state, dry, notifier=None, authors
     if authors_cfg:
         from .authors import AuthorRules
         style.rules = AuthorRules(authors_cfg, folders=style.single.values())
-    aud = Audible(ic["audible_region"]) if ic.get("audible_region") else None
+    from . import editions, finish
+    mc = editions.settings(ic.get("match"))
+    finder = editions.Finder(api, mc) if mc["enabled"] and ic.get("audible_region") else None
+    aud = finder or (Audible(ic["audible_region"]) if ic.get("audible_region") else None)
+    ask = ic.get("ask_artwork")
+    wait_hours = ask.get("wait_hours", 0) if isinstance(ask, dict) else 0
+    replies = finish.answers(state.dir)
     imported = 0
     notes = {"import": [], "review": []}
     for t in todo:
@@ -832,6 +848,9 @@ def run_intake(api, library, lib_folders, ic, state, dry, notifier=None, authors
         h = t["id"]
         if not t["done"]:
             continue                                         # still downloading
+        asked = done.get(h, {}) if done.get(h, {}).get("status") == "artwork" else {}
+        if ask and asked and h not in replies and not (wait_hours and time.time() - asked["at"] > wait_hours * 3600):
+            continue                                         # waiting for your choice of artwork
         local = pm.local(t["path"])
         ok, why = _ready(local, t, ic["settle_minutes"])
         if not ok:
@@ -849,7 +868,19 @@ def run_intake(api, library, lib_folders, ic, state, dry, notifier=None, authors
                 notes["review"].append(f"🔎 **{label}** has no audio files. Review it in shelfkeeper (Dashboard → Needs review).")
             continue
 
+        if finder:
+            try:
+                fx = finish.facts(local, _audio_files(local))
+            except convert.ConvertError as e:
+                log.warning("[%s] intake: '%s': length unknown (%s)", name, label, e)
+                fx = {"minutes": None}
+            finder.prepare(label, **fx)
         p = plan_book(local, label, style, ic, aud)
+        match = finder.result if finder else None
+        if finder:
+            log.info("[%s] intake: '%s': %s", name, label, editions.describe(match))
+            if match and not match["sure"]:
+                p["details"].pop("Audible ASIN", None)
         details, unknown, source, new_author = p["details"], p["unknown"], p["source"], p["new_author"]
         if details:
             log.info("[%s] intake: '%s' authors: %s", name, label,
@@ -865,6 +896,17 @@ def run_intake(api, library, lib_folders, ic, state, dry, notifier=None, authors
                                    "detail": "already in the library", "at": time.time()}
                 notes["review"].append(f"🔎 **{label}** is already in the library at `{rel}`. Nothing was copied and the "
                              f"download stays in `{ic['category']}`. Review it in shelfkeeper (Dashboard → Needs review).")
+            continue
+        if ask and not asked and h not in replies:
+            log.info("%s[%s] intake: '%s' waits for your choice of artwork (Downloads page)", "[dry-run] " if dry else "", name, label)
+            if not dry:
+                finish.keep_current_cover(state.dir, h, local, _audio_files(local))
+                done[h] = {"name": label, "status": "artwork", "library": name, "dest": rel, "title": p["title"],
+                           "authors": p["authors"], "match": match, "match_text": editions.describe(match) if finder else "",
+                           "detail": "waiting for your choice of artwork", "at": time.time()}
+                state.save()
+                notes["review"].append(f"🎨 **{p['title']}** is ready to import. Add your own cover or import it without one: "
+                                       "shelfkeeper, Downloads page.")
             continue
         pl = plan_convert(local, p, ic, api, name, label)
         if dry:
@@ -895,13 +937,16 @@ def run_intake(api, library, lib_folders, ic, state, dry, notifier=None, authors
         done[h] = {"name": label, "status": status, "library": name, "dest": rel, "author_source": source, "sources": details,
                            "new_author": new_author, "at": time.time(), "linked": linked,
                            **({"converted": converted} if converted else {}),
+                           **({"match": match} if match else {}),
+                           "finish": "pending",
                            **({"detail": conv_note} if conv_note else {})}
         _after_import(dc, t, ic, done[h], name)
         state.save()
         log.info("[%s] intake: %s  ->  %s  (%s)", name, label, rel, how)
         notes["import"].append(("📥" if not unknown else "❓") + f" **{label}** → `{rel}`"
                      + (" (author not found, please sort it)" if unknown else f" ({how})")
-                     + (" as one m4b" if converted else "") + (f" ⚠️ {conv_note}" if conv_note else ""))
+                     + (" as one m4b" if converted else "")
+                     + (f" ⚠️ {editions.describe(match)}" if finder and not (match and match["sure"] and match["how"] != "chapters") else "") + (f" ⚠️ {conv_note}" if conv_note else ""))
         imported += 1
     if imported and not dry:
         api.scan_library(library["id"], name)

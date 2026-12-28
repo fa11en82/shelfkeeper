@@ -552,6 +552,38 @@ Intake reconciles two sources:
 
 The **History** tab shows what each source said for every download.
 
+#### The right Audible edition (1.36.0)
+
+The same book can be on Audible several times: other recordings, other stores, other volumes with nearly the same name. Before the import, shelfkeeper looks for the edition that is the same recording as your files:
+
+1. It searches the US store, then Canada, the UK and Australia, and stops at the first edition that fits.
+2. An edition fits when the title and author are right, the volume number isn't a different one, and the length is within 5 minutes of your files. When the length on the book's page is off, its chapter list is checked as well.
+3. When nothing fits, the closest edition is shown in the note, but its ASIN isn't used.
+
+After Audiobookshelf has scanned the new book, shelfkeeper fills in:
+
+- the **ASIN** (Audible's id for that edition), if the book has none. Audiobookshelf uses it to find the right details.
+- the **chapter names**, if the chapters only count (`001`, `Chapter 12`). The times stay as they are in your file.
+
+This is on by default. These are the settings, with their defaults:
+
+```yaml
+    intake:
+      match:                        # match: false turns it off
+        regions: [us, ca, uk, au]   # the Audible stores to look in, in this order
+        tolerance_minutes: 5        # how far the lengths may differ
+        asin: true                  # fill in the ASIN
+        chapters: true              # fill in chapter names
+```
+
+To see what it would find for the books you imported in the last 7 days (this changes nothing):
+
+```bash
+docker compose run --rm shelfkeeper --check-imports 7
+```
+
+Add `--title "part of the name"` for one book, and `--apply` to set the ASINs and chapter names shown.
+
 ### 7.4 Where the book goes
 
 `<library>/<Author>/<download name>`, following the style your library already uses:
@@ -640,6 +672,27 @@ Nothing is copied, and the download stays in its category, untouched. Choose one
 | **Keep library copy** | The book in the library is right. The download gets its tags and category (`after_import`). |
 | **Check again** | Look at it again on the next check, for example after you removed or renamed the library copy. |
 | **Ignore** | Leave the download alone and stop asking. |
+
+#### Your own artwork before the import (1.36.0)
+
+Turn this on to be asked for a cover before each book is imported:
+
+```yaml
+    intake:
+      ask_artwork: true             # or { wait_hours: 24 }: import without artwork after a day
+```
+
+A finished download then waits on the **Downloads** page under **Add your artwork?**. Choose one:
+
+| Button | Effect |
+|---|---|
+| **Upload image…** | Use an image from your computer or phone. |
+| **Find online…** | Search for covers and click one, or paste a link (see [11.2](#112-find-artwork-online-1360)). |
+| **Pick from my artwork…** | Use an image from your artwork sources (see 11.1). |
+| **No custom artwork** | Import the book with its own cover. |
+| **Import all without custom artwork** | The same, for every download that's waiting. |
+
+The import starts right after your choice. Your image becomes the cover, and is protected: see [Changing a custom cover](#113-changing-a-custom-cover-1360). With `ask_artwork: true` a download waits until you answer.
 
 ### 7.7 Timing and notifications
 
@@ -932,6 +985,40 @@ settings:
 ```
 
 **Covers set here** lists what you set from the page; **Remove** puts back the cover from before (the audiobook's image leaves the asset folder and its original returns, with overlays; the ebook's earlier cover is sent back through CWA).
+
+### 11.2 Find artwork online (1.36.0)
+
+You need one artwork source with **Rename on apply** turned on (11.1): that's the folder the images are saved in.
+
+1. On the **Covers & artwork** page, go to **Match by hand** and click a book on the right. (For a new download, use **Find online…** on the Downloads page.)
+2. Click **Find artwork online**. After a few seconds you see the covers found, each with its size in pixels and where it's from.
+3. Check that the image is your book. The community archive has no titles, so it can show another book by the same author.
+4. Click the image. The full-size file is saved in your artwork folder, named after the book, and set as its cover.
+
+The places searched:
+
+| Place | What it has |
+|---|---|
+| r/AudiobookCovers | Covers made by readers, through the archive audiobookcovers.com. Often the largest. |
+| Apple Books | The publisher's own cover. |
+| Audible | The store's cover. |
+
+Covers with a store's banner across the corner are listed last.
+
+**Pasting a link.** Paste the address of an image, or of a page that shows one, into **Or paste a link to an image** and click **Use link**. Reddit doesn't let programs open its pages: open the post, open the image itself, and copy that address (it starts with `https://i.redd.it/`). Links to addresses in your own network aren't followed.
+
+**Changing images before they're saved (advanced).** Set `artwork_filter_url` under `settings:` to a web service of your own. Each downloaded image is sent to it (`POST`, the image as the body). It answers with the changed image, or with status 204 to leave it as it is. When it doesn't answer, the image is saved unchanged.
+
+### 11.3 Changing a custom cover (1.36.0)
+
+A custom cover is protected: when something replaces it, the next run puts it back. You can still change it yourself, in either place:
+
+- **In Audiobookshelf**: change the cover as usual. At the next run shelfkeeper sees that you picked another picture, keeps it, and protects that one from then on. The earlier image moves to `config/state/artwork-replaced/`.
+- **In shelfkeeper**: set another image on the Covers page, or click **Remove** under **Covers set here** to go back to the book's original cover.
+
+How it tells you apart from a program: a match in Audiobookshelf brings the store's cover, and a scan brings the one inside the audio files. Those two are undone. Any other picture is one you picked. So if you do want the store's cover, use **Remove** on the Covers page first. For a book without an ASIN the store's cover can't be looked up, so there any new picture except the one in the files counts as yours.
+
+This is for covers set through shelfkeeper. An image you put in the asset folder yourself always wins; replace the file to change that cover.
 
 Dry run is followed: with it on, Set cover and Remove only log what they would do. Scans and changes are logged under the **covers** function on the Overview page.
 
@@ -1239,6 +1326,8 @@ A key works only on `/api/` and can't add or remove connections. A **Calendar ap
 | `GET /api/ebooks` | The Ebooks page: `configured`, `library`, `checks` (the last library check: `books`, `authors`, `formats`, `counts` and up to 500 rows per list: `dead`, `missing_files`, `unlisted`, `duplicates`, `no_author`, `junk_titles`) and `downloads` (ebook intake). |
 | `GET /api/ebooks/pending` | Downloads in the ebook category not handed to CWA yet. |
 | `GET /api/artwork` | The artwork part of the Covers page: `sources` (`name`, `path`, `visible`, `images`), the last scan (`at`, `images`, `matches`: `src`, `rel`, `target`, `kind`, `library`, `id`, `title`, `authors`, `how`, `status` new/applied/dismissed; `unmatched` images) and `applied`. |
+| `GET /api/intake/artwork` | Downloads waiting for your artwork (1.36.0). `POST` answers: `{"ids": [...] or "all"}` imports them without custom artwork. |
+| `GET /api/artwork/online?title=&author=` | Covers found online: `images` (`url`, `width`, `height`, `place`, `banner`), `errors`. `POST {"target" or "id", "url"}` saves one and sets it (`target`: a book, `id`: a waiting download). |
 | `POST /api/artwork/scan` | Scan the sources and match them to your books (a background job). |
 | `POST /api/artwork/apply` | Set covers: `{"pairs": [{"src", "rel", "target"}], "dry_run"}` (`target` from a match, or `GET /api/artwork/books`). |
 | `POST /api/artwork/remove` | `{"targets": [...]}`: put back the covers from before. |

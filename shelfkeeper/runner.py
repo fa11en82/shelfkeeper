@@ -174,6 +174,8 @@ def run_once(args, info=None):
                         time.sleep(60)
                 except IntakeError as e:
                     log.error("[%s] intake: %s", name, e)
+                from .finish import finish_imports
+                finish_imports(api, cfg, library, lib_cfg.intake, state, dry)     # ASIN, chapter names, custom cover
             if quiet:
                 continue
 

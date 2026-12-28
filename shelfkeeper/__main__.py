@@ -62,6 +62,11 @@ def main():
     p.add_argument("--keep", choices=["new", "old"],
                    help="with --resolve-conflict: new = the review copy replaces the library copy; "
                         "old = keep the library copy and remove the review copy (files too)")
+    p.add_argument("--check-imports", type=float, metavar="DAYS",
+                   help="show which Audible edition and chapter names fit the books imported in the last DAYS days, then "
+                        "exit; changes nothing unless --apply is given")
+    p.add_argument("--apply", action="store_true", help="with --check-imports: set the ASINs and chapter names")
+    p.add_argument("--title", action="append", help="with --check-imports: only books whose folder contains this (repeatable)")
     p.add_argument("--debug", action="store_true")
     args = p.parse_args()
 
@@ -87,6 +92,16 @@ def main():
         except (ConflictError, ABSError, ConfigError) as e:
             log.error("%s", e)
             sys.exit(2)
+        sys.exit(0)
+
+    if args.check_imports:
+        from .api import ABS
+        from .config import load
+        from .finish import recheck
+        from .state import State
+        cfg = load(args.config)
+        recheck(ABS(cfg.url, cfg.token, timeout=60, dry_run=not args.apply), cfg, State(os.path.join(config_dir, "state")),
+                args.check_imports, args.apply, args.title or ())
         sys.exit(0)
 
     if args.run or args.reset_covers or args.undo_moves:

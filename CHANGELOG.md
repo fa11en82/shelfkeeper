@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.36.0 (2026-12-27)
+
+- **Imports find the right Audible edition.** Before a download is imported, its length is compared with Audible's. When the US store has no edition of that length, the stores of Canada, the UK and Australia are checked too. An edition is only used when title, author, volume number and length all fit. (New `match:` under `intake:`, on by default.)
+- **ASIN and chapter names after the import.** Once Audiobookshelf has scanned the new book, it gets the edition's ASIN, and chapters that only count (`001`, `Chapter 12`) get their real names. The chapter times stay as they are in your file. An ASIN or chapter names a book already has are left alone.
+- **The volume number counts.** A title search could file `Some Series 201` as `Some Series 303`. An edition with another volume number is now refused.
+- **Add your artwork before the import.** With `ask_artwork: true` a finished download waits on the Downloads page until you upload an image, find one online, pick one from your artwork folders or choose **No custom artwork**. Your image becomes the cover and is protected.
+- **Find artwork online**, on the Downloads page and under Match by hand on the Covers page: covers made by the r/AudiobookCovers community (through audiobookcovers.com), the publisher's cover from Apple Books, and Audible, with their real sizes. Click one and the full-size image is saved in your artwork folder and set as the cover. You can also paste a link to an image.
+- **You can change a custom cover in Audiobookshelf.** Until now the next run put the earlier custom cover back. Now a cover you pick there is kept, and protected from then on. A cover that a match (the store's) or a scan (the one in the audio files) brings in is still undone.
+- **`--check-imports DAYS`** shows which edition and chapter names fit the books you imported lately. It changes nothing unless you add `--apply`.
+- `settings.artwork_filter_url`: an optional service of your own that may change each downloaded image before it's saved.
+
 ## 1.35.2 (2026-12-27)
 
 - **No more false `ABS can't read` alerts for podcasts.** When Audiobookshelf deletes an old podcast episode to make room for a new one, its scan can log that file as missing. shelfkeeper left such files out only if it could see the podcast folder itself. Now it leaves them out either way. Damaged files are still reported.

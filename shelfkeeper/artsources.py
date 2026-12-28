@@ -435,6 +435,83 @@ def _apply_audio(api, cfg, state, t, data, ext, dry):
     return {"file": target}
 
 
+def _tiny(data):
+    """(32x32 colour thumbnail, shorter side in pixels), or None for what isn't an image."""
+    from PIL import Image
+    try:
+        im = Image.open(io.BytesIO(data))
+        return im.convert("RGB").resize((32, 32), Image.Resampling.BOX).tobytes(), min(im.size)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _alike(a, b, limit=6.0):
+    """The same picture at any size or quality? Compares colours, so plain backgrounds don't confuse it."""
+    return bool(a and b) and sum(abs(x - y) for x, y in zip(a[0], b[0])) / len(a[0]) < limit
+
+
+class Chosen:
+    """When a custom cover set here was replaced in Audiobookshelf: was that you, or a match or scan?
+
+    A match brings the store's cover and a scan the one from the audio files, so those two are undone. Any other
+    picture is one somebody picked: it becomes the book's custom cover, protected like the one before."""
+
+    def __init__(self, library, state, dry=False):
+        self.library, self.state, self.dry = library, state, dry
+
+    def _store_covers(self, book):
+        """Thumbnails of the store's covers for the book's ASIN, or None when no region answered."""
+        from .editions import DEFAULTS
+        from .onlineart import _audible, _get
+        got, answered = [], False
+        for region in DEFAULTS["regions"]:
+            try:
+                rows = _audible("", "", book.asin, region)
+                answered = True
+                got += [_tiny(_get(x["thumb"])[0]) for x in rows]
+            except Exception as e:  # noqa: BLE001 - this region didn't answer
+                log.debug("store cover %s/%s: %s", book.asin, region, e)
+            if got:
+                break
+        return got if answered else None
+
+    def check(self, book, current, asset, asset_path, before):
+        """-> the new asset's path (yours: kept), None (undo it), or 'unsure' (decide at the next run)."""
+        key = f"audio:{self.library}:{book.id}"
+        ast = load_state(self.state.dir)
+        rec = ast["applied"].get(key)
+        if not rec or os.path.realpath(rec.get("file") or "") != os.path.realpath(asset_path):
+            return None                                             # an asset you manage by hand in the asset folder: it wins
+        now, was = _tiny(current), _tiny(asset)
+        if now is None or (_alike(now, was) and now[1] <= was[1]) or (before and _alike(now, _tiny(before))):
+            return None                                             # (your own picture again, but larger, is a change you made)
+        if book.asin and not _alike(now, was):
+            store = self._store_covers(book)
+            if store is None:
+                return "unsure"
+            if any(_alike(now, s) for s in store):
+                return None
+        from PIL import Image
+        ext = {"PNG": ".png", "WEBP": ".webp"}.get(Image.open(io.BytesIO(current)).format, ".jpg")
+        new = os.path.splitext(asset_path)[0] + ext
+        log.info("%sartwork: %s: you changed its cover in Audiobookshelf; that one is kept and protected now",
+                 "[dry-run] " if self.dry else "", book.title)
+        if self.dry:
+            return new
+        keep = os.path.join(self.state.dir, "artwork-replaced")
+        os.makedirs(keep, exist_ok=True)
+        shutil.move(asset_path, os.path.join(keep, f"{self.library}-{os.path.splitext(os.path.basename(asset_path))[0]}"
+                                                   f"-{int(time.time())}{os.path.splitext(asset_path)[1]}"))
+        with open(new + ".tmp", "wb") as f:
+            f.write(current)
+        os.replace(new + ".tmp", new)
+        ast["applied"][key] = {**rec, "src": "Audiobookshelf", "rel": "changed there by you", "file": new,
+                               "sha": hashlib.sha256(current).hexdigest(), "at": time.time()}
+        with _lock:
+            _save(self.state.dir, STATE_FILE, ast)
+        return new
+
+
 def _cwa(cfg):
     from .cwa import CWA
     ec = cfg.ebooks or {}
@@ -725,7 +802,7 @@ def search_books(state_dir, q, limit=40):
         hay = ebooks.fold(f"{t['title']} {' '.join(t['authors'])} {t.get('asin') or ''} {t.get('isbn') or ''}")
         if all(w in hay for w in words):
             out.append({"target": tkey(t), "kind": t["kind"], "library": t["library"], "id": t["id"], "title": t["title"],
-                        "authors": t["authors"], "has_cover": t["has_cover"], "path": t.get("path")})
+                        "authors": t["authors"], "asin": t.get("asin") or "", "has_cover": t["has_cover"], "path": t.get("path")})
             if len(out) >= limit:
                 break
     return out

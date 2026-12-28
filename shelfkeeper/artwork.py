@@ -209,12 +209,14 @@ def _read(path):
 
 
 def process_covers(api, library, books, lib_cfg, state, settings, config_dir, assets):
+    from .artsources import Chosen
+    chosen = Chosen(library["name"], state, dry=settings["dry_run"])
     covers, dry = state.covers, settings["dry_run"]
     stats = defaultdict(int)
     for book in books:
         try:
             result = _process_one(api, book, lib_cfg.overlays, assets, covers,
-                                  state.originals_dir, config_dir, dry)
+                                  state.originals_dir, config_dir, dry, chosen.check)
             stats[result] += 1
         except (ABSError, OSError, ValueError) as e:
             log.error("cover for '%s': %s", book.title, e)
@@ -224,11 +226,15 @@ def process_covers(api, library, books, lib_cfg, state, settings, config_dir, as
              ", ".join(f"{k} {v}" for k, v in sorted(stats.items())) or "nothing to do")
 
 
-def _process_one(api, book, overlays, assets, covers, orig_dir, config_dir, dry):
+def _process_one(api, book, overlays, assets, covers, orig_dir, config_dir, dry, chosen=None):
     matched = _matched_overlays(book, overlays)
     asset_path = assets.find(book) if assets else None
     asset = _read(asset_path) if asset_path else None
     st = covers.get(book.id)
+    if asset is None and assets and st and st.get("asset_file") and os.path.isfile(st["asset_file"]):
+        # its ASIN changed since (matched to another edition): the custom cover is still this book's
+        asset_path = st["asset_file"]
+        asset = _read(asset_path)
     if not matched and asset is None and st is None:
         return "skip"
 
@@ -240,7 +246,19 @@ def _process_one(api, book, overlays, assets, covers, orig_dir, config_dir, dry)
     current = api.get_cover_raw(book.id) if book.cover_path else None
     cur_hash = sha(current)
 
-    if st and cur_hash == st.get("applied_hash"):
+    mine = None
+    if chosen and st and asset is not None and current is not None and cur_hash != st.get("applied_hash"):
+        # somebody replaced a custom cover: you (keep yours, protect that one from now on) or a match or a scan (undo it)
+        before = _read(os.path.join(orig_dir, st["original_file"])) if st.get("original_file") and \
+            os.path.isfile(os.path.join(orig_dir, st["original_file"])) else None
+        mine = chosen(book, current, asset, asset_path, before)
+        if mine == "unsure":
+            return "left for the next run"
+        if mine:
+            asset_path, asset = mine, current
+            sig = sha(json.dumps({"asset": sha(asset), "overlays": matched}, sort_keys=True, default=str).encode())
+
+    if st and (mine or cur_hash == st.get("applied_hash")):
         # cover is still the one we uploaded: work from the saved original
         orig_file = st.get("original_file")
         original = _read(os.path.join(orig_dir, orig_file)) if orig_file else None
@@ -297,6 +315,7 @@ def _process_one(api, book, overlays, assets, covers, orig_dir, config_dir, dry)
         "updated_at": updated_at,
         "original_file": orig_file,
         "original_ext": orig_ext,
+        **({"asset_file": asset_path} if asset is not None else {}),
     }
     return result
 

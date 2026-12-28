@@ -14,6 +14,7 @@ from flask import Flask, Response, jsonify, redirect, request, send_file, sessio
 
 from .intake import history as intake_history, resolve as intake_resolve, IntakeError
 from . import wanted
+from . import finish
 from . import bulk
 from .series import report_rows as missing_rows
 from . import __version__
@@ -714,6 +715,8 @@ def create_app(runner, config_path):
                 prev = st.get(t["id"]) or {}
                 if prev.get("status") in FINAL:
                     continue
+                if prev.get("status") == "artwork" and t["done"]:
+                    continue                                 # on the "Add your artwork?" card
                 row = {"library": name, "id": t["id"], "name": t["name"], "size": t["size"], "client": dc.label,
                        "progress": t["progress"], "eta": t["eta"], "speed": t["speed"], "client_state": t["state"]}
                 if not t["done"]:
@@ -735,6 +738,112 @@ def create_app(runner, config_path):
                        every=min((int(l.intake.get("interval_minutes", 10)) for l in cfg.libraries.values()
                                   if l.intake), default=None),
                        last_check=(runner.last_intake or {}).get("finished"))
+
+    # ---- custom artwork before the import (intake.ask_artwork, finish.py)
+    def _waiting_art():
+        rows = [r for r in intake_history(State(state_dir).data) if r.get("status") == "artwork"]
+        given = finish.answers(state_dir)
+        return [{**r, "answer": (given.get(r["hash"]) or {}).get("choice")} for r in rows]
+
+    def _import_answered():
+        """Import what was just answered now instead of at the next check (when nothing else is running)."""
+        return runner.start("intake", job="intake", only=["intake"])
+
+    @app.get("/api/intake/artwork")
+    def intake_artwork():
+        rows = [{"id": r["hash"], "name": r["name"], "title": r.get("title") or r["name"], "authors": r.get("authors") or [],
+                 "dest": r.get("dest"), "library": r.get("library"), "at": r.get("at"), "match": r.get("match_text") or "",
+                 "sure": bool((r.get("match") or {}).get("sure")), "asin": (r.get("match") or {}).get("asin") or "",
+                 "region": (r.get("match") or {}).get("region") or "us", "answer": r["answer"],
+                 "cover": os.path.exists(finish.current_cover(state_dir, r["hash"]))} for r in _waiting_art()]
+        return jsonify(ok=True, books=sorted(rows, key=lambda r: (r["title"] or "").lower()))
+
+    @app.get("/api/intake/artwork/cover")
+    def intake_artwork_cover():
+        p = finish.current_cover(state_dir, request.args.get("id", ""))
+        return send_file(p, mimetype="image/jpeg", max_age=600) if os.path.exists(p) else (jsonify(ok=False, error="no cover"), 404)
+
+    @app.post("/api/intake/artwork")
+    def intake_artwork_answer():
+        """{"ids": [...] or "all"}: no custom artwork; {"id", "src", "rel"}: an image from an artwork source."""
+        from . import artsources
+        body = request.get_json(silent=True) or {}
+        waiting = {r["hash"] for r in _waiting_art() if not r["answer"]}
+        ids = [body["id"]] if body.get("id") else sorted(waiting) if body.get("ids") == "all" else [str(i) for i in body.get("ids") or []]
+        ids = [i for i in ids if i in waiting]
+        if not ids:
+            return jsonify(ok=False, error="that download isn't waiting for artwork any more"), 404
+        try:
+            if body.get("src"):
+                src, rel = str(body["src"]), str(body.get("rel") or "")
+                with open(artsources.source_path(load(config_path).settings, src, rel), "rb") as f:
+                    finish.answer(state_dir, ids[0], f.read(), src, rel)
+                ids = ids[:1]
+            else:
+                for i in ids:
+                    finish.answer(state_dir, i)
+        except (ValueError, OSError, ConfigError) as e:
+            return jsonify(ok=False, error=str(e)), 400
+        return jsonify(ok=True, answered=len(ids), started=_import_answered())
+
+    @app.post("/api/intake/artwork/upload")
+    def intake_artwork_upload():
+        """The image itself is the request's body; ?id= is the download."""
+        h = request.args.get("id", "")
+        if h not in {r["hash"] for r in _waiting_art() if not r["answer"]}:
+            return jsonify(ok=False, error="that download isn't waiting for artwork any more"), 404
+        if (request.content_length or 0) > finish.MAX_IMAGE:
+            return jsonify(ok=False, error="the image is larger than 40 MB"), 413
+        try:
+            finish.answer(state_dir, h, request.get_data())
+        except (ValueError, OSError) as e:
+            return jsonify(ok=False, error=str(e)), 400
+        return jsonify(ok=True, answered=1, started=_import_answered())
+
+    # ---- artwork found online (onlineart.py)
+    @app.get("/api/artwork/online")
+    def artwork_online():
+        from . import onlineart
+        q = request.args
+        try:
+            return jsonify(ok=True, **onlineart.search(q.get("title", ""), q.get("author", ""), q.get("asin", ""), q.get("region", "us")))
+        except ValueError as e:
+            return jsonify(ok=False, error=str(e)), 400
+
+    @app.post("/api/artwork/online")
+    def artwork_online_use():
+        """Download an image ({"url"}) into the artwork folder and use it for a waiting download ({"id"}) or a book in
+        your library ({"target"}: a key from /api/artwork/books)."""
+        from . import artsources, onlineart
+        body = request.get_json(silent=True) or {}
+        h, target, url = str(body.get("id") or ""), str(body.get("target") or ""), str(body.get("url") or "")
+        try:
+            settings = load(config_path).settings
+            if h:
+                row = next((r for r in _waiting_art() if r["hash"] == h and not r["answer"]), None)
+                if not row:
+                    return jsonify(ok=False, error="that download isn't waiting for artwork any more"), 404
+                m = row.get("match") or {}
+                author, title, asin = (row.get("authors") or [""])[0], row.get("title") or row["name"], m.get("asin") if m.get("sure") else ""
+            else:
+                b = next((x for x in (artsources.load_scan(state_dir) or {}).get("targets", []) if artsources.tkey(x) == target), None)
+                if not b:
+                    return jsonify(ok=False, error="that book isn't in the last artwork scan; scan again"), 404
+                author, title, asin = (b.get("authors") or [""])[0], b["title"], b.get("asin") or ""
+            if settings["dry_run"]:
+                return jsonify(ok=False, error="dry run is on: nothing is downloaded or changed"), 409
+            data = onlineart.through_filter(onlineart.fetch(url), settings)
+            src, rel = onlineart.save(settings, data, author, title, asin)
+            if h:
+                finish.answer(state_dir, h, data, src, rel)
+                return jsonify(ok=True, saved=rel, started=_import_answered())
+            if not src:
+                return jsonify(ok=False, error="set up an artwork source with Rename on apply first (Covers page)"), 400
+        except (ValueError, OSError, ConfigError, requests.RequestException) as e:
+            return jsonify(ok=False, error=str(e)), 400
+        pair = [{"src": src, "rel": rel, "target": target}]
+        started = runner.start_job("artwork: set 1 cover", lambda cfg, api, state, n: artsources.apply(api, cfg, state, pair, False))
+        return jsonify(ok=True, saved=rel, started=started)
 
     @app.post("/api/intake/resolve")
     def intake_resolve_ep():
@@ -1127,6 +1236,7 @@ def create_app(runner, config_path):
 
         intake_rows = intake_history(st)
         review = sum(1 for r in intake_rows if r.get("status") == "review")
+        art = sum(1 for r in intake_rows if r.get("status") == "artwork")
         sugg = sum(1 for v in load_suggestions(state_dir).values() if not v.get("dismissed"))
         unmatched = sum(1 for v in (st.get("matches") or {}).values() if v.get("result") == "unmatched")
         folder_review = len(st.get("folder_review") or {})
@@ -1160,7 +1270,7 @@ def create_app(runner, config_path):
         info = {
             "intake": (has("intake"), (f"checks every {jobs['intake']['every']} min - last check {ago(li['finished']) if li else 'never'}"
                                        if "intake" in jobs else "not set up"),
-                       {"waiting for review": review}, li and li.get("result") not in (None, "ok")),
+                       {"waiting for review": review, "waiting for your artwork": art}, li and li.get("result") not in (None, "ok")),
             "metadata": (has("metadata") or has("authors"), "on command (Fix metadata)",
                          {"match suggestions": sugg, "with no match": unmatched}, False),
             "folders": (has("folders"), "on command (Fix folders)",
