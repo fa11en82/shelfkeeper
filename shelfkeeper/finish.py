@@ -85,6 +85,12 @@ def answer(state_dir, h, data=None, src=None, rel=None):
                 f.write(data)
             rec = {"choice": "image", "file": name, "at": time.time(), **({"src": src, "rel": rel} if src else {})}
         d = answers(state_dir)
+        old = (d.get(h) or {}).get("file")
+        if old and old != rec.get("file"):               # another choice: an image of another type
+            try:
+                os.remove(os.path.join(state_dir, FOLDER, old))
+            except OSError:
+                pass
         d[h] = rec
         _save(state_dir, d)
 
@@ -104,8 +110,8 @@ def current_cover(state_dir, h):
     return os.path.join(state_dir, FOLDER, _stem(h) + "-current.jpg")
 
 
-def keep_current_cover(state_dir, h, local, audio_files):
-    """A small copy of the cover the download brings, to show next to the question. Best effort."""
+def own_cover(local, audio_files):
+    """A small copy (JPEG bytes) of the cover a download or folder brings, or None. Best effort."""
     from .artsources import thumbnail
     try:
         data, pic = None, convert.find_cover(local)
@@ -116,13 +122,22 @@ def keep_current_cover(state_dir, h, local, audio_files):
             import subprocess
             data = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", audio_files[0], "-map", "0:v:0", "-frames:v", "1",
                                    "-c:v", "mjpeg", "-f", "image2pipe", "-"], capture_output=True, timeout=60).stdout
-        if data:
-            small = thumbnail(data, 400)[0]
+        return thumbnail(data, 400)[0] if data else None
+    except Exception as e:  # noqa: BLE001 - only a preview
+        log.debug("no cover preview for %s: %s", local, e)
+        return None
+
+
+def keep_current_cover(state_dir, h, local, audio_files):
+    """Keep that small copy, to show next to the question."""
+    small = own_cover(local, audio_files)
+    if small:
+        try:
             os.makedirs(os.path.join(state_dir, FOLDER), exist_ok=True)
             with open(current_cover(state_dir, h), "wb") as f:
                 f.write(small)
-    except Exception as e:  # noqa: BLE001 - only a preview
-        log.debug("no cover preview for %s: %s", local, e)
+        except OSError as e:
+            log.debug("cover preview not saved: %s", e)
 
 
 # ------------------------------------------------------ before the import --
@@ -188,6 +203,10 @@ def _custom_cover(api, cfg, library, state, data, ext, b, src, rel):
                                           "at": time.time(), "title": full.title, **out}
     with artsources._lock:
         artsources._save(state.dir, artsources.STATE_FILE, ast)
+
+
+def unfinished(state, lib_name):
+    return any(r.get("finish") == "pending" and r.get("library") == lib_name for r in (state.data.get("intake") or {}).values())
 
 
 def finish_imports(api, cfg, library, ic, state, dry):

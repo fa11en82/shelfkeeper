@@ -963,7 +963,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
     <div class="stack">
     <div class="card">
       <h2>Bulk import</h2>
-      <p class="hint" style="margin-top:0">Scan a folder of audiobooks that's mounted in this container (for example an old collection). Each book's author is matched the same way as intake, and you pick which books to put in the library. Nothing in the library is ever overwritten.</p>
+      <p class="hint" style="margin-top:0">Scan a folder of audiobooks that's mounted in this container (for example an old collection). Each book's author is matched the same way as intake, and you pick which books to put in the library. Click <b>Artwork…</b> on a book to give it your own cover. Nothing in the library is ever overwritten.</p>
       <div class="actions">
         <select id="impLib"></select>
         <input type="text" id="impPath" placeholder="/import" style="flex:1; min-width:220px">
@@ -1603,6 +1603,24 @@ async function loadPending() {
 setInterval(() => { if (!$("tab-intake").classList.contains("hidden")) loadPending(); }, 15000);
 
 // ------------------------------------------- artwork before the import
+// The buttons and searches to choose a cover: on the Downloads page and in the bulk import
+const shortTitle = (t) => t.split(/[:(]/)[0].trim();
+const artTools = (title, last) => `<div><button class="btn primary" data-art="upload">Upload image…</button> <button class="btn" data-art="online">Find online…</button> <button class="btn" data-art="pick">Pick from my artwork…</button> ${last}</div>` +
+  `<div class="hidden" data-pick><input type="search" aria-label="Search your artwork folders" placeholder="Search your artwork folders" value="${esc(shortTitle(title))}" style="width:100%"><div class="awpick" style="margin-top:8px"></div></div><div class="hidden" data-online></div>`;
+// A click on one of them. k: {id, title, authors, asin, region}; answer(send) shows what came of it
+function artClick(card, b, k, answer) {
+  const id = k.id, post = (url, body) => api(url, { method: "POST", body: JSON.stringify(body) });
+  if (b.dataset.src !== undefined) answer(() => post("/api/intake/artwork", { id, src: b.dataset.src, rel: b.dataset.rel }));
+  else if (b.dataset.art === "none") answer(() => post("/api/intake/artwork", { ids: [id] }));
+  else if (b.dataset.art === "upload") { artAskFor = { id, answer }; $("artAskFile").value = ""; $("artAskFile").click(); }
+  else if (b.dataset.art === "online") {
+    const box = card.querySelector("[data-online]");
+    box.classList.toggle("hidden");
+    if (!box.classList.contains("hidden") && !box.innerHTML) onlineArt(box, { title: shortTitle(k.title), author: k.authors[0] || "", asin: k.asin, region: k.region },
+      (url) => answer(() => post("/api/artwork/online", { id, url })));
+  }
+  else if (b.dataset.art === "pick") { const p = card.querySelector("[data-pick]"); p.classList.toggle("hidden"); if (!p.classList.contains("hidden")) artSearch(p); }
+}
 let artAskFor = null, artAskSeen = "", artAskBooks = [];
 async function loadArtAsk(force) {
   let d;
@@ -1618,8 +1636,7 @@ async function loadArtAsk(force) {
     `<div style="min-width:0"><b>${esc(b.title)}</b><div>${esc(b.authors.join(", "))}</div>` +
     `<div class="hint" style="margin:4px 0 0">${b.sure ? "" : "⚠️ "}${esc(b.match)}</div></div></div>` +
     (b.answer ? `<div class="hint" style="margin:0">${b.answer === "image" ? "Your image is saved" : "No custom artwork"}: goes in with the next import</div>` :
-    `<div><button class="btn primary" data-art="upload">Upload image…</button> <button class="btn" data-art="online">Find online…</button> <button class="btn" data-art="pick">Pick from my artwork…</button> <button class="btn" data-art="none">No custom artwork</button></div>` +
-    `<div class="hidden" data-pick><input type="search" placeholder="Search your artwork folders" value="${esc(b.title.split(/[:(]/)[0].trim())}" style="width:100%"><div class="awpick" style="margin-top:8px"></div></div><div class="hidden" data-online></div>`) + `</div>`).join("");
+    artTools(b.title, `<button class="btn" data-art="none">No custom artwork</button>`)) + `</div>`).join("");
   artAskBooks = d.books;
 }
 // Search the web for a cover: fills box, calls use(url) with the picked image or pasted link
@@ -1668,22 +1685,13 @@ async function artSearch(box) {
 $("artAskBody").addEventListener("click", (ev) => {
   const card = ev.target.closest("[data-id]"), b = ev.target.closest("button");
   if (!card || !b) return;
-  const id = card.dataset.id;
-  if (b.dataset.src !== undefined) artAnswer(() => api("/api/intake/artwork", { method: "POST", body: JSON.stringify({ id, src: b.dataset.src, rel: b.dataset.rel }) }));
-  else if (b.dataset.art === "none") artAnswer(() => api("/api/intake/artwork", { method: "POST", body: JSON.stringify({ ids: [id] }) }));
-  else if (b.dataset.art === "upload") { artAskFor = id; $("artAskFile").value = ""; $("artAskFile").click(); }
-  else if (b.dataset.art === "online") {
-    const box = card.querySelector("[data-online]"), k = artAskBooks.find((x) => x.id === id);
-    box.classList.toggle("hidden");
-    if (!box.classList.contains("hidden") && !box.innerHTML) onlineArt(box, { title: k.title.split(/[:(]/)[0].trim(), author: k.authors[0] || "", asin: k.sure ? k.asin : "", region: k.region },
-      (url) => artAnswer(() => api("/api/artwork/online", { method: "POST", body: JSON.stringify({ id, url }) })));
-  }
-  else if (b.dataset.art === "pick") { const p = card.querySelector("[data-pick]"); p.classList.toggle("hidden"); if (!p.classList.contains("hidden")) artSearch(p); }
+  const k = artAskBooks.find((x) => x.id === card.dataset.id);
+  artClick(card, b, { ...k, asin: k.sure ? k.asin : "" }, artAnswer);
 });
 $("artAskBody").addEventListener("input", (ev) => { const p = ev.target.closest("[data-pick]"); if (p) artSearch(p); });
 $("artAskFile").addEventListener("change", () => {
-  const f = $("artAskFile").files[0], id = artAskFor;
-  if (f && id) artAnswer(() => api("/api/intake/artwork/upload?id=" + encodeURIComponent(id), { method: "POST", body: f, headers: { "Content-Type": f.type || "application/octet-stream" } }));
+  const f = $("artAskFile").files[0], who = artAskFor;
+  if (f && who) who.answer(() => api("/api/intake/artwork/upload?id=" + encodeURIComponent(who.id), { method: "POST", body: f, headers: { "Content-Type": f.type || "application/octet-stream" } }));
 });
 $("artAskAll").addEventListener("click", () => {
   if (confirm("Import every waiting download with the cover it has now?")) artAnswer(() => api("/api/intake/artwork", { method: "POST", body: JSON.stringify({ ids: "all" }) }));
@@ -3119,7 +3127,15 @@ $("wsAllBtn").addEventListener("click", () => {
   if (list.length && confirm(`Put ${list.length} book(s) on the wanted list?`)) wsWant(list, $("wsAllBtn"));
 });
 // --------------------------------------------------------- bulk import
-let impRowsKey = "", impBusy = false, impAt = null;
+let impRowsKey = "", impBusy = false, impAt = null, impRows = [], impArtOpen = null;
+const impCover = (r) => `/api/intake/artwork/cover?id=${encodeURIComponent(r.key)}&v=${r.artwork}`;
+// The row under a book where you choose its cover
+function impArtRow(r) {
+  return `<tr data-artrow="${esc(r.key)}"><td></td><td colspan="3"><div style="display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap">` +
+    `<div style="width:110px;flex:none"><img alt="${r.artwork ? "Your cover" : "The cover it has now"}" style="width:110px;border-radius:6px" src="${esc(impCover(r))}" onerror="this.nextElementSibling.textContent = 'No cover in the book'; this.remove()"><div class="hint" style="margin:4px 0 0">${r.artwork ? "Your cover" : "The cover it has now"}</div></div>` +
+    `<div style="flex:1;min-width:240px">` + artTools(r.art_title, r.artwork ? `<button class="btn" data-art="none">Remove my artwork</button>` : "") +
+    `<p class="hint" data-artmsg style="margin:8px 0 0">${r.artwork ? "This image becomes the cover when you import the book." : "Choose an image, or close this to import the book with the cover it has."}</p></div></div></td></tr>`;
+}
 function impMsg(text, ok) { const m = $("impMsg"); m.textContent = text; m.className = "msg " + (ok ? "ok" : "bad"); }
 const IMP_STATUS = { ready: "", unknown: "", exists: "already in the library", error: "error",
   imported: "imported", "would import": "dry run: would import" };
@@ -3133,10 +3149,12 @@ async function loadImport() {
   const sc = d.scan;
   $("impResult").classList.toggle("hidden", !sc);
   if (!sc) return;
-  const key = JSON.stringify(sc.rows.map((r) => [r.id, r.status, r.detail]));
+  impRows = sc.rows;
+  const key = JSON.stringify(sc.rows.map((r) => [r.id, r.status, r.detail, r.artwork]));
   if (key === impRowsKey) return;
   const ticked = new Set([...document.querySelectorAll(".impPick:checked")].map((c) => c.value));
   const fresh = sc.at !== impAt;          // a new scan: tick every ready book
+  if (fresh) impArtOpen = null;
   impAt = sc.at; impRowsKey = key;
   if (!$("impPath").value) $("impPath").value = sc.path;
   $("impTitle").textContent = `Books found in ${sc.path}`;
@@ -3148,12 +3166,39 @@ async function loadImport() {
     const on = pickable(r) && (fresh ? r.status === "ready" : ticked.has(r.id));
     const src = r.sources ? Object.entries(r.sources).map(([k, v]) => `${esc(k)}: ${esc(Array.isArray(v) ? v.join(", ") : v)}`).join("; ") : "";
     return `<tr><td>${pickable(r) ? `<input type="checkbox" class="impPick" value="${esc(r.id)}"${on ? " checked" : ""}>` : ""}</td>` +
-      `<td class="path">${esc(r.path)}<div class="hint" style="margin:0">${r.files} audio file${r.files === 1 ? "" : "s"}${r.convert && $("impM4b").checked ? " → one m4b" : ""}</div></td>` +
+      `<td class="path">${esc(r.path)}<div class="hint" style="margin:0">${r.files} audio file${r.files === 1 ? "" : "s"}${r.convert && $("impM4b").checked ? " → one m4b" : ""}</div>` +
+      (pickable(r) ? `<div style="display:flex;align-items:center;gap:8px;margin-top:4px">${r.artwork ? `<img alt="Your cover" loading="lazy" style="width:44px;border-radius:4px" src="${esc(impCover(r))}">` : ""}<button class="btn" data-impart="${esc(r.key)}" aria-expanded="${impArtOpen === r.key}">${r.artwork ? "Change artwork…" : "Artwork…"}</button></div>` : "") + `</td>` +
       `<td class="path">${esc(r.dest || "")}</td>` +
       `<td>${esc(r.how || "")}${IMP_STATUS[r.status] ? `<div style="color:${r.status === "imported" ? "var(--good)" : r.status === "error" ? "var(--bad)" : "var(--warn)"}">${esc(IMP_STATUS[r.status])}${r.detail && r.detail !== IMP_STATUS[r.status] ? ": " + esc(r.detail) : ""}</div>` : ""}` +
-      `${src ? `<div class="hint" style="margin:0">${src}</div>` : ""}</td></tr>`;
+      `${src ? `<div class="hint" style="margin:0">${src}</div>` : ""}</td></tr>` + (pickable(r) && impArtOpen === r.key ? impArtRow(r) : "");
   }).join("") : `<tr><td colspan="4" class="empty">No audiobooks found in that folder</td></tr>`;
 }
+$("impBody").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button");
+  if (!b) return;
+  if (b.dataset.impart !== undefined) {
+    const key = b.dataset.impart, r = impRows.find((x) => x.key === key), old = $("impBody").querySelector("[data-artrow]");
+    if (old) old.remove();
+    $("impBody").querySelectorAll("[data-impart]").forEach((x) => x.setAttribute("aria-expanded", "false"));
+    impArtOpen = impArtOpen === key ? null : key;
+    if (impArtOpen) { b.closest("tr").insertAdjacentHTML("afterend", impArtRow(r)); b.setAttribute("aria-expanded", "true"); }
+    return;
+  }
+  const row = b.closest("[data-artrow]"), r = row && impRows.find((x) => x.key === row.dataset.artrow);
+  if (r) artClick(row, b, { id: r.key, title: r.art_title, authors: r.authors || [], asin: r.asin || "", region: r.region || "us" }, async (send) => {
+    const m = row.querySelector("[data-artmsg]");
+    m.textContent = "Saving…"; m.style.color = "";
+    try {
+      const d = await send();
+      if (!d.ok) throw new Error(d.error || "failed");
+      if (impArtOpen === r.key) impArtOpen = null;
+      const pick = [...document.querySelectorAll(".impPick")].find((c) => c.value === r.id);
+      if (pick && b.dataset.art !== "none") pick.checked = true;      // you want this book
+      await loadImport();
+    } catch (e) { m.textContent = e.message; m.style.color = "var(--bad)"; }
+  });
+});
+$("impBody").addEventListener("input", (ev) => { const p = ev.target.closest("[data-pick]"); if (p) artSearch(p); });
 $("impAll").addEventListener("change", (e) => document.querySelectorAll(".impPick").forEach((c) => c.checked = e.target.checked));
 $("impScanBtn").addEventListener("click", async () => {
   const d = await api("/api/import/scan", { method: "POST", body: JSON.stringify({ library: $("impLib").value, path: $("impPath").value }) });

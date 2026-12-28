@@ -745,9 +745,18 @@ def create_app(runner, config_path):
         given = finish.answers(state_dir)
         return [{**r, "answer": (given.get(r["hash"]) or {}).get("choice")} for r in rows]
 
-    def _import_answered():
-        """Import what was just answered now instead of at the next check (when nothing else is running)."""
-        return runner.start("intake", job="intake", only=["intake"])
+    def _art_row(h):
+        """The waiting download h, or a book of the last bulk import scan ('bulk:<path>') that can still be imported."""
+        if h.startswith("bulk:"):
+            scan, r = bulk.find_row(h)
+            return r and {"hash": h, "name": r["path"], "title": r["art_title"], "authors": r.get("authors"),
+                          "local": os.path.join(scan["path"], r["path"])}
+        return next((r for r in _waiting_art() if r["hash"] == h and not r["answer"]), None)
+
+    def _import_answered(h=""):
+        """Import what was just answered now instead of at the next check (when nothing else is running).
+        A bulk import starts only with its own button."""
+        return False if h.startswith("bulk:") else runner.start("intake", job="intake", only=["intake"])
 
     @app.get("/api/intake/artwork")
     def intake_artwork():
@@ -760,17 +769,30 @@ def create_app(runner, config_path):
 
     @app.get("/api/intake/artwork/cover")
     def intake_artwork_cover():
-        p = finish.current_cover(state_dir, request.args.get("id", ""))
+        h = request.args.get("id", "")
+        if h.startswith("bulk:"):                   # your image when you chose one, else the cover the book brings
+            from . import artsources
+            from .intake import _audio_files
+            row, given, data = _art_row(h), finish.answers(state_dir).get(h) or {}, None
+            if row and given.get("file"):
+                with open(os.path.join(state_dir, finish.FOLDER, given["file"]), "rb") as f:
+                    data = artsources.thumbnail(f.read(), 400)[0]
+            elif row:
+                data = finish.own_cover(row["local"], _audio_files(row["local"]))
+            return Response(data, mimetype="image/jpeg", headers={"Cache-Control": "no-store"}) if data else (
+                jsonify(ok=False, error="no cover"), 404)
+        p = finish.current_cover(state_dir, h)
         return send_file(p, mimetype="image/jpeg", max_age=600) if os.path.exists(p) else (jsonify(ok=False, error="no cover"), 404)
 
     @app.post("/api/intake/artwork")
     def intake_artwork_answer():
-        """{"ids": [...] or "all"}: no custom artwork; {"id", "src", "rel"}: an image from an artwork source."""
+        """{"ids": [...] or "all"}: no custom artwork; {"id", "src", "rel"}: an image from an artwork source.
+        For a book of the bulk import scan (id "bulk:...") no custom artwork takes your image off again."""
         from . import artsources
         body = request.get_json(silent=True) or {}
         waiting = {r["hash"] for r in _waiting_art() if not r["answer"]}
         ids = [body["id"]] if body.get("id") else sorted(waiting) if body.get("ids") == "all" else [str(i) for i in body.get("ids") or []]
-        ids = [i for i in ids if i in waiting]
+        ids = [i for i in ids if i in waiting or i.startswith("bulk:") and _art_row(i)]
         if not ids:
             return jsonify(ok=False, error="that download isn't waiting for artwork any more"), 404
         try:
@@ -781,16 +803,16 @@ def create_app(runner, config_path):
                 ids = ids[:1]
             else:
                 for i in ids:
-                    finish.answer(state_dir, i)
+                    (finish.forget if i.startswith("bulk:") else finish.answer)(state_dir, i)
         except (ValueError, OSError, ConfigError) as e:
             return jsonify(ok=False, error=str(e)), 400
-        return jsonify(ok=True, answered=len(ids), started=_import_answered())
+        return jsonify(ok=True, answered=len(ids), started=_import_answered(ids[0]))
 
     @app.post("/api/intake/artwork/upload")
     def intake_artwork_upload():
         """The image itself is the request's body; ?id= is the download."""
         h = request.args.get("id", "")
-        if h not in {r["hash"] for r in _waiting_art() if not r["answer"]}:
+        if not _art_row(h):
             return jsonify(ok=False, error="that download isn't waiting for artwork any more"), 404
         if (request.content_length or 0) > finish.MAX_IMAGE:
             return jsonify(ok=False, error="the image is larger than 40 MB"), 413
@@ -798,7 +820,7 @@ def create_app(runner, config_path):
             finish.answer(state_dir, h, request.get_data())
         except (ValueError, OSError) as e:
             return jsonify(ok=False, error=str(e)), 400
-        return jsonify(ok=True, answered=1, started=_import_answered())
+        return jsonify(ok=True, answered=1, started=_import_answered(h))
 
     # ---- artwork found online (onlineart.py)
     @app.get("/api/artwork/online")
@@ -812,7 +834,8 @@ def create_app(runner, config_path):
 
     @app.post("/api/artwork/online")
     def artwork_online_use():
-        """Download an image ({"url"}) into the artwork folder and use it for a waiting download ({"id"}) or a book in
+        """Download an image ({"url"}) into the artwork folder and use it for a waiting download or a book of the bulk
+        import scan ({"id"}), or a book in
         your library ({"target"}: a key from /api/artwork/books)."""
         from . import artsources, onlineart
         body = request.get_json(silent=True) or {}
@@ -820,7 +843,7 @@ def create_app(runner, config_path):
         try:
             settings = load(config_path).settings
             if h:
-                row = next((r for r in _waiting_art() if r["hash"] == h and not r["answer"]), None)
+                row = _art_row(h)
                 if not row:
                     return jsonify(ok=False, error="that download isn't waiting for artwork any more"), 404
                 m = row.get("match") or {}
@@ -836,7 +859,7 @@ def create_app(runner, config_path):
             src, rel = onlineart.save(settings, data, author, title, asin)
             if h:
                 finish.answer(state_dir, h, data, src, rel)
-                return jsonify(ok=True, saved=rel, started=_import_answered())
+                return jsonify(ok=True, saved=rel, started=_import_answered(h))
             if not src:
                 return jsonify(ok=False, error="set up an artwork source with Rename on apply first (Covers page)"), 400
         except (ValueError, OSError, ConfigError, requests.RequestException) as e:
@@ -1172,7 +1195,11 @@ def create_app(runner, config_path):
     # ------------------------------------------------------- bulk import --
     @app.get("/api/import")
     def import_state():
-        return jsonify(scan=bulk.BULK.snapshot(), error=bulk.BULK.error, busy=runner.busy)
+        scan, given = bulk.BULK.snapshot(), finish.answers(state_dir)
+        for r in (scan or {}).get("rows", []):
+            r["key"] = bulk.key_of(scan, r)
+            r["artwork"] = (given.get(r["key"]) or {}).get("at") or 0        # when you chose an image, 0 = none
+        return jsonify(scan=scan, error=bulk.BULK.error, busy=runner.busy)
 
     @app.post("/api/import/scan")
     def import_scan():

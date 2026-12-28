@@ -10,7 +10,7 @@ import re
 import threading
 import time
 
-from . import convert
+from . import convert, finish
 from .intake import (AUDIO_EXT, DEFAULTS, SKIP_RE, Audible, IntakeError, LibraryStyle, _audio_files, _meta_for,
                      place, place_converted, plan_book, plan_convert)
 from .folders import PathMap
@@ -20,6 +20,8 @@ log = logging.getLogger("shelfkeeper.bulk")
 DISC_RE = re.compile(r"^(cd|dis[ck]|part|pt|vol(ume)?)[\s._-]*\d+\b|^\d{1,2}$", re.I)
 MAX_BOOKS = 1000
 MODES = ("copy", "hardlink", "move")
+PICKABLE = ("ready", "unknown")
+COVER_WAIT = 180                    # seconds an import waits for ABS to scan the books that get your artwork
 
 
 class BulkImport:
@@ -36,6 +38,18 @@ class BulkImport:
 
 
 BULK = BulkImport()
+
+
+def key_of(scan, row):
+    """The book's key in the import history and in the saved artwork choices (finish.py)."""
+    return f"bulk:{os.path.join(scan['path'], row['path'])}"
+
+
+def find_row(key):
+    """(scan, row) of a book in the last scan that can still be imported, else (None, None)."""
+    scan = BULK.snapshot()
+    row = next((r for r in scan["rows"] if key_of(scan, r) == key and r["status"] in PICKABLE), None) if scan else None
+    return (scan, row) if row else (None, None)
 
 
 def _has_audio(names):
@@ -128,7 +142,9 @@ def run_scan(api, cfg, lib_name, path):
             continue
         row.update(dest=p["rel"], how=p["how"], authors=p["authors"], source=p["source"], new_author=p["new_author"],
                    title=p["title"], asin=p["details"].get("Audible ASIN"),
-                   sources={k: v for k, v in p["details"].items()})
+                   region=ic.get("audible_region") or "us", sources={k: v for k, v in p["details"].items()})
+        # to search artwork and name the image: a title that is only the folder's name goes without its 'Author - '
+        row["art_title"] = os.path.basename(p["rel"]) if p["title"] in (None, "", label, os.path.splitext(label)[0]) else p["title"]
         if os.path.exists(p["dest"]) or p["dup"]:
             row.update(status="exists", dest=p["dup"] or p["rel"], detail="already in the library")
         elif p["rel"] in planned:
@@ -168,6 +184,21 @@ def _plan_of(row):
             "parts": row["dest"].split("/"), "details": {"Audible ASIN": row.get("asin")} if row.get("asin") else {}}
 
 
+def _set_covers(api, cfg, library, lib_cfg, state, n):
+    """Set the chosen artwork as soon as ABS has scanned the new books; what isn't there in time is done by a later run."""
+    log.info("[%s] bulk import: waiting for Audiobookshelf's scan to set your artwork on %d book(s)", library["name"], n)
+    end = time.time() + COVER_WAIT
+    while True:
+        time.sleep(10)
+        finish.finish_imports(api, cfg, library, (lib_cfg.intake if lib_cfg else None) or {}, state, False)
+        if not finish.unfinished(state, library["name"]):
+            return
+        if time.time() > end:
+            log.info("[%s] bulk import: Audiobookshelf is still scanning; the rest of the artwork is set by the next run",
+                     library["name"])
+            return
+
+
 def run_import(api, cfg, state, ids, mode, dry, notifier=None, to_m4b=False):
     """Import the picked rows of the last scan. Returns how many were imported.
     to_m4b: books that aren't one .m4b become one m4b with chapters, as in intake (intake.convert
@@ -186,12 +217,14 @@ def run_import(api, cfg, state, ids, mode, dry, notifier=None, to_m4b=False):
     cc = convert.settings(((lib_cfg.intake if lib_cfg else None) or {}).get("convert"))
     conv_ic = {"convert": {**cc, "enabled": True}}
     done = state.data.setdefault("intake", {})
-    imported, notes = 0, []
+    imported, notes, covers = 0, [], 0
     for row in scan["rows"]:
         if row["id"] not in want or row["status"] not in ("ready", "unknown"):
             continue
         local = os.path.join(base, row["path"])
         dest = os.path.join(root, row["dest"])
+        key = key_of(scan, row)
+        art = finish.answers(state.dir).get(key, {}).get("choice") == "image"
         status, detail = None, None
         if not os.path.exists(local):
             status, detail = "error", "no longer in the folder"
@@ -200,7 +233,7 @@ def run_import(api, cfg, state, ids, mode, dry, notifier=None, to_m4b=False):
         elif dry:
             pl = plan_convert(local, _plan_of(row), conv_ic, api, lib_name, row["path"]) if to_m4b else None
             log.info("[dry-run] [%s] bulk import: %s  ->  %s  (%s)%s", lib_name, row["path"], row["dest"], row["how"],
-                     f"; would convert: {pl['summary']}" if pl else "")
+                     (f"; would convert: {pl['summary']}" if pl else "") + ("; with your artwork" if art else ""))
             status = "would import"
         else:
             try:
@@ -221,17 +254,19 @@ def run_import(api, cfg, state, ids, mode, dry, notifier=None, to_m4b=False):
                 status = "imported"
                 detail = conv_note or ("one m4b" if converted else None)
                 imported += 1
-                key = f"bulk:{os.path.join(base, row['path'])}"
+                art = finish.answers(state.dir).get(key, {}).get("choice") == "image"     # chosen during the conversion counts too
+                covers += art
                 done[key] = {"name": row["path"], "status": "imported" if row["status"] == "ready" else "unorganized",
                              "library": lib_name, "dest": row["dest"], "author_source": row.get("source"),
                              "new_author": row.get("new_author", False),
                              "sources": row.get("sources"), "at": time.time(), "bulk": True, "linked": linked,
+                             **({"finish": "pending"} if art else {}),
                              **({"converted": converted} if converted else {}),
                              **({"detail": conv_note} if conv_note else {})}
                 state.save()
                 log.info("[%s] bulk import: %s  ->  %s  (%s, %s)", lib_name, row["path"], row["dest"], row["how"], mode)
                 notes.append(("📥" if row["status"] == "ready" else "❓") + f" **{row['path']}** → `{row['dest']}`"
-                             + (" as one m4b" if converted else "") + (f" ⚠️ {conv_note}" if conv_note else ""))
+                             + (" as one m4b" if converted else "") + (", with your artwork" if art else "") + (f" ⚠️ {conv_note}" if conv_note else ""))
             except (OSError, IntakeError) as e:
                 status, detail = "error", str(e)[:200]
                 log.error("[%s] bulk import: '%s' failed: %s", lib_name, row["path"], e)
@@ -243,6 +278,8 @@ def run_import(api, cfg, state, ids, mode, dry, notifier=None, to_m4b=False):
                         r["detail"] = detail if status != "would import" else "dry run: would import"
     if imported and not dry:
         api.scan_library(library["id"], lib_name)
+        if covers and not api.dry_run:
+            _set_covers(api, cfg, library, lib_cfg, state, covers)
     if notifier is not None and notes:
         notifier.send("import", notes, title=f"shelfkeeper: {lib_name}: bulk import")
     log.info("[%s] bulk import: %s %d books", lib_name, "would import" if dry else "imported",

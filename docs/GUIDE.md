@@ -718,10 +718,27 @@ The import starts right after your choice. Your image becomes the cover, and is 
 For a folder of audiobooks that's already on disk (an old collection, a friend's drive) rather than in a download client.
 
 1. Mount the folder into the container, next to the library (folder correction's mount), for example `- /mnt/old-audiobooks:/import` in `docker-compose.yml`.
-2. On the **Import** tab, pick the library, type the folder (`/import`) and click **Scan**.
+2. On the **Bulk import** page, pick the library, type the folder (`/import`) and click **Scan**.
 3. Each book gets a row: where it would go and why (the same author matching and folder naming as intake, using the library's `intake:` settings, or intake's defaults when the library has none, and its `authors` rules). The book folder keeps its name, except that a leading author name is dropped because the book already goes into that author's folder: `Martha Wells - All Systems Red` becomes `Martha Wells/All Systems Red`. Books already in the library, under either name, can't be ticked.
-4. Tick the books you want, pick **Hardlink** (the default, see 7.5), **Copy** or **Move**, and click **Import ticked books**. **Dry run** (ticked at first) only writes to the log. When it's done, ABS scans the library.
+4. To give a book your own cover, click **Artwork…** in its row (optional, see [below](#your-own-artwork-in-the-bulk-import-1370)).
+5. Tick the books you want, pick **Hardlink** (the default, see 7.5), **Copy** or **Move**, and click **Import ticked books**. **Dry run** (ticked at first) only writes to the log. When it's done, ABS scans the library.
    **Convert to one m4b** (ticked at first) does what intake does (7.5, **One m4b with chapters**): each ticked book that isn't one `.m4b` becomes one m4b with chapters, using the library's `intake.convert` settings (chapters, regions, bitrate) or their defaults. The folder you imported from keeps its files. The rows say `→ one m4b` for the books it applies to; a dry run logs what each conversion would do. An mp3 book takes a few minutes, so a big import runs for a while (watch the log). If a conversion fails, that book is imported as it is and the reason is logged.
+
+#### Your own artwork in the bulk import (1.37.0)
+
+1. Click **Artwork…** in the book's row. Under it you see the cover the book has now, and the buttons to choose another.
+2. Choose one:
+
+   | Button | Effect |
+   |---|---|
+   | **Upload image…** | Use an image from your computer or phone (JPG, PNG or WebP). |
+   | **Find online…** | Search for covers and click one, or paste a link (see [11.2](#112-find-artwork-online-1360)). |
+   | **Pick from my artwork…** | Use an image from your artwork sources (see 11.1). |
+
+3. The row now shows your image, and the book is ticked. To choose again, click **Change artwork…**. To go back to the book's own cover, click **Change artwork…**, then **Remove my artwork**.
+4. Click **Import ticked books**. Audiobookshelf first has to scan the new books, so your covers appear a little later, usually within three minutes. If its scan takes longer, the next run sets them.
+
+A book without your artwork is imported with the cover it has. Your choices are kept if you scan the folder again. Your image is protected: see [Changing a custom cover](#113-changing-a-custom-cover-1360).
 
 What counts as a book: a folder with audio files in it, or a folder whose audio is only in disc folders (`CD1`, `Disc 2`, `Part 3`). Loose audio files right in the scanned folder are a book each. Up to 1000 books per scan.
 
@@ -990,7 +1007,7 @@ settings:
 
 You need one artwork source with **Rename on apply** turned on (11.1): that's the folder the images are saved in.
 
-1. On the **Covers & artwork** page, go to **Match by hand** and click a book on the right. (For a new download, use **Find online…** on the Downloads page.)
+1. On the **Covers & artwork** page, go to **Match by hand** and click a book on the right. (For a book you are still importing, use **Find online…** on the Downloads or Bulk import page.)
 2. Click **Find artwork online**. After a few seconds you see the covers found, each with its size in pixels and where it's from.
 3. Check that the image is your book. The community archive has no titles, so it can show another book by the same author.
 4. Click the image. The full-size file is saved in your artwork folder, named after the book, and set as its cover.
@@ -1326,8 +1343,8 @@ A key works only on `/api/` and can't add or remove connections. A **Calendar ap
 | `GET /api/ebooks` | The Ebooks page: `configured`, `library`, `checks` (the last library check: `books`, `authors`, `formats`, `counts` and up to 500 rows per list: `dead`, `missing_files`, `unlisted`, `duplicates`, `no_author`, `junk_titles`) and `downloads` (ebook intake). |
 | `GET /api/ebooks/pending` | Downloads in the ebook category not handed to CWA yet. |
 | `GET /api/artwork` | The artwork part of the Covers page: `sources` (`name`, `path`, `visible`, `images`), the last scan (`at`, `images`, `matches`: `src`, `rel`, `target`, `kind`, `library`, `id`, `title`, `authors`, `how`, `status` new/applied/dismissed; `unmatched` images) and `applied`. |
-| `GET /api/intake/artwork` | Downloads waiting for your artwork (1.36.0). `POST` answers: `{"ids": [...] or "all"}` imports them without custom artwork. |
-| `GET /api/artwork/online?title=&author=` | Covers found online: `images` (`url`, `width`, `height`, `place`, `banner`), `errors`. `POST {"target" or "id", "url"}` saves one and sets it (`target`: a book, `id`: a waiting download). |
+| `GET /api/intake/artwork` | Downloads waiting for your artwork (1.36.0). `POST` answers: `{"ids": [...] or "all"}` imports them without custom artwork; `{"id", "src", "rel"}` uses an image from an artwork source. `POST /api/intake/artwork/upload?id=` takes an image as the body. Since 1.37.0 `id` can also be the `key` of a book from `GET /api/import`; `{"ids": [key]}` then removes your image. |
+| `GET /api/artwork/online?title=&author=` | Covers found online: `images` (`url`, `width`, `height`, `place`, `banner`), `errors`. `POST {"target" or "id", "url"}` saves one and sets it (`target`: a book, `id`: a waiting download, or a `key` from `GET /api/import`). |
 | `POST /api/artwork/scan` | Scan the sources and match them to your books (a background job). |
 | `POST /api/artwork/apply` | Set covers: `{"pairs": [{"src", "rel", "target"}], "dry_run"}` (`target` from a match, or `GET /api/artwork/books`). |
 | `POST /api/artwork/remove` | `{"targets": [...]}`: put back the covers from before. |

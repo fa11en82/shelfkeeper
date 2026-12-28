@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.37.0 (2026-12-27)
+
+- **Your own artwork in the bulk import.** Each book found has an **Artwork…** button with the same choices as the Downloads page: upload an image, find one online, or pick one from your artwork folders. The row shows the image you chose, and you can change or remove it until you import the book. Once Audiobookshelf has scanned the new book, your image becomes its cover and is protected.
+
 ## 1.36.0 (2026-12-27)
 
 - **Imports find the right Audible edition.** Before a download is imported, its length is compared with Audible's. When the US store has no edition of that length, the stores of Canada, the UK and Australia are checked too. An edition is only used when title, author, volume number and length all fit. (New `match:` under `intake:`, on by default.)
