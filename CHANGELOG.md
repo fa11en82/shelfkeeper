@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.38.0 (2026-12-27)
+
+- **The bulk import finds the right Audible edition too.** Each book in the scanned folder gets the same check as a download: title, author, volume number and length have to fit, and the stores of the US, Canada, the UK and Australia are tried in turn. Until now a book could be filed under another book's title because only the author matched.
+- **You see the result before you import.** Each row shows ✅ with the edition and its store, or ⚠️ when none fits. A book whose closest edition has another length isn't ticked by itself.
+- **ASIN and chapter names after a bulk import**, as for downloads. What a book already has is left alone.
+- The scan shows how many books it has checked. It uses the library's `match:` settings under `intake:`, or their defaults.
+
 ## 1.37.1 (2026-12-27)
 
 - **What waits for you is at the top of the Downloads page.** **Add your artwork?** and **Waiting for review** now come first, and each is shown only while something waits for your answer. Once you've answered the artwork question, the book moves to **Pending downloads** until it's imported.

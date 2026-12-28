@@ -720,6 +720,15 @@ For a folder of audiobooks that's already on disk (an old collection, a friend's
 1. Mount the folder into the container, next to the library (folder correction's mount), for example `- /mnt/old-audiobooks:/import` in `docker-compose.yml`.
 2. On the **Bulk import** page, pick the library, type the folder (`/import`) and click **Scan**.
 3. Each book gets a row: where it would go and why (the same author matching and folder naming as intake, using the library's `intake:` settings, or intake's defaults when the library has none, and its `authors` rules). The book folder keeps its name, except that a leading author name is dropped because the book already goes into that author's folder: `Martha Wells - All Systems Red` becomes `Martha Wells/All Systems Red`. Books already in the library, under either name, can't be ticked.
+   The scan also looks for the right Audible edition of each book, exactly as for downloads (see [The right Audible edition](#the-right-audible-edition-1360)): title, author, volume number and length have to fit, and the US, Canadian, UK and Australian stores are tried in turn. The row shows what it found (1.38.0):
+
+   | Mark | Meaning | Ticked at first? |
+   |---|---|---|
+   | ✅ | This edition is the same recording. Its ASIN and chapter names are filled in after the import. | Yes |
+   | ⚠️ closest is … but the lengths differ | Audible has the book, but not in the length of your files. It may be another recording, or files may be missing. Check it, then tick it if you want it. Its ASIN isn't used. | No |
+   | ⚠️ no Audible edition found | Audible doesn't have it. The author and title come from your files. | Yes |
+
+   This takes a few seconds per book. The page shows how many are done.
 4. To give a book your own cover, click **Artwork…** in its row (optional, see [below](#your-own-artwork-in-the-bulk-import-1370)).
 5. Tick the books you want, pick **Hardlink** (the default, see 7.5), **Copy** or **Move**, and click **Import ticked books**. **Dry run** (ticked at first) only writes to the log. When it's done, ABS scans the library.
    **Convert to one m4b** (ticked at first) does what intake does (7.5, **One m4b with chapters**): each ticked book that isn't one `.m4b` becomes one m4b with chapters, using the library's `intake.convert` settings (chapters, regions, bitrate) or their defaults. The folder you imported from keeps its files. The rows say `→ one m4b` for the books it applies to; a dry run logs what each conversion would do. An mp3 book takes a few minutes, so a big import runs for a while (watch the log). If a conversion fails, that book is imported as it is and the reason is logged.
@@ -741,6 +750,8 @@ For a folder of audiobooks that's already on disk (an old collection, a friend's
 A book without your artwork is imported with the cover it has. Your choices are kept if you scan the folder again. Your image is protected: see [Changing a custom cover](#113-changing-a-custom-cover-1360).
 
 What counts as a book: a folder with audio files in it, or a folder whose audio is only in disc folders (`CD1`, `Disc 2`, `Part 3`). Loose audio files right in the scanned folder are a book each. Up to 1000 books per scan.
+
+After the import, shelfkeeper waits up to three minutes for Audiobookshelf's scan, then fills in ASINs and chapter names and sets your covers. Books that aren't scanned by then are finished in the next run. The stores to search, the allowed difference in length and what is filled in are set under `match:` in the library's `intake:` section; without one, the defaults are used.
 
 Imports show on the **History** tab with the intake ones, and are sent as `import` notifications. The scan and import run like a run, so they wait for any run in progress, and runs wait for them.
 

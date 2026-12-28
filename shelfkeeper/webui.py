@@ -1201,7 +1201,7 @@ def create_app(runner, config_path):
         for r in (scan or {}).get("rows", []):
             r["key"] = bulk.key_of(scan, r)
             r["artwork"] = (given.get(r["key"]) or {}).get("at") or 0        # when you chose an image, 0 = none
-        return jsonify(scan=scan, error=bulk.BULK.error, busy=runner.busy)
+        return jsonify(scan=scan, error=bulk.BULK.error, busy=runner.busy, progress=bulk.BULK.progress)
 
     @app.post("/api/import/scan")
     def import_scan():

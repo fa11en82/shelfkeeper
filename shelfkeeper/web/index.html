@@ -963,7 +963,7 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
     <div class="stack">
     <div class="card">
       <h2>Bulk import</h2>
-      <p class="hint" style="margin-top:0">Scan a folder of audiobooks that's mounted in this container (for example an old collection). Each book's author is matched the same way as intake, and you pick which books to put in the library. Click <b>Artwork…</b> on a book to give it your own cover. Nothing in the library is ever overwritten.</p>
+      <p class="hint" style="margin-top:0">Scan a folder of audiobooks that's mounted in this container (for example an old collection). Each book's author and Audible edition are matched the same way as for downloads (title, volume number and length), and you pick which books to put in the library. ⚠️ means no edition fits. When the closest one has another length, the book isn't ticked: check it first. Click <b>Artwork…</b> on a book to give it your own cover. Nothing in the library is ever overwritten.</p>
       <div class="actions">
         <select id="impLib"></select>
         <input type="text" id="impPath" placeholder="/import" style="flex:1; min-width:220px">
@@ -3146,6 +3146,7 @@ async function loadImport() {
   $("impScanBtn").disabled = d.busy; $("impRunBtn").disabled = d.busy;
   if (d.error && !d.busy) impMsg(d.error, false);
   else if (!d.busy && $("impMsg").textContent.startsWith("Scanning")) impMsg("", true);
+  if (d.progress) impMsg(`Scanning… ${d.progress[0]} of ${d.progress[1]} books checked with Audible`, true);
   const sc = d.scan;
   $("impResult").classList.toggle("hidden", !sc);
   if (!sc) return;
@@ -3163,13 +3164,14 @@ async function loadImport() {
     `${n("exists")} already in the library` + (n("imported") ? `, ${n("imported")} imported` : "") + (n("error") ? `, ${n("error")} errors` : "");
   const pickable = (r) => r.status === "ready" || r.status === "unknown";
   $("impBody").innerHTML = sc.rows.length ? sc.rows.map((r) => {
-    const on = pickable(r) && (fresh ? r.status === "ready" : ticked.has(r.id));
+    const on = pickable(r) && (fresh ? r.status === "ready" && !(r.match && !r.sure) : ticked.has(r.id));
     const src = r.sources ? Object.entries(r.sources).map(([k, v]) => `${esc(k)}: ${esc(Array.isArray(v) ? v.join(", ") : v)}`).join("; ") : "";
     return `<tr><td>${pickable(r) ? `<input type="checkbox" class="impPick" value="${esc(r.id)}"${on ? " checked" : ""}>` : ""}</td>` +
       `<td class="path">${esc(r.path)}<div class="hint" style="margin:0">${r.files} audio file${r.files === 1 ? "" : "s"}${r.convert && $("impM4b").checked ? " → one m4b" : ""}</div>` +
       (pickable(r) ? `<div style="display:flex;align-items:center;gap:8px;margin-top:4px">${r.artwork ? `<img alt="Your cover" loading="lazy" style="width:44px;border-radius:4px" src="${esc(impCover(r))}">` : ""}<button class="btn" data-impart="${esc(r.key)}" aria-expanded="${impArtOpen === r.key}">${r.artwork ? "Change artwork…" : "Artwork…"}</button></div>` : "") + `</td>` +
       `<td class="path">${esc(r.dest || "")}</td>` +
       `<td>${esc(r.how || "")}${IMP_STATUS[r.status] ? `<div style="color:${r.status === "imported" ? "var(--good)" : r.status === "error" ? "var(--bad)" : "var(--warn)"}">${esc(IMP_STATUS[r.status])}${r.detail && r.detail !== IMP_STATUS[r.status] ? ": " + esc(r.detail) : ""}</div>` : ""}` +
+      `${r.match_text ? `<div class="hint" style="margin:4px 0 0">${r.sure ? "✅" : "⚠️"} ${esc(r.match_text)}</div>` : ""}` +
       `${src ? `<div class="hint" style="margin:0">${src}</div>` : ""}</td></tr>` + (pickable(r) && impArtOpen === r.key ? impArtRow(r) : "");
   }).join("") : `<tr><td colspan="4" class="empty">No audiobooks found in that folder</td></tr>`;
 }
@@ -3202,7 +3204,7 @@ $("impBody").addEventListener("input", (ev) => { const p = ev.target.closest("[d
 $("impAll").addEventListener("change", (e) => document.querySelectorAll(".impPick").forEach((c) => c.checked = e.target.checked));
 $("impScanBtn").addEventListener("click", async () => {
   const d = await api("/api/import/scan", { method: "POST", body: JSON.stringify({ library: $("impLib").value, path: $("impPath").value }) });
-  if (d.ok) { impMsg("Scanning… matching authors can take a while for big folders", true); impRowsKey = ""; }
+  if (d.ok) { impMsg("Scanning… checking each book with Audible takes a few seconds per book", true); impRowsKey = ""; }
   else impMsg(d.error, false);
   loadImport();
 });
