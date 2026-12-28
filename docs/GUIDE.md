@@ -1038,7 +1038,18 @@ Covers with a store's banner across the corner are listed last.
 
 **Pasting a link.** Paste the address of an image, or of a page that shows one, into **Or paste a link to an image** and click **Use link**. Reddit doesn't let programs open its pages: open the post, open the image itself, and copy that address (it starts with `https://i.redd.it/`). Links to addresses in your own network aren't followed.
 
-**Changing images before they're saved (advanced).** Set `artwork_filter_url` under `settings:` to a web service of your own. Each downloaded image is sent to it (`POST`, the image as the body). It answers with the changed image, or with status 204 to leave it as it is. When it doesn't answer, the image is saved unchanged.
+**Store banners (1.40.0).** Some stores print a yellow banner across the corner of their covers. You choose what happens to it with **Store banners on new covers**, on the **Covers & artwork** page under **Audiobooks without your own artwork**:
+
+| Choice | What happens |
+|---|---|
+| **Leave them on** (the default) | Every cover stays exactly as the store made it. |
+| **Remove them** | The banner is painted over on covers that come with a download, and on covers you pick online. |
+
+An image you upload yourself is never changed. It's saved as `store_banners: keep` or `store_banners: remove` under `settings:` in `config.yml`.
+
+**What to expect:** the banner is filled in with the colors around it. On a plain background you hardly see it; on a detailed picture the corner can look smeared. Letters that were under the banner can't be brought back, because they aren't in the image. For a favorite book, look for a cover without a banner first (**Find online…**).
+
+**Using your own image service (advanced).** Set `artwork_filter_url` under `settings:` to a web service of your own, and shelfkeeper uses that instead of its built-in cleaner. Each image is sent to it (`POST`, the image as the body). It answers with the changed image, or with status 204 to leave it as it is. When it doesn't answer, the image is saved unchanged. With this set and no `store_banners` line, banners are removed.
 
 ### 11.3 Changing a custom cover (1.36.0)
 
@@ -1071,12 +1082,12 @@ If a run is busy, the card says so. You don't have to wait: the cover is set whe
 
 **Store banners.** Some stores put a banner across the corner of their covers. Click **Look for store banners** to find them. The first time takes a few minutes for a large library, because every cover is looked at; after that only new and changed covers are. Then **Only with a store banner** shows just those books. It's a check by color and shape, so now and then it can be wrong.
 
-**Cleaning a cover (advanced).** shelfkeeper can't change the picture itself. If you run an image service of your own and set `artwork_filter_url` (11.2), two more buttons appear:
+**Cleaning covers you already have (1.40.0).** These buttons work whatever you chose for new covers:
 
-- **Clean cover** sends the cover the book has now to your service, and sets the image that comes back as the cover, protected like one you chose.
-- **Clean all with a banner** does that for every book found with a banner.
+- **Clean cover** removes the banner from the cover the book has now. The result is protected, like a cover you chose.
+- **Clean all with a banner** does that for every book found with a banner. Try **Clean cover** on two or three books first, to see if you like the result.
 
-When the service answers that there's nothing to change, the cover stays as it is. When it doesn't answer, nothing is changed and the Log page says so. The picture is cleaned before your overlays are drawn on it.
+Don't like it? **Remove** under **Covers set here** puts the old cover back. A cover without a banner stays as it is. The picture is cleaned before your overlays are drawn on it.
 
 With **Dry run** on, nothing is changed.
 
@@ -1350,7 +1361,7 @@ A key works only on `/api/` and can't add or remove connections. A **Calendar ap
 | `GET /api/import`, `POST /api/import/scan`, `POST /api/import/run` | Bulk import: the last scan, scan `{"library", "path"}`, import `{"ids", "mode", "dry_run", "convert"}` (`convert`: true = one m4b, as the **Convert to one m4b** box). |
 | `POST /api/notify/test` | Send a test message to every enabled agent; with `{"target": {...}}`, to that one agent only (unsaved, as the Settings page's **Test**). |
 | `GET /api/settings` | The Settings page's data: general settings and notification agents as written in config.yml (`${VAR}` shown as written), the agents' fields, the notification types. |
-| `PUT /api/settings/general` | Save `dry_run`, `schedule` (list or comma-separated), `run_on_start`, `request_timeout`, `scan_watch` into config.yml. |
+| `PUT /api/settings/general` | Save `dry_run`, `schedule` (list or comma-separated), `run_on_start`, `store_banners` (`keep` or `remove`), `request_timeout`, `scan_watch` into config.yml. |
 | `PUT /api/settings/notifications` | Save one agent: `{"type": "telegram", "target": {...}}` replaces the first agent of that type (or adds it); `{"type": ..., "remove": true}` removes it. |
 | `GET /api/folders/conflicts/compare?id=` | Compare the two copies of a book whose folder was taken (length, bitrate, codec, files, size) with a suggestion. |
 | `POST /api/folders/conflicts/resolve` | `{"id": ..., "keep": "new" / "old"}`: keep the review copy (replacing the library copy) or the library copy. |
@@ -1389,7 +1400,7 @@ A key works only on `/api/` and can't add or remove connections. A **Calendar ap
 | `GET /api/artwork/plain` | Audiobooks without custom artwork (1.39.0): `books` (`target`, `title`, `authors`, `asin`, `has_cover`, `banner`), `total`, `without`, `looked`, `banners`, `filter` (whether `artwork_filter_url` is set). `?q=` words, `banner=1` only with a store banner, `offset`, `limit` (24, at most 200), `fresh=1` reads the library again. |
 | `POST /api/artwork/upload?target=` | The image file is the request's body (at most 40 MB): save it and set it as that audiobook's cover. |
 | `POST /api/artwork/banners` | Look at the covers for a store's banner (a background job). |
-| `POST /api/artwork/clean` | `{"targets": [...]}` or `{"all": true}`: send the covers through `artwork_filter_url` and set the result. `started: false` in the answer: it runs when the current run is done. |
+| `POST /api/artwork/clean` | `{"targets": [...]}` or `{"all": true}`: remove the store's banner from these covers and set the result. `started: false` in the answer: it runs when the current run is done. |
 | `POST /api/artwork/scan` | Scan the sources and match them to your books (a background job). |
 | `POST /api/artwork/apply` | Set covers: `{"pairs": [{"src", "rel", "target"}], "dry_run"}` (`target` from a match, or `GET /api/artwork/books`). |
 | `POST /api/artwork/remove` | `{"targets": [...]}`: put back the covers from before. |

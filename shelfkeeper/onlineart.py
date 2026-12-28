@@ -252,13 +252,26 @@ def search(title, author="", asin="", region="us"):
 
 
 # --------------------------------------------------------------- saving --
+def removes_banners(settings):
+    """settings.store_banners: whether a store's banner is taken off new covers without asking."""
+    v = settings.get("store_banners")
+    return bool(settings.get("artwork_filter_url")) if v is None else v == "remove"
+
+
 def through_filter(data, settings, strict=False):
-    """settings.artwork_filter_url: a service of your own that may change an image before it's saved. It gets the image
+    """The image without a store's banner (banner.py), or what settings.artwork_filter_url makes of it: a service of your own that may change an image before it's saved. It gets the image
     as the body of a POST and answers with an image (or 204: leave it). Any problem: the image is saved as it came
     (strict: ValueError)."""
     url = settings.get("artwork_filter_url")
     if not url:
-        return data
+        from . import banner
+        try:
+            return banner.remove(data) or data
+        except Exception as e:  # noqa: BLE001 - an odd image shouldn't stop an import
+            if strict:
+                raise ValueError(f"the cover couldn't be cleaned ({e})") from None
+            log.warning("store banner: %s; the image is saved as it came", e)
+            return data
     try:
         r = requests.post(url, data=data, headers={"Content-Type": "application/octet-stream"}, timeout=170)
         if r.status_code == 204:

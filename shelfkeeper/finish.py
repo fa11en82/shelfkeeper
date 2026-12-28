@@ -170,6 +170,7 @@ def _finish_one(api, cfg, library, state, h, rec, b, mc, finder):
             api.set_chapters(b.id, b.title, editions.as_abs(new, total))
             done.append(f"{len(new)} chapter names")
         log.info("finish: '%s' chapters: %s", b.title, why)
+    from .onlineart import has_banner, removes_banners, through_filter
     ans = answers(state.dir).get(h) or {}
     if ans.get("choice") == "image":
         path = os.path.join(state.dir, FOLDER, ans["file"])
@@ -177,10 +178,9 @@ def _finish_one(api, cfg, library, state, h, rec, b, mc, finder):
             data = f.read()
         _custom_cover(api, cfg, library, state, data, os.path.splitext(path)[1], b, ans.get("src"), ans.get("rel"))
         done.append("your cover")
-    elif cfg.settings.get("artwork_filter_url") and media.get("coverPath"):
-        # the cover that came with the download: only one with a store's banner on it goes through the filter
+    elif removes_banners(cfg.settings) and media.get("coverPath"):
+        # the cover that came with the download: only one with a store's banner on it is changed
         from PIL import Image
-        from .onlineart import has_banner, through_filter
         data = api.get_cover_raw(b.id)
         if data and has_banner(Image.open(io.BytesIO(data))):
             new = through_filter(data, cfg.settings)

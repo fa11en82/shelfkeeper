@@ -657,7 +657,10 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
       </div>
       <div class="card" id="pbCard">
         <h2>Audiobooks without your own artwork</h2>
-        <p class="hint" style="margin-top:0">These still have the cover that came with the book or from a store, newest first. Upload an image, find one online or pick one from your artwork folders: it becomes the cover and is protected. <span id="pbCleanHint"></span></p>
+        <p class="hint" style="margin-top:0">These still have the cover that came with the book or from a store, newest first. Upload an image, find one online or pick one from your artwork folders: it becomes the cover and is protected. <b>Clean cover</b> removes a store's banner from the cover it has now.</p>
+        <div class="actions" style="margin-top:0"><label for="pbStore">Store banners on new covers</label>
+          <select id="pbStore"><option value="keep">Leave them on</option><option value="remove">Remove them</option></select>
+          <span class="hint" style="margin:0">For covers that come with a download or that you pick online. Covers you upload are never changed.</span> <span class="msg" id="pbStoreMsg"></span></div>
         <div class="actions" style="margin-top:0">
           <input id="pbQ" type="search" aria-label="Filter by title, author or ASIN" placeholder="Filter by title, author or ASIN" style="max-width:280px">
           <label class="switch"><input type="checkbox" id="pbBanner"> Only with a store banner</label>
@@ -1927,7 +1930,7 @@ async function loadPlain(more, fresh) {
   if (!pb) pbSay("");
   pb = d; pbRows = more ? pbRows.concat(d.books) : d.books;
   $("pbCount").textContent = `${nf(d.total)} shown of ${nf(d.without)} without your own artwork` + (d.looked ? ` · ${nf(d.banners)} with a store banner` : "");
-  $("pbCleanHint").innerHTML = d.filter ? "<b>Clean cover</b> removes a store's banner from the cover it has now." : "";
+  $("pbStore").value = d.remove ? "remove" : "keep";
   $("pbCleanAll").classList.toggle("hidden", !d.filter || !d.banners);
   $("pbCleanAll").textContent = `Clean all ${nf(d.banners)} with a banner`;
   const html = d.books.map(pbCardHtml).join("");
@@ -1964,6 +1967,14 @@ $("pbGrid").addEventListener("click", (ev) => {
 $("pbGrid").addEventListener("input", (ev) => { const p = ev.target.closest("[data-pick]"); if (p) artSearch(p); });
 $("pbQ").addEventListener("input", () => { clearTimeout(pbT); pbT = setTimeout(() => loadPlain(), 300); });
 $("pbBanner").addEventListener("change", () => loadPlain());
+$("pbStore").addEventListener("change", async () => {
+  const m = $("pbStoreMsg");
+  try {
+    const r = await api("/api/settings/general", { method: "PUT", body: JSON.stringify({ store_banners: $("pbStore").value }) });
+    if (!r.ok) throw new Error(r.error || "couldn't save it");
+    m.className = "msg"; m.textContent = "Saved";
+  } catch (e) { m.className = "msg bad"; m.textContent = e.message; loadPlain(); }
+});
 $("pbMore").addEventListener("click", () => loadPlain(true));
 $("pbFresh").addEventListener("click", async () => { pbSay("Reading your library…"); awVer = Date.now(); await loadPlain(false, true); if (!$("pbMsg").classList.contains("bad")) pbSay(""); });
 $("pbLook").addEventListener("click", async () => {

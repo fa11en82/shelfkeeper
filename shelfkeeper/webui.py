@@ -602,6 +602,8 @@ def create_app(runner, config_path):
                 v = body[k]
                 if k == "schedule" and isinstance(v, str):
                     v = [x.strip() for x in v.split(",") if x.strip()]
+                if k == "store_banners" and v not in ("keep", "remove"):
+                    return jsonify(ok=False, error="store_banners is keep or remove"), 400
                 text = set_setting(text, k, v)
         return _write_text(text, "general settings")
 
@@ -827,7 +829,7 @@ def create_app(runner, config_path):
         from . import onlineart
         q = request.args
         try:
-            return jsonify(ok=True, filter=bool(load(config_path).settings.get("artwork_filter_url")), **onlineart.search(q.get("title", ""), q.get("author", ""), q.get("asin", ""), q.get("region", "us")))
+            return jsonify(ok=True, filter=onlineart.removes_banners(load(config_path).settings), **onlineart.search(q.get("title", ""), q.get("author", ""), q.get("asin", ""), q.get("region", "us")))
         except (ValueError, ConfigError) as e:
             return jsonify(ok=False, error=str(e)), 400
 
@@ -854,7 +856,9 @@ def create_app(runner, config_path):
                 author, title, asin = (b.get("authors") or [""])[0], b["title"], b.get("asin") or ""
             if settings["dry_run"]:
                 return jsonify(ok=False, error="dry run is on: nothing is downloaded or changed"), 409
-            data = onlineart.through_filter(onlineart.fetch(url), settings)
+            data = onlineart.fetch(url)
+            if onlineart.removes_banners(settings):
+                data = onlineart.through_filter(data, settings)
             src, rel = onlineart.save(settings, data, author, title, asin)
             if h:
                 finish.answer(state_dir, h, data, src, rel)
@@ -903,6 +907,7 @@ def create_app(runner, config_path):
     def artwork_plain():
         """Audiobooks without custom artwork: ?q= words, banner=1 only those with a store's banner, offset, limit, fresh=1."""
         from . import artsources
+        from .onlineart import removes_banners
         a = request.args
         try:
             cfg = load(config_path)
@@ -910,7 +915,7 @@ def create_app(runner, config_path):
                                          max(0, int(a.get("offset", 0))), max(1, min(int(a.get("limit", 24)), 200)), a.get("fresh") == "1")
         except (ValueError, ConfigError, ABSError) as e:
             return jsonify(ok=False, error=str(e)), 400
-        return jsonify(ok=True, filter=bool(cfg.settings.get("artwork_filter_url")), last_clean=last_clean or None, **out)
+        return jsonify(ok=True, filter=True, remove=removes_banners(cfg.settings), last_clean=last_clean or None, **out)
 
     @app.post("/api/artwork/banners")
     def artwork_banners():
@@ -927,11 +932,6 @@ def create_app(runner, config_path):
         keys = [str(k) for k in body.get("targets") or []][:5000]
         if not keys and body.get("all") is not True:
             return jsonify(ok=False, error="pick the books"), 400
-        try:
-            if not load(config_path).settings.get("artwork_filter_url"):
-                return jsonify(ok=False, error="set settings.artwork_filter_url first (see the guide, 11.2)"), 400
-        except ConfigError as e:
-            return jsonify(ok=False, error=str(e)), 400
 
         def job(cfg, api, state, n):
             ks = keys or [r["target"] for r in artsources.plain_books(api, cfg, state.dir, banner=True, limit=10**6, fresh=True)["books"]]

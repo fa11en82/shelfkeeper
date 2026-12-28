@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.40.0 (not released yet)
+
+- **You choose what happens to store banners.** Some stores print a yellow banner across the corner of their covers. **Store banners on new covers** on the Covers page has two choices: **Leave them on** (the default) or **Remove them**. It goes for covers that come with a download and covers you pick online. An image you upload is never changed. (`store_banners:` under `settings:`.)
+- **Clean cover works for everyone.** Until now you needed an image service of your own for **Clean cover** and **Clean all with a banner**. The cleaner is now built in. **Remove** still puts the old cover back.
+- With `artwork_filter_url` set, your own service is used as before.
+
 ## 1.39.2 (2026-12-27)
 
 - **A `primary` pair decides the folder of a new book too.** With `Terry Maggert: J.N. Chaney`, a new download or bulk import by both now goes in J.N. Chaney's folder. Until now the pair only set the order of the authors, and the book could get a folder named for both. **Fix folders** already did it right.
