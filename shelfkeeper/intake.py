@@ -315,6 +315,8 @@ class LibraryStyle:
         return None
 
     def series_folder(self, author_folder, series):
+        """The series' folder in the author folder, or None. A folder with audio files (or CD 1, CD 2) right in it is a book (book 1 often
+        has the series' name): a book put inside it would become part of that book in Audiobookshelf."""
         if not series:
             return None
         p = os.path.join(self.root, author_folder)
@@ -322,7 +324,10 @@ class LibraryStyle:
             return None
         key = norm_text(series)
         for d in os.listdir(p):
-            if norm_text(d) == key and os.path.isdir(os.path.join(p, d)):
+            f = os.path.join(p, d)
+            if norm_text(d) == key and os.path.isdir(f) and \
+                    not any(os.path.splitext(x)[1].lower() in AUDIO_EXT or re.match(r"(cd|dis[ck]) ?\d+$", x, re.I)
+                            for x in os.listdir(f)):
                 return d
         return None
 

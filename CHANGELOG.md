@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.39.1 (2026-12-27)
+
+- **A book is never put inside another book's folder.** When the first book of a series has the same name as the series, its folder looked like the series folder, and the second book was planned inside it. Audiobookshelf would then show the two as one book. A folder with audio files right in it now counts as a book, and the new book gets its own folder next to it. This goes for downloads and for the bulk import.
+
 ## 1.39.0 (2026-12-27)
 
 - **Audiobooks without your own artwork**, a new list on the Covers page: every audiobook that still has the cover that came with it or from a store, newest first, with a search box. **Upload image…**, **Find online…** and **Pick from my artwork…** work as they do for a new download. Your image becomes the cover and is protected.
