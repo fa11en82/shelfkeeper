@@ -657,9 +657,9 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
       </div>
       <div class="card" id="pbCard">
         <h2>Audiobooks without your own artwork</h2>
-        <p class="hint" style="margin-top:0">These still have the cover that came with the book or from a store, newest first. Upload an image, find one online or pick one from your artwork folders: it becomes the cover and is protected. <b>Clean cover</b> removes a store's banner from the cover it has now.</p>
+        <p class="hint" style="margin-top:0">These still have the cover that came with the book or from a store, newest first. Upload an image, find one online or pick one from your artwork folders: it becomes the cover and is protected. <b>Remove banner</b> looks for the same cover without the store's banner.</p>
         <div class="actions" style="margin-top:0"><label for="pbStore">Store banners on new covers</label>
-          <select id="pbStore"><option value="keep">Leave them on</option><option value="remove">Remove them</option></select>
+          <select id="pbStore"><option value="keep">Leave them on</option><option value="replace">Use the cover without a banner, if there is one</option></select>
           <span class="hint" style="margin:0">For covers that come with a download or that you pick online. Covers you upload are never changed.</span> <span class="msg" id="pbStoreMsg"></span></div>
         <div class="actions" style="margin-top:0">
           <input id="pbQ" type="search" aria-label="Filter by title, author or ASIN" placeholder="Filter by title, author or ASIN" style="max-width:280px">
@@ -1916,7 +1916,7 @@ function pbCardHtml(b) {
   return `<div class="aw" data-target="${esc(b.target)}"><div style="display:flex;gap:10px"><div style="width:110px;flex:none">` +
     (b.has_cover ? `<a href="/api/artwork/cover/audio/${encodeURIComponent(b.id)}?w=1200&v=${awVer}" target="_blank" rel="noopener"><img alt="The cover now" loading="lazy" style="width:110px;border-radius:6px" src="${awCoverUrl("audio", b.id)}"></a>` : `<div class="hint" style="margin:0">No cover</div>`) +
     `</div><div style="min-width:0"><b>${esc(b.title)}</b><div>${esc(b.authors.join(", "))}</div>${b.banner ? `<div class="hint" style="margin:4px 0 0">⚠️ store banner</div>` : ""}<div class="hint" data-state style="margin:4px 0 0"></div></div></div>` +
-    artTools(b.title, pb.filter && b.has_cover ? `<button class="btn" data-art="clean" title="Removes a store's banner from the cover it has now. A cover without one stays as it is.">Clean cover</button>` : "") + `</div>`;
+    artTools(b.title, pb.filter && b.has_cover && b.banner ? `<button class="btn" data-art="clean" title="Looks at Apple Books and Audible's other stores for the same cover without the banner. If there is none, the cover stays as it is.">Remove banner</button>` : "") + `</div>`;
 }
 async function loadPlain(more, fresh) {
   const mine = ++pbRun;
@@ -1930,9 +1930,9 @@ async function loadPlain(more, fresh) {
   if (!pb) pbSay("");
   pb = d; pbRows = more ? pbRows.concat(d.books) : d.books;
   $("pbCount").textContent = `${nf(d.total)} shown of ${nf(d.without)} without your own artwork` + (d.looked ? ` · ${nf(d.banners)} with a store banner` : "");
-  $("pbStore").value = d.remove ? "remove" : "keep";
+  $("pbStore").value = d.replace ? "replace" : "keep";
   $("pbCleanAll").classList.toggle("hidden", !d.filter || !d.banners);
-  $("pbCleanAll").textContent = `Clean all ${nf(d.banners)} with a banner`;
+  $("pbCleanAll").textContent = `Remove the banner from all ${nf(d.banners)}`;
   const html = d.books.map(pbCardHtml).join("");
   if (more) $("pbGrid").insertAdjacentHTML("beforeend", html);
   else $("pbGrid").innerHTML = html || `<p class="hint">${$("pbBanner").checked && d.looked < d.without ? `${nf(d.without - d.looked)} covers haven't been looked at yet: click <b>Look for store banners</b>.` : "Nothing here."}</p>`;
@@ -1943,7 +1943,7 @@ $("pbGrid").addEventListener("click", (ev) => {
   if (!b || !k) return;
   artClick(card, b, { ...k, region: "us" }, async (send) => {
     const st = card.querySelector("[data-state]"), clean = b.dataset.art === "clean", t0 = Date.now() / 1000;
-    st.style.color = ""; st.textContent = clean ? "Cleaning…" : "Saving…";
+    st.style.color = ""; st.textContent = clean ? "Looking for the cover without a banner…" : "Saving…";
     try {
       const d = await send();
       if (!d.ok) throw new Error(d.error || "failed");
@@ -1954,11 +1954,11 @@ $("pbGrid").addEventListener("click", (ev) => {
       const p = await api("/api/artwork/plain?" + new URLSearchParams({ q: k.asin || k.title, limit: 200 }));
       const done = p.ok && !p.books.some((x) => x.target === k.target);
       if (k.has_cover || done) card.querySelector("img") && (card.querySelector("img").src = awCoverUrl("audio", k.id));
-      if (done) st.textContent = clean ? "✅ Cleaned and protected" : "✅ Set as the cover and protected";
+      if (done) st.textContent = clean ? "✅ Replaced by the cover without a banner, and protected" : "✅ Set as the cover and protected";
       else {
         card.querySelectorAll("button").forEach((x) => { x.disabled = false; });
         const c = p.last_clean && p.last_clean.at > t0 - 5 ? p.last_clean : null;
-        st.textContent = clean && c && c.dry_run ? "Dry run is on: nothing was changed." : clean && c && c.same ? "No banner found on this cover, so it stays as it is." : "That didn't work: see the Log page.";
+        st.textContent = clean && c && c.dry_run ? "Dry run is on: nothing was changed." : clean && c && c.same ? "No cover without the banner was found, so it stays as it is." : "That didn't work: see the Log page.";
       }
       loadOverview(); loadArtwork();
     } catch (e) { st.textContent = e.message; st.style.color = "var(--bad)"; }
@@ -1985,14 +1985,14 @@ $("pbLook").addEventListener("click", async () => {
   pbSay(`Done: ${nf(pb.banners)} with a store banner.`);
 });
 $("pbCleanAll").addEventListener("click", async () => {
-  if (!confirm(`Clean the covers of ${nf(pb.banners)} audiobooks? Each cleaned cover is protected like one you chose. Under Covers set here you can put back the old one.`)) return;
+  if (!confirm(`Look for the cover without a banner for ${nf(pb.banners)} audiobooks? Each one found replaces the cover and is protected like one you chose. The others stay as they are. Under Covers set here you can put back the old one.`)) return;
   const d = await api("/api/artwork/clean", { method: "POST", body: JSON.stringify({ all: true }) });
   if (!d.ok) { pbSay(d.error, true); return; }
   if (d.started === false) { pbSay("A run is busy. The covers are cleaned when it's done."); return; }
-  $("pbCleanAll").disabled = true; pbSay("Cleaning… this can take a while. The Log page shows each book.");
+  $("pbCleanAll").disabled = true; pbSay("Looking for covers without a banner… this can take a while. The Log page shows each book.");
   await awWaitIdle(); $("pbCleanAll").disabled = false; awVer = Date.now(); await loadPlain(false, true); loadArtwork();
   const c = pb.last_clean || {};
-  pbSay(c.dry_run ? "Dry run is on: nothing was changed." : `${nf(c.changed || 0)} cleaned, ${nf(c.same || 0)} left as they were${c.failed ? `, ${nf(c.failed)} failed (see the Log page)` : ""}.`);
+  pbSay(c.dry_run ? "Dry run is on: nothing was changed." : `${nf(c.changed || 0)} replaced, ${nf(c.same || 0)} left as they were${c.failed ? `, ${nf(c.failed)} failed (see the Log page)` : ""}.`);
 });
 
 // match by hand

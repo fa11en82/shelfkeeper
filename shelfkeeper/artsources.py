@@ -632,9 +632,10 @@ def find_banners(api, cfg, state_dir):
 
 
 def clean_covers(api, cfg, state, keys, dry):
-    """Send the covers these audiobooks have now through settings.artwork_filter_url and set what comes back as their
-    custom cover. A cover the service leaves alone stays as it is. -> (changed, left alone, failed)"""
-    from .onlineart import through_filter
+    """Replace the covers these audiobooks have now by the same cover without a store's banner, as their custom cover.
+    Without one, the cover stays as it is. -> (changed, left alone, failed)"""
+    from PIL import Image
+    from .onlineart import has_banner, without_banner
     changed = same = failed = 0
     for k in keys:
         title = k
@@ -654,9 +655,12 @@ def clean_covers(api, cfg, state, keys, dry):
             if dry:
                 log.info("[dry-run] artwork: would clean the cover of %s", title)
                 continue
-            new = through_filter(data, cfg.settings, strict=True)
+            new = without_banner(data, cfg.settings, title, (t.get("authors") or [""])[0], t.get("asin") or "", strict=True)
             if new == data:
                 same += 1
+                if has_banner(Image.open(io.BytesIO(data))):
+                    log.info("artwork: %s: no cover without the banner found, it stays as it is", title)
+                    continue
                 with _lock:                                 # what looked like a banner wasn't one
                     seen = _load(state.dir, BANNERS, {})
                     if t["id"] in seen:

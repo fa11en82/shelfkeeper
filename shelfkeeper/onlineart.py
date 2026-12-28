@@ -252,26 +252,36 @@ def search(title, author="", asin="", region="us"):
 
 
 # --------------------------------------------------------------- saving --
-def removes_banners(settings):
-    """settings.store_banners: whether a store's banner is taken off new covers without asking."""
+def replaces_banners(settings):
+    """settings.store_banners: whether a new cover with a store's banner is replaced without asking."""
     v = settings.get("store_banners")
-    return bool(settings.get("artwork_filter_url")) if v is None else v == "remove"
+    return bool(settings.get("artwork_filter_url")) if v is None else v == "replace"
+
+
+def without_banner(data, settings, title, author="", asin="", strict=False):
+    """The same cover without a store's banner: the publisher's own picture (banner.py), else what settings.artwork_filter_url
+    makes of it. The image as it came when there is neither."""
+    from . import banner
+    try:
+        hit = banner.original(data, title, author, asin)
+    except Exception as e:  # noqa: BLE001 - an odd image shouldn't stop an import
+        if strict:
+            raise ValueError(f"the cover can't be read ({e})") from None
+        log.warning("store banner: %s: %s; the cover stays as it is", title, e)
+        return data
+    if hit:
+        log.info("artwork: %s: the same cover without a banner found at %s", title, hit[1])
+        return hit[0]
+    return through_filter(data, settings, strict)
 
 
 def through_filter(data, settings, strict=False):
-    """The image without a store's banner (banner.py), or what settings.artwork_filter_url makes of it: a service of your own that may change an image before it's saved. It gets the image
+    """settings.artwork_filter_url: a service of your own that may change an image before it's saved. It gets the image
     as the body of a POST and answers with an image (or 204: leave it). Any problem: the image is saved as it came
     (strict: ValueError)."""
     url = settings.get("artwork_filter_url")
     if not url:
-        from . import banner
-        try:
-            return banner.remove(data) or data
-        except Exception as e:  # noqa: BLE001 - an odd image shouldn't stop an import
-            if strict:
-                raise ValueError(f"the cover couldn't be cleaned ({e})") from None
-            log.warning("store banner: %s; the image is saved as it came", e)
-            return data
+        return data
     try:
         r = requests.post(url, data=data, headers={"Content-Type": "application/octet-stream"}, timeout=170)
         if r.status_code == 204:

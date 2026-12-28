@@ -24,7 +24,7 @@ DEFAULT_SETTINGS = {
     "delete_below_minimum": True,         # delete our collections that fall under minimum_items
     "asset_directory": "/config/assets",
     "request_timeout": 60,
-    "store_banners": None,          # a store's banner on a new cover: keep | remove (not set: remove with artwork_filter_url, else keep)
+    "store_banners": None,          # a store's banner on a new cover: keep | replace (not set: replace with artwork_filter_url, else keep)
     "artwork_filter_url": None,     # a service of your own that may change an image found online before it's saved
     "notifications": [],            # see notify.py and the guide
     "scan_watch": True,             # tell you when ABS can't read a file (scanwatch.py, needs an admin API key)
@@ -189,8 +189,8 @@ def load(path):
     settings.update(raw.get("settings") or {})
     if isinstance(settings["schedule"], str):
         settings["schedule"] = [settings["schedule"]]
-    if settings["store_banners"] not in (None, "keep", "remove"):
-        raise ConfigError("settings.store_banners: keep (leave a store's banner on new covers) or remove")
+    if settings["store_banners"] not in (None, "keep", "replace"):
+        raise ConfigError("settings.store_banners: keep (leave a store's banner on new covers) or replace")
     for t in settings["schedule"]:
         if not re.fullmatch(r"\d{1,2}:\d{2}", str(t)):
             raise ConfigError(f"settings.schedule: '{t}' is not HH:MM")

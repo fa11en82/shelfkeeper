@@ -2,9 +2,9 @@
 
 ## 1.40.0 (not released yet)
 
-- **You choose what happens to store banners.** Some stores print a yellow banner across the corner of their covers. **Store banners on new covers** on the Covers page has two choices: **Leave them on** (the default) or **Remove them**. It goes for covers that come with a download and covers you pick online. An image you upload is never changed. (`store_banners:` under `settings:`.)
-- **Clean cover works for everyone.** Until now you needed an image service of your own for **Clean cover** and **Clean all with a banner**. The cleaner is now built in. **Remove** still puts the old cover back.
-- With `artwork_filter_url` set, your own service is used as before.
+- **Covers without a store's banner.** Some stores print a yellow banner across the corner of their covers. shelfkeeper can now look for the same cover without it, at Apple Books and in Audible's other stores. You get the publisher's own picture, not a retouched one, and only when it's the same picture. Without one, the cover stays as it is.
+- **You choose.** **Store banners on new covers** on the Covers page: **Leave them on** (the default) or **Use the cover without a banner, if there is one**. An image you upload is never changed. (`store_banners:` under `settings:`, `keep` or `replace`.)
+- **Remove banner** and **Remove the banner from all …** do it for covers you already have. **Remove** under **Covers set here** puts the old cover back. You no longer need an image service of your own (`artwork_filter_url`) for this; with one set, it's only used when no cover without a banner exists.
 
 ## 1.39.2 (2026-12-27)
 
