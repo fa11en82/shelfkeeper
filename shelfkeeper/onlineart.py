@@ -252,9 +252,10 @@ def search(title, author="", asin="", region="us"):
 
 
 # --------------------------------------------------------------- saving --
-def through_filter(data, settings):
+def through_filter(data, settings, strict=False):
     """settings.artwork_filter_url: a service of your own that may change an image before it's saved. It gets the image
-    as the body of a POST and answers with an image (or 204: leave it). Any problem: the image is saved as it came."""
+    as the body of a POST and answers with an image (or 204: leave it). Any problem: the image is saved as it came
+    (strict: ValueError)."""
     url = settings.get("artwork_filter_url")
     if not url:
         return data
@@ -266,6 +267,8 @@ def through_filter(data, settings):
         image_ext(r.content)
         return r.content
     except (requests.RequestException, ValueError) as e:
+        if strict:
+            raise ValueError(f"the artwork filter didn't answer with an image ({e})") from None
         log.warning("artwork filter: %s; the image is saved as it came", e)
         return data
 

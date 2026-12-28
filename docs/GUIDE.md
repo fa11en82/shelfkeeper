@@ -139,7 +139,10 @@ Repeat until the log shows what you want.
 
 A menu on the left opens a page per function (1.13.0). Each page has its own address (`/#metadata`), so it can be bookmarked. The **Dry run** switch in the top bar is `settings.dry_run` itself (1.24.1): it applies to everything, the scheduled runs, the download check and every action you start in the web UI (Run, Update, Move, Apply, Undo…). Switching it saves the setting in config.yml straight away (turning it off asks first); **Settings → General** shows the same switch. Bulk import has its own **Dry run** tick that starts as the setting says, to preview or import one batch either way.
 
+**What waits for you comes first** (1.39.0). When something needs your answer, its list moves to the top of its page, with a coloured edge and the number waiting. The menu shows the same number next to the page's name. Once you've answered everything, the list goes back to its usual place or disappears. This is so for downloads and the artwork question (Downloads), match suggestions (Metadata), the review folder (Folders), matched artwork (Covers) and ebook downloads (Ebooks). Suggestions for new books or collections are only ideas, so they don't count as waiting.
+
 **Overview**: the status of everything at a glance.
+- **Waiting for you** (1.39.0): shown only while something needs your answer. Click a line to open that page.
 - **Audiobookshelf** (reachable or not, checked once a minute), **Config** (valid, dry run or live) and **Now** (what's running, or the next scheduled run).
 - A card per function: **green** when it works and has had no error in the last 24 hours, **red** when it has (with the latest error), **grey** when it isn't set up. Counts show what's waiting for you: downloads to review, match suggestions, books in the review folder, wanted books… Click a card to open its page.
 - Counters for collections, covers, matches, folder moves and imported downloads.
@@ -161,7 +164,7 @@ Above it, only while something needs your answer: **Add your artwork?** (finishe
 
 **Folders**: **Review folder**, the books waiting in `_unorganized` with **Fix folder…**, **Compare…** and **Dismiss** (see 8); **Fix folders** (the folders you list, one per line; **No author folder** fills in the book folders that sit straight in the library folder; **Preview** / **Move**); **Folder moves**, every move from → to; **Undo last folder moves**.
 
-**Files**, **Collections** (your collections: imported from ABS, hand-picked or rule-based, see 10.2; suggested universe collections; every collection in ABS), **Covers & artwork** (artwork sources, matched artwork, match by hand and **Restore original covers**; see 11.1), **Ebooks** (section 18) and **Suggestions** (1.19.0, replaces Missing books: the next books of your series, books listeners pair with yours, and more from your authors, each with **Want** and **Dismiss**; see 15).
+**Files**, **Collections** (your collections: imported from ABS, hand-picked or rule-based, see 10.2; suggested universe collections; every collection in ABS), **Covers & artwork** (artwork sources, matched artwork, audiobooks without your own artwork, match by hand and **Restore original covers**; see 11.1), **Ebooks** (section 18) and **Suggestions** (1.19.0, replaces Missing books: the next books of your series, books listeners pair with yours, and more from your authors, each with **Want** and **Dismiss**; see 15).
 
 **Wanted**: **Find a book** (search Audible by title, author or series and choose what to add, or **Want series** on a book to add its whole series; **Library** picks which of your libraries the book is for) and the books you want, from that search, missing books, watched series and authors, or added by hand, with **Skip** and **Remove** (see 17). **Bulk import**: import from a folder (see 7.9). Notifications are under **Settings** (1.14.2); the dot next to **Settings** in the menu shows their status.
 
@@ -1050,6 +1053,33 @@ This is for covers set through shelfkeeper. An image you put in the asset folder
 
 Dry run is followed: with it on, Set cover and Remove only log what they would do. Scans and changes are logged under the **covers** function on the Overview page.
 
+### 11.4 Audiobooks without your own artwork (1.39.0)
+
+This list on the **Covers & artwork** page shows every audiobook that still has the cover it came with, or one from a store. The newest books are first. Type a title, an author or an ASIN in the box to find one.
+
+**To give a book your own cover**, use one of its buttons:
+
+| Button | What happens |
+|---|---|
+| **Upload image…** | Pick an image file on your computer or phone. |
+| **Find online…** | Searches the places in 11.2. Check that the image is your book, then click it. |
+| **Pick from my artwork…** | Shows the images in your artwork folders (11.1). Scan the sources first. |
+
+You should then see **✅ Set as the cover and protected**. The book leaves the list the next time it's loaded, and is listed under **Covers set here**. **Remove** there puts the old cover back.
+
+If a run is busy, the card says so. You don't have to wait: the cover is set when the run is done.
+
+**Store banners.** Some stores put a banner across the corner of their covers. Click **Look for store banners** to find them. The first time takes a few minutes for a large library, because every cover is looked at; after that only new and changed covers are. Then **Only with a store banner** shows just those books. It's a check by color and shape, so now and then it can be wrong.
+
+**Cleaning a cover (advanced).** shelfkeeper can't change the picture itself. If you run an image service of your own and set `artwork_filter_url` (11.2), two more buttons appear:
+
+- **Clean cover** sends the cover the book has now to your service, and sets the image that comes back as the cover, protected like one you chose.
+- **Clean all with a banner** does that for every book found with a banner.
+
+When the service answers that there's nothing to change, the cover stays as it is. When it doesn't answer, nothing is changed and the Log page says so. The picture is cleaned before your overlays are drawn on it.
+
+With **Dry run** on, nothing is changed.
+
 ## 12. Undo and recovery
 
 > **In short:** covers and folder moves can be put back with one click.
@@ -1311,7 +1341,7 @@ A key works only on `/api/` and can't add or remove connections. A **Calendar ap
 | `GET /api/metadata/needs-match` | Books missing what `metadata.match.when_missing` lists (an ASIN by default), and books whose Audible length is more than `length_check.tolerance_minutes` from their files (`why`), with their folder paths (`?library=` for one library). |
 | `POST /api/jobs/<id>/run`, `/pause`, `/resume` | Run a job now, or pause or resume its schedule. Ids: `run`, a step name, `intake`. |
 | `GET /api/state` | History: imports, folder moves, unmatched books, collections, missing books. |
-| `GET /api/overview` | The Overview page: per function `status` (`ok`, `bad`, `off`, `run`), a one-line summary, counts of what's waiting, and its errors from the last 24 hours; also Audiobookshelf and config status. |
+| `GET /api/overview` | The Overview page: per function `status` (`ok`, `bad`, `off`, `run`), a one-line summary, counts of what's waiting, and its errors from the last 24 hours; `waiting` lists what needs your answer (`id` of the page, `n`, `what`); also Audiobookshelf and config status. |
 | `POST /api/overview/clear` | `{"id": "<function>"}`: mark its errors as seen (green until the next error). |
 | `GET /api/logs?after=<seq>` | Recent log lines after a sequence number. |
 | `GET /api/logs/search?q=&level=&limit=` | Search the log files. `level`: `WARNING` or `ERROR`. |
@@ -1356,6 +1386,10 @@ A key works only on `/api/` and can't add or remove connections. A **Calendar ap
 | `GET /api/artwork` | The artwork part of the Covers page: `sources` (`name`, `path`, `visible`, `images`), the last scan (`at`, `images`, `matches`: `src`, `rel`, `target`, `kind`, `library`, `id`, `title`, `authors`, `how`, `status` new/applied/dismissed; `unmatched` images) and `applied`. |
 | `GET /api/intake/artwork` | Downloads waiting for your artwork (1.36.0). `POST` answers: `{"ids": [...] or "all"}` imports them without custom artwork; `{"id", "src", "rel"}` uses an image from an artwork source. `POST /api/intake/artwork/upload?id=` takes an image as the body. Since 1.37.0 `id` can also be the `key` of a book from `GET /api/import`; `{"ids": [key]}` then removes your image. |
 | `GET /api/artwork/online?title=&author=` | Covers found online: `images` (`url`, `width`, `height`, `place`, `banner`), `errors`. `POST {"target" or "id", "url"}` saves one and sets it (`target`: a book, `id`: a waiting download, or a `key` from `GET /api/import`). |
+| `GET /api/artwork/plain` | Audiobooks without custom artwork (1.39.0): `books` (`target`, `title`, `authors`, `asin`, `has_cover`, `banner`), `total`, `without`, `looked`, `banners`, `filter` (whether `artwork_filter_url` is set). `?q=` words, `banner=1` only with a store banner, `offset`, `limit` (24, at most 200), `fresh=1` reads the library again. |
+| `POST /api/artwork/upload?target=` | The image file is the request's body (at most 40 MB): save it and set it as that audiobook's cover. |
+| `POST /api/artwork/banners` | Look at the covers for a store's banner (a background job). |
+| `POST /api/artwork/clean` | `{"targets": [...]}` or `{"all": true}`: send the covers through `artwork_filter_url` and set the result. `started: false` in the answer: it runs when the current run is done. |
 | `POST /api/artwork/scan` | Scan the sources and match them to your books (a background job). |
 | `POST /api/artwork/apply` | Set covers: `{"pairs": [{"src", "rel", "target"}], "dry_run"}` (`target` from a match, or `GET /api/artwork/books`). |
 | `POST /api/artwork/remove` | `{"targets": [...]}`: put back the covers from before. |
@@ -1509,6 +1543,8 @@ The **ebooks** step runs in the scheduled run (or on its own times with `setting
 Fix what they find in CWA; the lists update on the next check. With `cwa_url`, each book links to its page in CWA.
 
 ### 18.2 Ebook downloads (intake)
+
+Downloads that need your answer are at the top of the Ebooks page, under **Waiting for review** (1.39.0).
 
 Ebook downloads go in their own category (`ebooks` by default), checked with the audiobook downloads (the shorter `interval_minutes` wins). A download is taken once the client says it's finished, the files are complete and nothing changed for `settle_minutes`, as in section 7. Then, for each book in it (one file per book: the first of `formats` it has):
 

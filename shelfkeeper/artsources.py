@@ -21,6 +21,7 @@ import re
 import shutil
 import threading
 import time
+import types
 
 from . import ebooks
 from .artwork import IMAGE_EXTS, AssetIndex, _process_one, sanitize
@@ -535,6 +536,155 @@ def _apply_ebook(cfg, state, t, data, ext, dry, cwa):
     return {"original": orig if os.path.exists(orig) else None}
 
 
+def find_target(api, cfg, state_dir, key):
+    """The book of a target key: from the last scan, or (an audiobook added since) from Audiobookshelf. None = unknown."""
+    t = next((x for x in (load_scan(state_dir) or {}).get("targets", []) if tkey(x) == key), None)
+    parts = str(key).split(":")
+    if t is None and len(parts) >= 3 and parts[0] == "audio" and ":".join(parts[1:-1]) in cfg.libraries:
+        b = Book.from_api(api.get_item(parts[-1]))
+        t = {"kind": "audio", "library": ":".join(parts[1:-1]), "id": b.id, "title": b.title, "authors": b.authors,
+             "asin": (b.asin or "").upper() or None, "isbn": (b.isbn or "").replace("-", "") or None, "has_cover": bool(b.cover_path)}
+    return t
+
+
+def set_image(api, cfg, state, key, data, src=None, rel=None):
+    """Make data (an image's bytes) the custom cover of an audiobook, protected from then on."""
+    from .finish import _custom_cover, image_ext
+    t = find_target(api, cfg, state.dir, key)
+    if not t or t["kind"] != "audio":
+        raise ValueError("that audiobook isn't in Audiobookshelf any more")
+    _custom_cover(api, cfg, t["library"], state, data, image_ext(data), types.SimpleNamespace(id=t["id"]), src, rel)
+    state.save()
+
+
+# ---------------------------------------- audiobooks without custom artwork --
+_plain = {}                             # state dir -> {"at", "rows"}: the library, read again after PLAIN_AGE or on request
+PLAIN_AGE = 300
+BANNERS = "cover-banners.json"          # item id -> [when the book last changed, has a store's banner]
+
+
+def _audiobooks(api, cfg, state_dir, fresh=False):
+    """Every audiobook with a cover of its own in the asset folder marked as custom."""
+    hit = _plain.get(state_dir)
+    if hit and not fresh and time.time() - hit["at"] < PLAIN_AGE:
+        return hit["rows"]
+    libs, rows = {x["name"]: x for x in api.libraries()}, []
+    for name in cfg.libraries:
+        lib = libs.get(name)
+        if not lib or lib.get("mediaType", "book") != "book":
+            continue
+        assets = AssetIndex(_asset_dir(cfg, name)) if cfg.libraries[name].assets else None
+        for it in api.items(lib["id"]):
+            b = Book.from_api(it)
+            if not b.missing:
+                rows.append({"target": f"audio:{name}:{b.id}", "id": b.id, "library": name, "title": b.title, "authors": b.authors,
+                             "asin": b.asin or "", "has_cover": bool(b.cover_path), "added": b.added_at, "updated": b.updated_at,
+                             "custom": bool(assets and assets.find(b))})
+    _plain[state_dir] = {"at": time.time(), "rows": rows}
+    return rows
+
+
+def plain_books(api, cfg, state_dir, q="", banner=False, offset=0, limit=24, fresh=False):
+    """Audiobooks whose cover isn't one you chose (set here, in the asset folder, or an image of your artwork sources),
+    newest first. banner: only those with a store's banner, as far as looked at (find_banners)."""
+    rows = _audiobooks(api, cfg, state_dir, fresh)
+    ast, sc = load_state(state_dir), load_scan(state_dir) or {}
+    mine = set(ast["applied"]) | {tkey(sc["targets"][m["target"]]) for m in sc.get("matches", []) if m.get("same") in ("exact", "same")}
+    seen = _load(state_dir, BANNERS, {})
+    words = ebooks.fold(q).split()
+    has = lambda r: bool((seen.get(r["id"]) or [0, False])[1])
+    left = [r for r in rows if not r["custom"] and r["target"] not in mine]
+    out = [r for r in left if (not banner or has(r))
+           and all(w in ebooks.fold(f"{r['title']} {' '.join(r['authors'])} {r['asin']}") for w in words)]
+    out.sort(key=lambda r: -r["added"])
+    return {"total": len(out), "without": len(left), "looked": sum(1 for r in left if r["id"] in seen),
+            "banners": sum(1 for r in left if has(r)),
+            "books": [{**r, "banner": has(r)} for r in out[offset:offset + limit]]}
+
+
+def find_banners(api, cfg, state_dir):
+    """Look at the covers of the audiobooks without custom artwork for a store's banner. Only new and changed ones."""
+    from concurrent.futures import ThreadPoolExecutor
+    from PIL import Image
+    from .onlineart import has_banner
+    old, rows = _load(state_dir, BANNERS, {}), plain_books(api, cfg, state_dir, limit=10**6, fresh=True)["books"]
+    todo = [r for r in rows if r["has_cover"] and (old.get(r["id"]) or [None])[0] != r["updated"]]
+
+    def look(r):
+        try:
+            return r, has_banner(Image.open(io.BytesIO(api.get_cover_raw(r["id"]))))
+        except Exception as e:  # noqa: BLE001 - one odd cover shouldn't stop the rest
+            log.debug("artwork: cover of '%s': %s", r["title"], e)
+            return r, None
+    with ThreadPoolExecutor(6) as ex:
+        for n, (r, yes) in enumerate(ex.map(look, todo), 1):
+            if yes is not None:
+                old[r["id"]] = [r["updated"], yes]
+            if n % 500 == 0:
+                log.info("artwork: %d of %d covers looked at", n, len(todo))
+    ids = {r["id"] for r in rows}
+    old = {k: v for k, v in old.items() if k in ids}
+    with _lock:
+        _save(state_dir, BANNERS, old)
+    n = sum(1 for v in old.values() if v[1])
+    log.info("artwork: %d cover(s) looked at, %d audiobook(s) have a cover with a store's banner", len(todo), n)
+    return n
+
+
+def clean_covers(api, cfg, state, keys, dry):
+    """Send the covers these audiobooks have now through settings.artwork_filter_url and set what comes back as their
+    custom cover. A cover the service leaves alone stays as it is. -> (changed, left alone, failed)"""
+    from .onlineart import through_filter
+    changed = same = failed = 0
+    for k in keys:
+        title = k
+        try:
+            t = find_target(api, cfg, state.dir, k)
+            if not t or t["kind"] != "audio":
+                raise ValueError("not an audiobook in Audiobookshelf")
+            title = t["title"]
+            data = api.get_cover_raw(t["id"])
+            if not data:
+                raise ValueError("it has no cover")
+            st = state.covers.get(t["id"]) or {}
+            orig = os.path.join(state.originals_dir, st["original_file"]) if st.get("original_file") else None
+            if orig and os.path.isfile(orig) and hashlib.sha256(data).hexdigest() == st.get("applied_hash"):
+                with open(orig, "rb") as f:                 # with overlays on it: clean the picture underneath
+                    data = f.read()
+            if dry:
+                log.info("[dry-run] artwork: would clean the cover of %s", title)
+                continue
+            new = through_filter(data, cfg.settings, strict=True)
+            if new == data:
+                same += 1
+                with _lock:                                 # what looked like a banner wasn't one
+                    seen = _load(state.dir, BANNERS, {})
+                    if t["id"] in seen:
+                        seen[t["id"]][1] = False
+                        _save(state.dir, BANNERS, seen)
+                log.info("artwork: %s: nothing to clean, its cover stays as it is", title)
+                continue
+            set_image(api, cfg, state, k, new, None, "cleaned cover")
+            changed += 1
+        except Exception as e:  # noqa: BLE001 - one book shouldn't stop the rest
+            failed += 1
+            log.error("artwork: clean cover of %s: %s", title, e)
+    log.info("artwork: %d cover(s) cleaned, %d left as they were, %d failed", changed, same, failed)
+    return changed, same, failed
+
+
+_review = {}
+
+
+def to_review(state_dir):
+    """How many matched images wait for your decision (the Covers page's To review). Read again only when it changed."""
+    stamp = tuple(os.path.getmtime(p) if os.path.exists(p) else 0
+                  for p in (os.path.join(state_dir, SCAN_FILE), os.path.join(state_dir, STATE_FILE)))
+    if _review.get(state_dir, (None, 0))[0] != stamp:
+        _review[state_dir] = (stamp, sum(1 for r in view(state_dir, {}).get("matches", []) if r["status"] == "new"))
+    return _review[state_dir][1]
+
+
 def apply(api, cfg, state, pairs, dry):
     """pairs: [{"src", "rel", "target": target key}]. Returns (done, failed)."""
     scan_data = load_scan(state.dir) or {}
@@ -545,6 +695,8 @@ def apply(api, cfg, state, pairs, dry):
     for p in pairs:
         t = targets.get(p.get("target"))
         try:
+            if t is None:
+                t = find_target(api, cfg, state.dir, p.get("target"))
             if t is None:
                 raise ValueError("book not in the last scan; scan again")
             path = source_path(cfg.settings, p["src"], p["rel"])

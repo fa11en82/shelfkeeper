@@ -447,12 +447,16 @@ class Runner:
         threading.Thread(target=self._go, args=(label, kw, job), daemon=True).start()
         return True
 
-    def start_job(self, label, fn):
-        """Run fn(cfg, api, state, notifier) in the background under the run lock. False if busy."""
-        if not self._lock.acquire(blocking=False):
+    def start_job(self, label, fn, wait=False):
+        """Run fn(cfg, api, state, notifier) in the background under the run lock. False if busy; with wait it then runs
+        when the current run is done."""
+        got = self._lock.acquire(blocking=False)
+        if not got and not wait:
             return False
 
         def go():
+            if not got:
+                self._lock.acquire()
             try:
                 self.current = {"label": label, "started": time.time()}
                 result = safe_job(self.config_path, label, fn)
@@ -462,7 +466,7 @@ class Runner:
                 self.current = None
                 self._lock.release()
         threading.Thread(target=go, daemon=True).start()
-        return True
+        return got
 
     def run_now(self, label, job=None, **kw):
         """Run in this thread, waiting for any run already in progress."""

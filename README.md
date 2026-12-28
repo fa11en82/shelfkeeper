@@ -117,7 +117,8 @@ every image to your audiobooks and ebooks (by ASIN or ISBN in the name, or by ti
 `Author/Title/cover.jpg`), and the **Covers & artwork** page shows each book's cover now next to the proposed one, with
 the pixel size and file size of both, and **Set cover** and **Dismiss**, or match an image to a book by hand. An image that
 already is the cover (even one set by hand in Audiobookshelf) is listed as in use, and a new image for that book shows up
-as an alternate to compare. Audiobook covers keep your overlays; ebook covers are
+as an alternate to compare. **Audiobooks without your own artwork** lists the rest: upload an image, find one online, or
+pick one from your folders. Audiobook covers keep your overlays; ebook covers are
 changed through CWA, nothing else about the book. Kometa-style overlays (badges, banners) and custom covers by ASIN work as
 before. Guide: [section 11](docs/GUIDE.md#11-covers-artwork-and-overlays).
 

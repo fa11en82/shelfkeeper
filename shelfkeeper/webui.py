@@ -18,7 +18,7 @@ from . import finish
 from . import bulk
 from .series import report_rows as missing_rows
 from . import __version__
-from .api import ABSError
+from .api import ABS, ABSError
 from .config import load
 from .items import ConfigError
 from .notify import EVENTS, Notifier
@@ -259,7 +259,6 @@ def create_app(runner, config_path):
     @app.get("/api/folders/no-author")
     def folders_no_author():
         """Book folders sitting straight in the library folder, with no author folder above them."""
-        from .api import ABS, ABSError
         from .items import Book
         try:
             cfg = load(config_path)
@@ -281,7 +280,6 @@ def create_app(runner, config_path):
     @app.get("/api/metadata/needs-match")
     def metadata_needs_match():
         """Books missing what metadata.match.when_missing lists (default: an ASIN), with their folder paths."""
-        from .api import ABS, ABSError
         from .items import Book, _as_list
         from .metadata import MISSING_CHECKS
         from .lengths import audible_runtimes, length_cfg, verdict
@@ -313,7 +311,6 @@ def create_app(runner, config_path):
     @app.get("/api/authors/changes")
     def authors_changes():
         """Books whose author list or author folder the libraries.<name>.authors rules would change."""
-        from .api import ABS, ABSError
         from .authors import AuthorRules
         from .folders import target_parts
         from .items import Book
@@ -830,8 +827,8 @@ def create_app(runner, config_path):
         from . import onlineart
         q = request.args
         try:
-            return jsonify(ok=True, **onlineart.search(q.get("title", ""), q.get("author", ""), q.get("asin", ""), q.get("region", "us")))
-        except ValueError as e:
+            return jsonify(ok=True, filter=bool(load(config_path).settings.get("artwork_filter_url")), **onlineart.search(q.get("title", ""), q.get("author", ""), q.get("asin", ""), q.get("region", "us")))
+        except (ValueError, ConfigError) as e:
             return jsonify(ok=False, error=str(e)), 400
 
     @app.post("/api/artwork/online")
@@ -851,9 +848,9 @@ def create_app(runner, config_path):
                 m = row.get("match") or {}
                 author, title, asin = (row.get("authors") or [""])[0], row.get("title") or row["name"], m.get("asin") if m.get("sure") else ""
             else:
-                b = next((x for x in (artsources.load_scan(state_dir) or {}).get("targets", []) if artsources.tkey(x) == target), None)
+                b = _target(target)
                 if not b:
-                    return jsonify(ok=False, error="that book isn't in the last artwork scan; scan again"), 404
+                    return jsonify(ok=False, error="that book isn't in your library any more"), 404
                 author, title, asin = (b.get("authors") or [""])[0], b["title"], b.get("asin") or ""
             if settings["dry_run"]:
                 return jsonify(ok=False, error="dry run is on: nothing is downloaded or changed"), 409
@@ -862,13 +859,87 @@ def create_app(runner, config_path):
             if h:
                 finish.answer(state_dir, h, data, src, rel)
                 return jsonify(ok=True, saved=rel, started=_import_answered(h))
-            if not src:
-                return jsonify(ok=False, error="set up an artwork source with Rename on apply first (Covers page)"), 400
-        except (ValueError, OSError, ConfigError, requests.RequestException) as e:
+            if b["kind"] == "ebook":
+                if not src:
+                    return jsonify(ok=False, error="set up an artwork source with Rename on apply first (Covers page)"), 400
+                pair = [{"src": src, "rel": rel, "target": target}]
+                job = lambda cfg, api, state, n: artsources.apply(api, cfg, state, pair, False)
+            else:
+                job = lambda cfg, api, state, n: artsources.set_image(api, cfg, state, target, data, src, rel)
+        except (ValueError, OSError, ConfigError, ABSError, requests.RequestException) as e:
             return jsonify(ok=False, error=str(e)), 400
-        pair = [{"src": src, "rel": rel, "target": target}]
-        started = runner.start_job("artwork: set 1 cover", lambda cfg, api, state, n: artsources.apply(api, cfg, state, pair, False))
-        return jsonify(ok=True, saved=rel, started=started)
+        return jsonify(ok=True, saved=rel or "", started=runner.start_job("artwork: set 1 cover", job, wait=True))
+
+    def _target(key):
+        from . import artsources
+        cfg = load(config_path)
+        return artsources.find_target(ABS(cfg.url, cfg.token, timeout=30), cfg, state_dir, key)
+
+    @app.post("/api/artwork/upload")
+    def artwork_upload():
+        """The image itself is the request's body; ?target= is the audiobook (a key from /api/artwork/books or /plain)."""
+        from . import artsources, onlineart
+        target, data = request.args.get("target", ""), None
+        if (request.content_length or 0) > finish.MAX_IMAGE:
+            return jsonify(ok=False, error="the image is larger than 40 MB"), 413
+        try:
+            settings, data = load(config_path).settings, request.get_data()
+            finish.image_ext(data)
+            t = _target(target)
+            if not t or t["kind"] != "audio":
+                return jsonify(ok=False, error="that audiobook isn't in your library any more"), 404
+            if settings["dry_run"]:
+                return jsonify(ok=False, error="dry run is on: nothing is changed"), 409
+            src, rel = onlineart.save(settings, data, (t.get("authors") or [""])[0], t["title"], t.get("asin") or "")
+        except (ValueError, OSError, ConfigError, ABSError) as e:
+            return jsonify(ok=False, error=str(e)), 400
+        return jsonify(ok=True, started=runner.start_job(
+            "artwork: set 1 cover", lambda cfg, api, state, n: artsources.set_image(api, cfg, state, target, data, src, rel), wait=True))
+
+    # ---- audiobooks without custom artwork
+    last_clean = {}
+
+    @app.get("/api/artwork/plain")
+    def artwork_plain():
+        """Audiobooks without custom artwork: ?q= words, banner=1 only those with a store's banner, offset, limit, fresh=1."""
+        from . import artsources
+        a = request.args
+        try:
+            cfg = load(config_path)
+            out = artsources.plain_books(ABS(cfg.url, cfg.token, timeout=60), cfg, state_dir, a.get("q", ""), a.get("banner") == "1",
+                                         max(0, int(a.get("offset", 0))), max(1, min(int(a.get("limit", 24)), 200)), a.get("fresh") == "1")
+        except (ValueError, ConfigError, ABSError) as e:
+            return jsonify(ok=False, error=str(e)), 400
+        return jsonify(ok=True, filter=bool(cfg.settings.get("artwork_filter_url")), last_clean=last_clean or None, **out)
+
+    @app.post("/api/artwork/banners")
+    def artwork_banners():
+        from . import artsources
+        if not runner.start_job("artwork: look for store banners", lambda cfg, api, state, n: artsources.find_banners(api, cfg, state.dir)):
+            return jsonify(ok=False, error="a run is in progress; try again when it's done"), 409
+        return jsonify(ok=True)
+
+    @app.post("/api/artwork/clean")
+    def artwork_clean():
+        """{"targets": [...]} or {"all": true} (every audiobook found with a banner): clean the covers they have now."""
+        from . import artsources
+        body = request.get_json(silent=True) or {}
+        keys = [str(k) for k in body.get("targets") or []][:5000]
+        if not keys and body.get("all") is not True:
+            return jsonify(ok=False, error="pick the books"), 400
+        try:
+            if not load(config_path).settings.get("artwork_filter_url"):
+                return jsonify(ok=False, error="set settings.artwork_filter_url first (see the guide, 11.2)"), 400
+        except ConfigError as e:
+            return jsonify(ok=False, error=str(e)), 400
+
+        def job(cfg, api, state, n):
+            ks = keys or [r["target"] for r in artsources.plain_books(api, cfg, state.dir, banner=True, limit=10**6, fresh=True)["books"]]
+            dry = cfg.settings["dry_run"]
+            c, s_, f = artsources.clean_covers(api, cfg, state, ks, dry)
+            last_clean.clear()
+            last_clean.update(at=time.time(), changed=c, same=s_, failed=f, dry_run=dry)
+        return jsonify(ok=True, started=runner.start_job(f"artwork: clean {len(keys) or 'all'} cover(s)", job, wait=True))
 
     @app.post("/api/intake/resolve")
     def intake_resolve_ep():
@@ -997,7 +1068,6 @@ def create_app(runner, config_path):
     @app.get("/api/collections/abs")
     def collections_abs():
         """Every collection in Audiobookshelf for the libraries in the config, and who made it."""
-        from .api import ABS
         from .collections import universe_rules
         try:
             cfg = load(config_path)
@@ -1081,7 +1151,6 @@ def create_app(runner, config_path):
     def suggestions_refresh():
         """Rebuild one library's suggestions now (reads ABS and Audible's catalog; about half a minute)."""
         from . import booksearch, suggest
-        from .api import ABS
         from .items import Book
         lib = str((request.get_json(silent=True) or {}).get("library") or "")
         if not runner._lock.acquire(blocking=False):
@@ -1132,7 +1201,6 @@ def create_app(runner, config_path):
     def wanted_search():
         """Audible's catalog by title, author or series, marked with what the library has and what's listed."""
         from . import booksearch
-        from .api import ABS, ABSError
         from .items import Book
         lib, kind, q, sasin = (request.args.get(k, "") for k in ("library", "by", "q", "series"))
         try:
@@ -1236,7 +1304,6 @@ def create_app(runner, config_path):
     def overview():
         """One status per function for the Overview page: ok (green), bad (red, with its recent errors) or off."""
         from .lengths import load_suggestions
-        from .api import ABS, ABSError
         try:
             cfg = load(config_path)
             cfg_err = None
@@ -1265,7 +1332,14 @@ def create_app(runner, config_path):
 
         intake_rows = intake_history(st)
         review = sum(1 for r in intake_rows if r.get("status") == "review")
-        art = sum(1 for r in intake_rows if r.get("status") == "artwork")
+        given = finish.answers(state_dir)
+        art = sum(1 for r in intake_rows if r.get("status") == "artwork" and r["hash"] not in given)
+        eb_review = sum(1 for v in (st.get("ebook_intake") or {}).values() if v.get("status") == "review")
+        from . import artsources
+        try:
+            covers_review = artsources.to_review(state_dir)
+        except (OSError, KeyError, ValueError):
+            covers_review = 0
         sugg = sum(1 for v in load_suggestions(state_dir).values() if not v.get("dismissed"))
         unmatched = sum(1 for v in (st.get("matches") or {}).values() if v.get("result") == "unmatched")
         folder_review = len(st.get("folder_review") or {})
@@ -1307,7 +1381,7 @@ def create_app(runner, config_path):
             "files": (has("files"), step_line("files"), {}, False),
             "collections": (has("collections") or has("dynamic_collections") or web_cols, step_line("collections"),
                             {"collections managed": cols}, False),
-            "covers": (bool(libs), step_line("covers"), {"covers changed": len(st.get("covers") or {})}, False),
+            "covers": (bool(libs), step_line("covers"), {"images to review": covers_review, "covers changed": len(st.get("covers") or {})}, False),
             "missing": (bool(libs), step_line("missing"),
                         {"series with missing books": len(missing),
                          "suggestions": sum(len(v.get("because") or []) for v in (st.get("suggestions") or {}).values())}, False),
@@ -1338,8 +1412,13 @@ def create_app(runner, config_path):
             out.append({"id": fid, "label": label, "status": status, "line": line,
                         "counts": {k: v for k, v in counts.items() if v}, "errors": errs[:10],
                         "error_count": len(errs)})
+        waiting = [{"id": i, "n": n, "what": w} for i, n, w in (
+            ("intake", art, "waiting for your choice of artwork"), ("intake", review, "to review: already in the library, or no audio files"),
+            ("ebooks", eb_review, "to review: already in your ebook library"),
+            ("metadata", sugg, "with a better matching edition"), ("folders", folder_review, "in the review folder"),
+            ("covers", covers_review, "matched to a book: set or dismiss")) if n]
         return jsonify(
-            functions=out,
+            functions=out, waiting=waiting,
             abs={"ok": abs_check["ok"], "detail": abs_check["detail"]} if cfg else {"ok": False, "detail": "config error"},
             config={"ok": cfg_err is None, "error": cfg_err, "dry_run": cfg.settings["dry_run"] if cfg else None},
             running=runner.current, next_run=runner.next_run, version=__version__)
@@ -1406,7 +1485,6 @@ def create_app(runner, config_path):
 
     def _lib_books(cfg, lib_name, fresh=False):
         """[Book] of one ABS library, cached 2 minutes for the Collections page."""
-        from .api import ABS
         from .items import Book
         hit = book_cache.get(lib_name)
         if hit and not fresh and time.time() - hit[0] < 120:
@@ -1744,7 +1822,6 @@ def create_app(runner, config_path):
     @app.get("/api/artwork/cover/<any(audio, ebook):kind>/<item_id>")
     def artwork_cover(kind, item_id):
         from . import artsources
-        from .api import ABS
         try:
             cfg = load(config_path)
             if kind == "audio":

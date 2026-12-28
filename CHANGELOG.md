@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.39.0 (2026-12-27)
+
+- **Audiobooks without your own artwork**, a new list on the Covers page: every audiobook that still has the cover that came with it or from a store, newest first, with a search box. **Upload image…**, **Find online…** and **Pick from my artwork…** work as they do for a new download. Your image becomes the cover and is protected.
+- **Look for store banners** checks each of those covers for a store's banner across the corner and lists the ones that have it. After the first time only new and changed covers are looked at.
+- **Clean cover** and **Clean all with a banner** send the cover a book has now through your own image service (`settings.artwork_filter_url`) and set the result as a protected cover. The buttons only show when that setting is there. A cover the service leaves as it is isn't touched, and **Remove** puts the old cover back.
+- **What waits for you is at the top, on every page.** Downloads, Metadata, Folders, Covers and Ebooks move the list that needs your answer to the top of the page and show how many are waiting. The Overview page starts with **Waiting for you**, and the menu shows the number next to each page.
+- Ebook downloads that need your answer have their own **Waiting for review** list on the Ebooks page.
+- Setting a cover while a run is busy no longer fails: it's done when the run is finished.
+- Pages fit a phone screen again: a long path or button no longer makes the Overview, Downloads, Covers and Runs pages wider than the screen.
+
 ## 1.38.0 (2026-12-27)
 
 - **The bulk import finds the right Audible edition too.** Each book in the scanned folder gets the same check as a download: title, author, volume number and length have to fit, and the stores of the US, Canada, the UK and Australia are tried in turn. Until now a book could be filed under another book's title because only the author matched.
