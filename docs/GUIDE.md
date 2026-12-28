@@ -153,7 +153,7 @@ Every function page starts with the same status line, the function's errors from
 
 It reads the client named in `intake.client` (qBittorrent, Transmission, Deluge, rTorrent, SABnzbd, NZBGet; SABnzbd and NZBGet show their queue too). With a watch folder there's no progress to show, only waiting and ready. Downloads already imported, sent to review or ignored aren't listed.
 
-Below it: **Waiting for review**, the downloads intake left for you (see 7.6), and **Downloads**, every download it looked at, what it decided and where the book went.
+Above it, only while something needs your answer: **Add your artwork?** (finished downloads waiting for a cover) and **Waiting for review** (downloads intake left for you), both described in 7.6. Below it: **Downloads**, every download it looked at, what it decided and where the book went.
 
 **Calendar** (1.18.0): the wanted list on a release calendar, with **Week**, **Month** (the default) and **Year** views, colour-coded like Sonarr's and Radarr's: not out yet, out but not in the library, in the library, skipped. See 17.4.
 
@@ -692,7 +692,7 @@ A finished download then waits on the **Downloads** page under **Add your artwor
 | **No custom artwork** | Import the book with its own cover. |
 | **Import all without custom artwork** | The same, for every download that's waiting. |
 
-The import starts right after your choice. Your image becomes the cover, and is protected: see [Changing a custom cover](#113-changing-a-custom-cover-1360). With `ask_artwork: true` a download waits until you answer.
+The import starts right after your choice, or when the current run is done. Until then the book is listed under **Pending downloads**. Your image becomes the cover, and is protected: see [Changing a custom cover](#113-changing-a-custom-cover-1360). With `ask_artwork: true` a download waits until you answer.
 
 ### 7.7 Timing and notifications
 

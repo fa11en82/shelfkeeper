@@ -697,7 +697,7 @@ def create_app(runner, config_path):
             cfg = load(config_path)
         except ConfigError as e:
             return jsonify(ok=False, error=str(e)), 400
-        st = State(state_dir).data.get("intake") or {}
+        st, given = State(state_dir).data.get("intake") or {}, finish.answers(state_dir)
         out, errors, configured = [], [], False
         for name, lc in cfg.libraries.items():
             if not lc.intake or lc.intake.get("enabled") is False:
@@ -715,7 +715,8 @@ def create_app(runner, config_path):
                 prev = st.get(t["id"]) or {}
                 if prev.get("status") in FINAL:
                     continue
-                if prev.get("status") == "artwork" and t["done"]:
+                choice = given.get(t["id"], {}).get("choice") if prev.get("status") == "artwork" else None
+                if prev.get("status") == "artwork" and t["done"] and not choice:
                     continue                                 # on the "Add your artwork?" card
                 row = {"library": name, "id": t["id"], "name": t["name"], "size": t["size"], "client": dc.label,
                        "progress": t["progress"], "eta": t["eta"], "speed": t["speed"], "client_state": t["state"]}
@@ -730,7 +731,8 @@ def create_app(runner, config_path):
                     except OSError as e:
                         ok, why = False, f"can't read it here: {e}"
                     row.update(status="ready" if ok else "waiting",
-                               detail="ready: goes in on the next download check" if ok else why)
+                               detail=({"image": "your artwork is saved: ", "none": "no custom artwork: "}.get(choice, "ready: ")
+                                       + "goes in on the next download check") if ok else why)
                 out.append(row)
         order = {"error": 0, "stalled": 1, "downloading": 2, "waiting": 3, "ready": 4}
         out.sort(key=lambda r: (order.get(r["status"], 9), -r["progress"], r["name"].lower()))

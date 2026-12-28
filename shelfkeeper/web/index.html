@@ -388,20 +388,20 @@ dialog h2 { font-size: 16px; margin: 0 0 4px; }
         <div class="awgrid" id="artAskBody"></div>
         <input type="file" id="artAskFile" accept="image/jpeg,image/png,image/webp" class="hidden">
       </div>
-      <div class="card">
-        <h2>Pending downloads</h2>
-        <p class="hint" style="margin-top:0" id="pendNote">What your download client has in the intake category that isn't in the library yet. Updates every 15 seconds while this page is open.</p>
-        <div class="scroll"><table><thead><tr><th>Download</th><th>Progress</th><th>Status</th><th>Size</th></tr></thead>
-          <tbody id="pendBody"></tbody></table></div>
-      </div>
-      <div class="card">
-        <h2>Waiting for review</h2>
+      <div class="card hidden" id="reviewCard">
+        <h2>Waiting for review <span class="hint" id="reviewN"></span></h2>
         <p class="hint" style="margin-top:0">Downloads that weren't put in the library (left untouched in your download client).</p>
         <div class="scroll"><table><thead><tr><th>Download</th><th>Why</th><th></th></tr></thead>
           <tbody id="reviewBody"></tbody></table></div>
         <p class="hint"><b>Keep library copy</b>: the book in the library is right; finish the download (tags and category from <code>after_import</code>).
           <b>Check again</b>: look at it on the next check, for example after you removed or renamed the library copy.
           <b>Ignore</b>: leave the download alone and stop asking.</p>
+      </div>
+      <div class="card">
+        <h2>Pending downloads</h2>
+        <p class="hint" style="margin-top:0" id="pendNote">What your download client has in the intake category that isn't in the library yet. Updates every 15 seconds while this page is open.</p>
+        <div class="scroll"><table><thead><tr><th>Download</th><th>Progress</th><th>Status</th><th>Size</th></tr></thead>
+          <tbody id="pendBody"></tbody></table></div>
       </div>
       <div class="card">
         <h2>Downloads</h2>
@@ -1500,6 +1500,8 @@ async function loadReview() {
     `<button class="btn" data-fix="${esc(r.path)}">Fix folder…</button> ` +
     `<button class="btn" data-id="${esc(r.id)}" data-a="dismiss">Dismiss</button></td></tr>` +
     (r.target ? `<tr class="hidden" id="cmp-${esc(r.id)}"><td colspan="3"></td></tr>` : "")).join("");
+  $("reviewCard").classList.toggle("hidden", !items.length);
+  $("reviewN").textContent = items.length ? `${items.length} waiting` : "";
   $("reviewBody").innerHTML = (items.length ? "" : `<tr><td colspan="3" class="empty">No downloads waiting for review</td></tr>`) + items.map((r) =>
     `<tr><td class="path">${esc(r.name)}</td><td>${esc(r.detail || "")}${r.dest ? `<div class="hint" style="margin:0">library: ${esc(r.dest)}</div>` : ""}` +
     `${r.would_go ? `<div class="hint" style="margin:0">would have gone to: ${esc(r.would_go)}</div>` : ""}</td>` +
@@ -1625,19 +1627,17 @@ let artAskFor = null, artAskSeen = "", artAskBooks = [];
 async function loadArtAsk(force) {
   let d;
   try { d = await api("/api/intake/artwork"); } catch (e) { return; }
-  const open = d.books.filter((b) => !b.answer), sig = JSON.stringify(d.books);
-  $("artAskCard").classList.toggle("hidden", !d.books.length);
+  const open = d.books.filter((b) => !b.answer), sig = JSON.stringify(open);     // answered ones are under Pending downloads
+  $("artAskCard").classList.toggle("hidden", !open.length);
   if (sig === artAskSeen && !force) return;          // don't close a search you are typing in
   artAskSeen = sig;
   $("artAskN").textContent = open.length ? `${open.length} waiting` : "";
-  $("artAskAll").classList.toggle("hidden", !open.length);
-  $("artAskBody").innerHTML = d.books.map((b) => `<div class="aw" data-id="${esc(b.id)}">` +
+  $("artAskBody").innerHTML = open.map((b) => `<div class="aw" data-id="${esc(b.id)}">` +
     `<div style="display:flex;gap:10px"><div style="width:110px;flex:none">${b.cover ? `<img alt="Cover in the download" loading="lazy" style="width:110px;border-radius:6px" src="/api/intake/artwork/cover?id=${encodeURIComponent(b.id)}">` : `<div class="hint" style="margin:0">No cover in the download</div>`}</div>` +
     `<div style="min-width:0"><b>${esc(b.title)}</b><div>${esc(b.authors.join(", "))}</div>` +
     `<div class="hint" style="margin:4px 0 0">${b.sure ? "" : "⚠️ "}${esc(b.match)}</div></div></div>` +
-    (b.answer ? `<div class="hint" style="margin:0">${b.answer === "image" ? "Your image is saved" : "No custom artwork"}: goes in with the next import</div>` :
-    artTools(b.title, `<button class="btn" data-art="none">No custom artwork</button>`)) + `</div>`).join("");
-  artAskBooks = d.books;
+    artTools(b.title, `<button class="btn" data-art="none">No custom artwork</button>`) + `</div>`).join("");
+  artAskBooks = open;
 }
 // Search the web for a cover: fills box, calls use(url) with the picked image or pasted link
 function onlineArt(box, book, use) {
@@ -1672,7 +1672,7 @@ async function artAnswer(send) {
     if (!r.ok) throw new Error(r.error || "failed");
     $("artAskMsg").textContent = r.started ? "Saved. Importing now." : "Saved. It goes in when the current run is done, at the next download check.";
   } catch (e) { $("artAskMsg").className = "msg bad"; $("artAskMsg").textContent = e.message; }
-  loadArtAsk(true);
+  loadArtAsk(true); loadPending();
 }
 async function artSearch(box) {
   const out = box.querySelector(".awpick"), q = box.querySelector("input").value;

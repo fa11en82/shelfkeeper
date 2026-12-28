@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.37.1 (2026-12-27)
+
+- **What waits for you is at the top of the Downloads page.** **Add your artwork?** and **Waiting for review** now come first, and each is shown only while something waits for your answer. Once you've answered the artwork question, the book moves to **Pending downloads** until it's imported.
+
 ## 1.37.0 (2026-12-27)
 
 - **Your own artwork in the bulk import.** Each book found has an **Artwork…** button with the same choices as the Downloads page: upload an image, find one online, or pick one from your artwork folders. The row shows the image you chose, and you can change or remove it until you import the book. Once Audiobookshelf has scanned the new book, your image becomes its cover and is protected.
