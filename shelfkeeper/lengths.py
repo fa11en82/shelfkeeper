@@ -18,7 +18,7 @@ import time
 
 import requests
 
-from .intake import AUDIBLE_HOSTS, Audible, _overlap, _same_title
+from .intake import AUDIBLE_HOSTS, Audible, _overlap, _same_title, same_short_title
 
 log = logging.getLogger("shelfkeeper.lengths")
 
@@ -172,7 +172,7 @@ def best_edition(b, lc, timeout=20):
         aud = Audible(region, timeout)
         for t in titles:
             for p in aud.search(t, b.authors[0] if b.authors else None):
-                if not p.get("runtime") or not _same_title(p["title"], t):
+                if not p.get("runtime") or not (_same_title(p["title"], b.title) or same_short_title(p["title"], b.title)):
                     continue
                 if b.authors and not _overlap(p["authors"], b.authors):
                     continue

@@ -120,7 +120,13 @@ def run_matching(api, books, mcfg, state, dry, chosen=False, library=""):
                 continue
             else:
                 asin = None                         # an unknown ASIN is no help: let ABS search
-        for prov in providers:
+        ask = providers
+        if lc and v == "unmatched" and not asin and b.duration:
+            # no edition is as long as the files: ABS's own search would take the first hit, whatever its length
+            ask = [p for p in providers if not p.startswith("audible")]
+            log.info("match: '%s': no Audible edition is within %s of the files (%s), so it gets no ASIN",
+                     b.title, hm(lc["tol"]), hm(b.duration / 60))
+        for prov in ask:
             try:
                 r = api.match_item(
                     b.id, b.title, prov,
@@ -147,7 +153,7 @@ def run_matching(api, books, mcfg, state, dry, chosen=False, library=""):
                 break
         if result == "unmatched":
             unmatched += 1
-            log.info("no match for '%s' (tried %s)", b.title, ", ".join(providers))
+            log.info("no match for '%s' (tried %s)", b.title, ", ".join(providers if ask else ["Audible's editions by length"]))
         if result and not dry:
             state.matches[b.id] = {"result": result, "at": now, "provider": used,
                                    "title": b.title, "author": ", ".join(b.authors)}

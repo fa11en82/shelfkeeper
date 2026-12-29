@@ -15,7 +15,7 @@ some editions are sold in one region only. When nothing fits, the closest one is
 import logging
 import re
 
-from .intake import AUDIBLE_HOSTS, Audible, _overlap, _same_title, norm_person, norm_text, title_candidates
+from .intake import AUDIBLE_HOSTS, Audible, _overlap, _same_title, norm_person, norm_text, same_short_title, title_candidates
 
 log = logging.getLogger("shelfkeeper.editions")
 
@@ -259,7 +259,11 @@ class Finder:
             for p in cands.values():
                 if authors and not _overlap(p["authors"], authors):
                     continue
-                if not p.get("given") and not any(_same_title(p["title"], t) for t in [*titles, *queries]):
+                # a query is often just the part before the ':', so what comes after it has to fit as well
+                if not p.get("given") and not any(_same_title(p["title"], t) or same_short_title(p["title"], t) for t in titles) \
+                        and not any(_same_title(p["title"], q) and all(same_short_title(p["title"], t) for t in titles
+                                                                      if ":" in t and norm_text(t.split(":")[0]) == norm_text(q))
+                                    for q in queries):
                     continue
                 clash = number_clash(have, p)
                 if clash == "hard":

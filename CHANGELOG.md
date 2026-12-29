@@ -5,6 +5,8 @@
 - **Covers without a store's banner.** Some stores print a yellow banner across the corner of their covers. shelfkeeper can now look for the same cover without it, at Apple Books and in Audible's other stores. You get the publisher's own picture, not a retouched one, and only when it's the same picture. Without one, the cover stays as it is.
 - **You choose.** **Store banners on new covers** on the Covers page: **Leave them on** (the default) or **Use the cover without a banner, if there is one**. An image you upload is never changed. (`store_banners:` under `settings:`, `keep` or `replace`.)
 - **Remove banner** and **Remove the banner from all …** do it for covers you already have. **Remove** under **Covers set here** puts the old cover back. You no longer need an image service of your own (`artwork_filter_url`) for this; with one set, it's only used when no cover without a banner exists.
+- **No ASIN is better than a wrong one.** **Fix metadata** used to let Audiobookshelf search by title when no Audible edition was as long as your files, and that took the first result: often the abridged edition, sometimes another book. Now such a book stays without an ASIN. (With `length_check: false`, or for a book whose length isn't known, nothing changes.)
+- **Two books of one franchise are no longer mixed up.** *Star Wars: Choices of One* could be taken for *Star Wars: Specter of the Past*, because both start with "Star Wars" and are about equally long. What comes after the colon now has to fit too, for downloads, the bulk import and Fix metadata.
 
 ## 1.39.2 (2026-12-27)
 

@@ -459,6 +459,20 @@ def _same_title(a, b):
                                or SequenceMatcher(None, a, b).ratio() >= 0.85)
 
 
+GENERIC = set("a an the of and in to by for with book books volume volumes vol part parts novel novella story stories series "
+              "saga trilogy cycle litrpg gamelit unabridged abridged audiobook edition".split())
+
+
+def same_short_title(a, b):
+    """Same words before the ':' ('Vortena' and 'Vortena: Everybody Loves Large Chests, Vol. 5'). When both go on after
+    it, they must share a word there: 'Star Wars: Choices of One' isn't 'Star Wars: Specter of the Past'."""
+    def cut(t):
+        head, _, rest = (t or "").replace("\ua789", ":").partition(":")
+        return norm_text(head), {w for w in norm_text(rest).split() if w not in GENERIC and not w.isdigit()}
+    (ha, ra), (hb, rb) = cut(a), cut(b)
+    return bool(ha) and ha == hb and (not ra or not rb or bool(ra & rb))
+
+
 def _overlap(a, b):
     return bool({norm_person(x) for x in a} & {norm_person(x) for x in b})
 
