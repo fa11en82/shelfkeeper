@@ -249,7 +249,9 @@ docs/GUIDE.md         every feature and option
 
 ## Questions and feedback
 
-Found a bug or have an idea? [Open an issue](https://github.com/fa11en82/shelfkeeper/issues). For questions, or just to say hi, come to [#repo-chat](https://discord.gg/bEDxMuupYX) on my Discord server,
+Found a bug? [Report a problem](https://github.com/fa11en82/shelfkeeper/issues/new?template=bug_report.yml): the form asks where it happened, about
+your setup and for your logs, so it can be looked into without a round of questions. Remove passwords and tokens first,
+because reports are public. Have an idea? [Suggest it](https://github.com/fa11en82/shelfkeeper/issues/new?template=idea.yml). For questions, or just to say hi, come to [#repo-chat](https://discord.gg/bEDxMuupYX) on my Discord server,
 or message me there: [fa11en82](https://discord.com/users/495083764758872064).
 
 ## License
