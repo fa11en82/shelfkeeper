@@ -1,0 +1,11 @@
+name: Suggest an idea
+description: A new feature or a change
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: "What would you like, and what would it help you do?"
+    validations:
+      required: true

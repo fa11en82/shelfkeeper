@@ -1,0 +1,97 @@
+name: Report a problem
+description: Something in shelfkeeper doesn't work as it should
+title: "[Problem] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Reports are public.** Before you paste anything, replace passwords, tokens, API keys, webhook addresses and your public web address with `REMOVED`. Screenshots count too.
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Where did the problem happen?"
+      options:
+        - "Setup, login or settings"
+        - "Importing downloads (intake)"
+        - "Bulk import or organize"
+        - "Covers and artwork"
+        - "Collections and rules"
+        - "Matching and metadata"
+        - "Converting or merging files"
+        - "Suggestions, wanted list or calendar"
+        - "Ebooks"
+        - "Notifications"
+        - "Installing or updating"
+        - "Something else"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: "What happened, and what did you expect?"
+      description: |
+        Say what you did, what you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Steps to make it happen again"
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: "Version"
+      description: |
+        For example 1.39.2, or the image tag you use (`latest`, `develop`).
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: "How do you run it?"
+      options:
+        - "Docker Compose"
+        - "Docker, another way"
+        - "Something else"
+    validations:
+      required: true
+  - type: textarea
+    id: system
+    attributes:
+      label: "Your setup"
+      description: |
+        Operating system or NAS, the Audiobookshelf version, and anything else involved (download client, Calibre-Web Automated, reverse proxy).
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: "Your settings"
+      description: |
+        Your `config.yml` (or the part about this problem) and your compose file, with secrets replaced by `REMOVED`.
+      render: yaml
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Logs"
+      description: |
+        Open **Log** in the menu, or `config/logs/shelfkeeper.log`, or run `docker compose logs --since 24h shelfkeeper`. For a problem you can repeat, tick **Verbose** on the Log page first, repeat it, then copy the lines.
+      render: text
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I removed passwords, tokens, API keys and webhook addresses.
+          required: true
