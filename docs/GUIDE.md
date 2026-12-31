@@ -1051,6 +1051,8 @@ An image you upload yourself is never changed. It's saved as `store_banners: kee
 
 **Using your own image service (advanced).** Set `artwork_filter_url` under `settings:` to a web service of your own. When there's no cover without a banner, the image is sent to it (`POST`, the image as the body). It answers with the changed image, or with status 204 to leave it as it is. When it doesn't answer, the image is saved unchanged. With this set and no `store_banners` line, `replace` is used.
 
+**Warning:** a cover that had its banner painted out by an image service may keep a faint blur where the banner was. Look over the result; **Remove** under **Covers set here** puts the old cover back.
+
 ### 11.3 Changing a custom cover (1.36.0)
 
 A custom cover is protected: when something replaces it, the next run puts it back. You can still change it yourself, in either place:
@@ -1088,6 +1090,8 @@ If a run is busy, the card says so. You don't have to wait: the cover is set whe
 - **Remove the banner from all …** does that for every book found with a banner. It can take a while; the Log page shows each book.
 
 To go back, click **Remove** under **Covers set here**.
+
+**Warning:** if you use your own image service (11.2), some cleaned images may keep a faint blur left over from the banner.
 
 With **Dry run** on, nothing is changed.
 
