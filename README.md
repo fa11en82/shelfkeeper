@@ -274,3 +274,5 @@ includes them.
 **The Docker image includes mutagen, which is licensed under GPL-2.0-or-later.** Its source and license text are in
 the image (`/usr/local/lib/python3.12/site-packages/mutagen` and its `COPYING` file) and at the link above.
 shelfkeeper's own code stays MIT. The image also contains Python and Debian packages, each under its own license.
+
+<p align="center"><a href="https://github.com/fa11en82"><img src="https://raw.githubusercontent.com/fa11en82/fa11en82/main/assets/f8.png" alt="fa11en82 logo" width="160"></a></p>
